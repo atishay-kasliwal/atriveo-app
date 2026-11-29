@@ -117,3 +117,38 @@ test("general resumes stay: neither an expired job that used one nor the local c
   assert.deepEqual(local.files, [lookalike]);
   assert.equal(local.skipped.general, 2);
 });
+
+test("jobs: an old job's folder stays while a kept job's cache hit links to it (Nov 29: 9 broken PDFs)", async () => {
+  const { planJobs } = await import("../../scripts/resume-retention.mjs");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "jobs-ret-"));
+  const dir = (n) => { const d = path.join(root, "2026-11-26", n); fs.mkdirSync(d, { recursive: true }); return d; };
+  // "first" is the full build; "second" reuses it (symlinked PDF + cache.json); "third" reuses "second" (a chain).
+  const first = dir("Stripe (26thNovember)"), second = dir("Stripe (26thNovember)-3"), third = dir("Stripe (29thNovember)");
+  fs.writeFileSync(path.join(first, "r.pdf"), "pdf"); fs.writeFileSync(path.join(first, "composition.json"), "{}");
+  fs.symlinkSync(path.join(first, "r.pdf"), path.join(second, "r.pdf"));
+  fs.writeFileSync(path.join(second, "cache.json"), JSON.stringify({ cache_hit: true, source_dir: first }));
+  fs.symlinkSync(path.join(second, "r.pdf"), path.join(third, "r.pdf"));
+  const lone = dir("Gone (20thNovember)"); fs.writeFileSync(path.join(lone, "r.pdf"), "pdf");
+  const old = new Date("2026-11-20T00:00:00Z"), fresh = new Date("2026-11-30T00:00:00Z");
+  const jobs = [
+    { job_url: "https://x/first", run_at: old, resume: { status: "success", pdf_path: path.join(first, "r.pdf") } },
+    { job_url: "https://x/second", run_at: old, resume: { status: "success", pdf_path: path.join(second, "r.pdf") } },
+    { job_url: "https://x/third", run_at: fresh, resume: { status: "success", pdf_path: path.join(third, "r.pdf") } },
+    { job_url: "https://x/lone", run_at: old, resume: { status: "success", pdf_path: path.join(lone, "r.pdf") } },
+  ];
+  const plan = await planJobs(fakeDb(jobs), { days: 3, now: NOW, roots: [root] });
+  // The old rows still leave Mongo, but only the folder nobody links to is deleted.
+  assert.deepEqual(plan.urls.sort(), ["https://x/first", "https://x/lone", "https://x/second"]);
+  assert.deepEqual([...plan.folders.keys()], [lone]);
+});
+
+test("the stale report reads a cache hit's composition from the build it reuses", async () => {
+  const { readComposition } = await import("../../scripts/rebuild-stale-bullets.mjs");
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "stale-cache-"));
+  const a = path.join(root, "a"), b = path.join(root, "b");
+  fs.mkdirSync(a); fs.mkdirSync(b);
+  fs.writeFileSync(path.join(a, "composition.json"), JSON.stringify({ composition: { projects: [] }, pipeline_version: "2.6.0" }));
+  fs.writeFileSync(path.join(b, "cache.json"), JSON.stringify({ cache_hit: true, source_dir: a }));
+  assert.equal(readComposition(b).pipeline_version, "2.6.0");
+  assert.equal(readComposition(path.join(root, "missing")), null);
+});

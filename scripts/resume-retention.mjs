@@ -83,6 +83,32 @@ export function resumeFolder(file, roots) {
 
 const scrapedAt = (v) => { const d = v instanceof Date ? v : typeof v === "string" ? new Date(v) : null; return d && !Number.isNaN(+d) ? d : null; };
 const docFolders = (d, roots) => [d.resume?.pdf_path, d.resume?.generated_pdf_path].map((f) => resumeFolder(f, roots)).filter(Boolean);
+
+/**
+ * The folders a kept resume reads from besides its own. A cache hit (same posting built before) is a folder whose PDF is a
+ * symlink to the earlier build, with cache.json naming that build's source_dir. Deleting the earlier job's folder broke the
+ * kept one (Nov 29: 9 job resumes whose PDF pointed at a pruned folder), so those targets are kept too. Links are followed
+ * a few hops, since the earlier build can itself be a cache hit.
+ */
+export function linkedFolders(file, roots) {
+  const out = [];
+  if (typeof file !== "string" || !file) return out;
+  let p = path.resolve(file);
+  for (let hop = 0; hop < 5; hop++) {
+    try {
+      const cache = JSON.parse(fs.readFileSync(path.join(path.dirname(p), "cache.json"), "utf8"));
+      const src = resumeFolder(path.join(String(cache.source_dir || ""), "x"), roots);
+      if (cache.source_dir && src) out.push(src);
+    } catch { /* no cache.json: a full build */ }
+    let next;
+    try { next = path.resolve(path.dirname(p), fs.readlinkSync(p)); } catch { break; }
+    const dir = resumeFolder(next, roots);
+    if (dir) out.push(dir);
+    p = next;
+  }
+  return [...new Set(out)];
+}
+const keptFolders = (files, roots) => files.flatMap((f) => [resumeFolder(f, roots), ...linkedFolders(f, roots)]).filter(Boolean);
 const nested = (a, b) => a === b || a.startsWith(b + path.sep) || b.startsWith(a + path.sep);
 
 /**
@@ -110,7 +136,8 @@ export async function planJobs(db, { days = 3, now = new Date(), roots = resumeR
   for (const [url, rows] of byUrl) (rows.every((d) => !keepDoc(d)) ? drop : stay).push(...rows.map((d) => ({ ...d, url })));
 
   const keepKeys = new Set(stay.flatMap((d) => objectKeys(d.resume?.object)));
-  const keepFolders = [...stay.flatMap((d) => docFolders(d, roots)), ...apps.map((a) => resumeFolder(a.resume?.path, roots)).filter(Boolean)];
+  const keepFolders = [...stay.flatMap((d) => keptFolders([d.resume?.pdf_path, d.resume?.generated_pdf_path], roots)),
+    ...apps.flatMap((a) => keptFolders([a.resume?.path], roots))];
   const keys = new Set(), folders = new Map();
   for (const d of drop) {
     for (const k of objectKeys(d.resume?.object)) if (!keepKeys.has(k)) keys.add(k);

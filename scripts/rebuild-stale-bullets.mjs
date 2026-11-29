@@ -37,7 +37,10 @@ export function staleBullets(composition, bank, { only = null } = {}) {
   return out;
 }
 
-const readComposition = (dir) => { try { return JSON.parse(fs.readFileSync(path.join(dir, "composition.json"), "utf8")); } catch { return null; } };
+const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+// A cache hit (the same posting built before) has no composition of its own: its cache.json names the build it reuses.
+export const readComposition = (dir, hops = 5) => readJson(path.join(dir, "composition.json"))
+  ?? (hops > 0 && readJson(path.join(dir, "cache.json"))?.source_dir ? readComposition(readJson(path.join(dir, "cache.json")).source_dir, hops - 1) : null);
 
 /** The masters (general/<Track>/) and pasted resumes (pasted/<id>/) under the output root. Files only. */
 export function staleFiles(outRoot, bank, opts = {}) {

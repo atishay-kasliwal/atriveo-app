@@ -31,6 +31,6 @@ test("after-scrape loop: runs the steps in order, pruning last, and one failing 
   const node = stub("node-stub", `echo "$(basename $1)" >> ${log}; case "$1" in *board-match*) exit 5;; *) exit 0;; esac`);
   const r = run("deploy/scraper/after-scrape.sh", { NODE: node });
   assert.equal(r.status, 0);
-  assert.deepEqual(fs.readFileSync(log, "utf8").trim().split("\n"), ["linkedin-apply-type.mjs", "linkedin-board-match.mjs", "fill-descriptions.mjs", "swelist-feed.mjs", "resume-enqueue.mjs", "repair-resume-paths.mjs", "resume-retention.mjs"]);
+  assert.deepEqual(fs.readFileSync(log, "utf8").trim().split("\n"), ["linkedin-apply-type.mjs", "linkedin-board-match.mjs", "fill-descriptions.mjs", "swelist-feed.mjs", "open-source-sync.mjs", "resume-enqueue.mjs", "repair-resume-paths.mjs", "resume-retention.mjs"]);
   assert.match(r.stdout, /linkedin-board-match failed \(exit 5\)/);
 });
