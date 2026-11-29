@@ -121,3 +121,39 @@ test('People: Everyone opens a person whose follow-up chips write what the Netwo
   await screen.waitFor({ state: 'detached' });
   assert.match(page.url(), /\/network$/, 'Back closes the screen, not People');
 });
+
+test('Triage: the count line is the Near me toggle, near cards carry a star, and Near me asks both sources for only those', async (t) => {
+  const { page, base, writes } = await open(t, 320);
+  const asked = [];
+  const job = (i, location) => ({ ...matchingJob(i), location });
+  await page.route('**/applications/matching-queue*', (route) => {
+    const u = new URL(route.request().url()); asked.push(u.search);
+    const only = u.searchParams.get('near_only') === '1';
+    const jobs = only ? [job(0, 'Seattle, WA')] : [job(0, 'Seattle, WA'), job(1, 'Charlotte, NC')].filter((j) => !writes.some((w) => w.body?.jobUrl === j.id));
+    return route.fulfill({ json: { ok: true, total: jobs.length, nearCount: jobs.filter((j) => j.location.endsWith('WA')).length, jobs, companies: [], stats: {}, preference: { active: false, limit: 0 } } });
+  });
+  await page.addInitScript(() => { localStorage.setItem('atriveo.place', JSON.stringify({ states: ['WA'], remote: false })); localStorage.removeItem('atriveo.nearOnly'); localStorage.setItem('phone.triageSource', 'matching'); });
+  await page.goto(base + '/job-matching');
+  const near = page.locator('.ph-near');
+  await near.filter({ hasText: '2 to triage · 1 near' }).waitFor();
+  assert.ok(asked.at(-1).includes('near=WA'), `the place is sent: ${asked.at(-1)}`);
+  assert.equal(await page.locator('.ph-card:not(.is-behind) .ph-near-badge').textContent(), '★ WA');
+  assert.ok(await page.getByRole('button', { name: 'Use my location' }).isVisible(), 'the pin sits beside the count');
+  const row = await page.locator('.ph-triage-count').evaluate((el) => ({ w: el.scrollWidth, cw: el.clientWidth }));
+  assert.ok(row.w <= row.cw + 1, `the count line fits at 320px (${row.w} > ${row.cw})`);
+
+  await near.click();
+  await near.filter({ hasText: '1 near you' }).waitFor();
+  assert.equal(await near.getAttribute('aria-pressed'), 'true');
+  assert.ok(asked.at(-1).includes('near_only=1'), `Near me asks for only near jobs: ${asked.at(-1)}`);
+  assert.equal(await page.evaluate(() => localStorage.getItem('atriveo.nearOnly')), '1', 'the same choice as Today and Staffing');
+
+  await page.getByRole('button', { name: 'Save for the laptop' }).click();
+  await page.getByText('Nothing near you').waitFor();
+  await near.filter({ hasText: '0 near you' }).waitFor();
+  await page.getByRole('button', { name: 'Show everything' }).click();
+  await near.filter({ hasText: '1 to triage · 0 near' }).waitFor();
+  assert.equal(await near.getAttribute('aria-pressed'), 'false');
+  assert.equal(await page.locator('.ph-card:not(.is-behind) h2').textContent(), 'Backend Engineer 1');
+  assert.equal(await page.locator('.ph-card:not(.is-behind) .ph-near-badge').count(), 0, 'no star on a Charlotte job');
+});

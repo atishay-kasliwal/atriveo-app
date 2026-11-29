@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import { resumeMatchOf, resumeReadyOf, readyBrief, trackOf } from "./applications-analytics.mjs";
 import { publishResume, storeFromEnv } from "./resume-store.mjs";
 import { ensureFit } from "./fit-store.mjs";
+import { placeRank } from "./place.mjs";
 
 // Job Matching: one job at a time, its tailored resume already built. Nothing here builds a resume or applies anywhere.
 // The queue is the jobs whose resume is done and that you haven't decided on; a decision is one job_swipes row
@@ -170,7 +171,7 @@ export async function matchingQueue(db, opts = {}) {
   try { return await answerQueue(db, opts); } finally { answering--; }
 }
 
-async function answerQueue(db, { limit = 8, offset = 0, now = new Date(), company = null, jobUrl = null, random = false, exclude = [], learn = true, period = '7d', sources = [], role = '', query = '', timeZone = 'America/New_York', sort = 'latest', saved = false } = {}) {
+async function answerQueue(db, { limit = 8, offset = 0, now = new Date(), company = null, jobUrl = null, random = false, exclude = [], learn = true, period = '7d', sources = [], role = '', query = '', timeZone = 'America/New_York', sort = 'latest', saved = false, place = null, nearOnly = false } = {}) {
   const { docs: cached, applied, swipes, filter, confirmed, hidden } = await loadBase(db, now);
   // Copies, so this request's Fits never leak into the cached rows.
   const docs = cached.map((d) => ({ ...d }));
@@ -205,7 +206,12 @@ async function answerQueue(db, { limit = 8, offset = 0, now = new Date(), compan
   }
   const companies = companySummary(allRanked, later, now);
   const excluded = new Set(exclude.slice(0,512));
-  const scoped = company ? allRanked.filter(d=>companyKey(d.company)===companyKey(company)) : allRanked;
+  const inCompany = company ? allRanked.filter(d=>companyKey(d.company)===companyKey(company)) : allRanked;
+  // Where you are (the phone sends it; the desktop doesn't): jobs in the state you're in, then your states, then remote and
+  // US-wide come first, each group keeping its order. Near me (nearOnly) leaves out the rest; nearCount is the starred ones.
+  const near = place ? new Map(inCompany.map(d=>[d.job_url,placeRank(decode(d.location||''),place)])) : null;
+  const nearCount = near ? inCompany.filter(d=>near.get(d.job_url)>0).length : 0;
+  const scoped = !near ? inCompany : (nearOnly ? inCompany.filter(d=>near.get(d.job_url)>0) : inCompany.slice()).sort((a,b)=>near.get(b.job_url)-near.get(a.job_url));
   const ranked = scoped.filter(d=>!excluded.has(queueKey(d.job_url)));
   if (jobUrl) { const i=ranked.findIndex(d=>d.job_url===jobUrl); if(i>0)ranked.unshift(...ranked.splice(i,1)); }
   else if (random && ranked.length > 1) ranked.unshift(...ranked.splice(Math.floor(Math.random() * ranked.length), 1));
@@ -264,7 +270,7 @@ async function answerQueue(db, { limit = 8, offset = 0, now = new Date(), compan
       saved: later.has(d.job_url), jd: wireJd(jd), ats: await analyzeMatchingResume(d.resume.pdf_path, jd.full, d.fit),
     };
   }));
-  return { ok: true, generatedAt: now.toISOString(), total: scoped.length - skipped, companies, stats, windowDays: DAYS, sort, facets: matchingFacets(tracked, { period, sources, role, query, timeZone, now }), preference: { active: sort==='fit' && learn && events.filter(e=>["apply_opened","saved","not_apply"].includes(e.kind)).length>=5, limit: 2 }, jobs };
+  return { ok: true, generatedAt: now.toISOString(), total: scoped.length - skipped, ...(near && { nearCount }), companies, stats, windowDays: DAYS, sort, facets: matchingFacets(tracked, { period, sources, role, query, timeZone, now }), preference: { active: sort==='fit' && learn && events.filter(e=>["apply_opened","saved","not_apply"].includes(e.kind)).length>=5, limit: 2 }, jobs };
 }
 
 // What the page shows of a description and a Fit; the section lists, hashes and lost points stay on the server.

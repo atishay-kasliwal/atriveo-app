@@ -83,6 +83,7 @@ import { serveCompileQueueStream } from "./compile-queue-stream.mjs";
 import { listActiveWorkers } from "./worker-registry.mjs";
 import { buildCoverLetter } from "./cover-letter.mjs";
 import { applyHereDocs } from "./apply-here-docs.mjs";
+import { placeFromQuery } from "./place.mjs";
 import {
   startScrape, cancelScrape, readScrapeState, tailScrapeLog, readScrapeEstimate,
   isScrapeRunning, SCRAPE_PHASES, JOB_PIPELINE_DIR, SCRAPE_SCRIPT,
@@ -2016,7 +2017,7 @@ const server = http.createServer(async (req, res) => {
         const data = wantsGeneral
           ? await withMongo((db) => generalQueue(db, { limit, offset, period, role: params.get("role") || "", query: (params.get("q") || "").slice(0, 200), company: params.get("company") || "", exclude: (params.get("exclude") || "").split(",").filter((x) => /^[a-f0-9]{12}$/.test(x)), outRoot: OUT_ROOT }), { appName: "AtriveoTailorServer" })
           : await withMongo(async (db) => {
-            const queue = await matchingQueue(db, { limit, offset, period, sources: (params.get("sources") || "").split(","), role: params.get("role") || "", query: (params.get("q") || "").slice(0,200), timeZone: params.get("tz") || "America/New_York", sort: params.get("sort") === "fit" ? "fit" : "latest", company: params.get("company"), jobUrl: params.get("job"), random: params.get("random") === "1", exclude: (params.get("exclude") || "").split(",").filter(x=>/^[a-f0-9]{16}$/.test(x)), learn: params.get("learn") !== "0", saved: params.get("saved") === "1" });
+            const queue = await matchingQueue(db, { limit, offset, period, sources: (params.get("sources") || "").split(","), role: params.get("role") || "", query: (params.get("q") || "").slice(0,200), timeZone: params.get("tz") || "America/New_York", sort: params.get("sort") === "fit" ? "fit" : "latest", company: params.get("company"), jobUrl: params.get("job"), random: params.get("random") === "1", exclude: (params.get("exclude") || "").split(",").filter(x=>/^[a-f0-9]{16}$/.test(x)), learn: params.get("learn") !== "0", saved: params.get("saved") === "1", place: placeFromQuery(params), nearOnly: params.get("near_only") === "1" });
             // The source filter shows how many General jobs there are; a failure here must never break the normal queue.
             try { if (queue?.facets?.sources) queue.facets.sources.general = await generalCount(db, { period, outRoot: OUT_ROOT }); } catch { /* count omitted */ }
             return queue;

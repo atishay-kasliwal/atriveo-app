@@ -207,3 +207,26 @@ test('a page is prepared in parallel but still taken in ranked order: jobs witho
   const second = await matchingQueue(db, { limit: 3, now: NOW, learn: false, exclude: first.jobs.map((j) => j.key) });
   assert.deepEqual(second.jobs.map((j) => j.id), [5, 6, 7].map((i) => jobs[i].job_url), 'the next page continues from there');
 });
+
+test('with a place, jobs near you come first (here, your states, then remote), Near me keeps only those, and no place changes nothing', async () => {
+  invalidateMatchingQueue();
+  const fit = computeFit(JD, 'Backend Engineer');
+  const where = ['Charlotte, NC', 'Remote', 'Seattle, WA', 'Austin, TX', 'Chicago, IL', 'Denver, CO'];
+  const jobs = where.map((location, i) => ({ ...job(300 + i, { ...structuredClone(fit), score: 90 - i }), location }));
+  const db = fakeDb(jobs, { descriptions: Object.fromEntries(jobs.map((j) => [j.job_url, JD])) });
+  const loc = (r) => r.jobs.map((j) => j.location);
+  const plain = await matchingQueue(db, { limit: 8, now: NOW, learn: false });
+  assert.deepEqual(loc(plain), where, 'no place: newest first, as before');
+  assert.equal('nearCount' in plain, false);
+  const place = { states: ['WA', 'IL', 'MI'], remote: true, here: 'IL' };
+  const ordered = await matchingQueue(db, { limit: 8, now: NOW, learn: false, place });
+  assert.deepEqual(loc(ordered), ['Chicago, IL', 'Seattle, WA', 'Remote', 'Charlotte, NC', 'Austin, TX', 'Denver, CO']);
+  assert.equal(ordered.nearCount, 3);
+  assert.equal(ordered.total, 6);
+  const near = await matchingQueue(db, { limit: 8, now: NOW, learn: false, place, nearOnly: true });
+  assert.deepEqual(loc(near), ['Chicago, IL', 'Seattle, WA', 'Remote']);
+  assert.equal(near.total, 3);
+  assert.equal(near.nearCount, 3);
+  const noRemote = await matchingQueue(db, { limit: 8, now: NOW, learn: false, place: { states: ['WA'], remote: false }, nearOnly: true });
+  assert.deepEqual(loc(noRemote), ['Seattle, WA'], 'remote off: only your states');
+});
