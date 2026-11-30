@@ -26,7 +26,10 @@ import { bankForTrack, classifyTrack, trackPins, withPinnedEntries } from "./ac-
 // 2.5.1: five skills lines when a short one gave way beside an existing "Additional Skills" line; Python first.
 // 2.5.2 (2026-11-25): a bullet matches the posting on whole words ("rust" is not in "trust"); open source's third bullet
 // is related to the first two.
-export const PIPELINE_VERSION = "2.6.0";
+// 2.6.0 (2026-11-26): open source company projects (NVIDIA, Mezmo, Red Hat, Numaflow) with a description line.
+// 2.6.1 (2026-11-30): a bullet's facet label names the wording it prints (#193). Bumped so the build cache, keyed on this
+// version, stops serving builds made before that fix.
+export const PIPELINE_VERSION = "2.6.1";
 
 export const PIPELINE_STEPS = [
   "load_bank",
