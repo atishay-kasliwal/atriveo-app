@@ -7,7 +7,7 @@ const PIN = <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 14.5s4.6-4.3
  * "Use my location" on Today and Staffing: one click asks the browser where you are, and jobs in that state come
  * first (above your saved states). Once on, it shows the state; a click checks again.
  */
-export default function HerePill() {
+export default function HerePill({ phone = false }: { phone?: boolean }) {
   const h = useHere();
   // Short on the toolbar (it sits beside Near me and the tracks); the title says the rest.
   const label = h.status === "asking" ? "…" : h.status === "on" && h.state ? h.state
@@ -20,7 +20,7 @@ export default function HerePill() {
     : h.status === "unavailable" ? "Your location couldn't be read. Click to try again."
     : "Put jobs in the state you're in first. Only the state is kept, on this device.";
   return (
-    <button type="button" className={`td-mood td-here ${h.status === "on" ? "is-on" : ""} ${label ? "" : "is-icon"}`} aria-pressed={h.status === "on"} title={title} aria-label={name} disabled={h.status === "asking"} onClick={() => void detectHere()}>
+    <button type="button" className={`${phone ? "ph-here" : "td-mood td-here"} ${h.status === "on" ? "is-on" : ""} ${label ? "" : "is-icon"}`} aria-pressed={h.status === "on"} title={title} aria-label={name} disabled={h.status === "asking"} onClick={() => void detectHere()}>
       {PIN}{label}
     </button>
   );
