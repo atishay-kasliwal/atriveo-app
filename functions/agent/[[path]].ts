@@ -36,7 +36,9 @@ async function call(env: Env, s: Session, tool: string, args: Record<string, unk
 const esc = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
 const HEADERS = {
   "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Frame-Options": "DENY",
-  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  // form-action also covers the redirects after a submit: Sign in goes /agent/signin -> /api/auth/google -> Google, so
+  // Google's sign-in page must be allowed or the browser silently stays on this page.
+  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; base-uri 'none'",
 };
 function html(title: string, body: string, { status = 200, refresh, cookie }: { status?: number; refresh?: number; cookie?: string } = {}) {
   const headers = new Headers(HEADERS);
