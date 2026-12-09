@@ -38,13 +38,14 @@ const s256 = (verifier) => crypto.createHash("sha256").update(verifier).digest("
 export function oauthConfigFromEnv(env = process.env) {
   if (String(env.AGENT_OAUTH || "").toLowerCase() !== "on") return null;
   const issuer = String(env.AGENT_PUBLIC_URL || "").trim().replace(/\/$/, "");
-  if (!/^https:\/\/[^/]+$/.test(issuer) || !env.TAILOR_TOKEN) return null;
+  const tailorToken = String(env.TAILOR_TOKEN || "").trim();
+  if (!/^https:\/\/[^/]+$/.test(issuer) || !tailorToken) return null;
   const list = (v) => String(v || "").split(",").map((s) => s.trim()).filter(Boolean);
   return makeConfig({
     issuer,
     approveUrl: String(env.AGENT_OAUTH_APPROVE_URL || "https://apply.atriveo.com/api/auth/agent").trim(),
     redirects: list(env.AGENT_OAUTH_REDIRECTS).length ? list(env.AGENT_OAUTH_REDIRECTS) : DEFAULT_REDIRECTS,
-    tailorToken: env.TAILOR_TOKEN,
+    tailorToken,
   });
 }
 

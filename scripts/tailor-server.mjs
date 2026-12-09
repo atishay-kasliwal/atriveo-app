@@ -37,6 +37,7 @@ import { startStaffingAutoQueue } from "./staffing-workspace.mjs";
 import { handleMuse } from "./muse-http.mjs";
 import { handleAgentMcp, parseAgentKeys } from "./agent-mcp.mjs";
 import { agentForAccessToken, handleAgentOAuth, oauthConfigFromEnv } from "./agent-oauth.mjs";
+import { handleAgentWeb } from "./agent-web.mjs";
 import { resumeDownloadPath } from "./resume-download.mjs";
 import http from "node:http";
 import fs from "node:fs";
@@ -1186,13 +1187,17 @@ const server = http.createServer(async (req, res) => {
   const agentOAuth = oauthConfigFromEnv();
   const agentDb = process.env.MONGO_URI ? (fn) => withMongo(fn, { appName: "AtriveoAgents" }) : null;
   if (await handleAgentOAuth(req, res, reqUrl, { cfg: agentOAuth, withDb: agentDb })) return;
+  const agentTools = {
+    outRoot: OUT_ROOT, generalResumes: GENERAL_RESUMES, pastedCollection: PASTED_COLLECTION, startPasted, listPasted, BuilderError,
+    linkSecret: process.env.AGENT_LINK_SECRET || null, publicUrl: (process.env.AGENT_PUBLIC_URL || "").replace(/\/$/, "") || null,
+    buildCap: Number(process.env.AGENT_BUILD_CAP) || 25, withDb: agentDb,
+  };
   if (await handleAgentMcp(req, res, reqUrl, {
-    keys: parseAgentKeys(process.env.AGENT_KEYS), outRoot: OUT_ROOT, generalResumes: GENERAL_RESUMES, pastedCollection: PASTED_COLLECTION,
-    startPasted, listPasted, BuilderError, linkSecret: process.env.AGENT_LINK_SECRET || null, publicUrl: (process.env.AGENT_PUBLIC_URL || "").replace(/\/$/, "") || null,
-    buildCap: Number(process.env.AGENT_BUILD_CAP) || 25,
-    withDb: agentDb,
+    ...agentTools, keys: parseAgentKeys(process.env.AGENT_KEYS),
     ...(agentOAuth && agentDb ? { oauthLookup: (header) => agentDb((db) => agentForAccessToken(db, header)), resourceMetadataUrl: agentOAuth.resourceMetadataUrl } : {}),
   })) return;
+  // The /agent page (agents in a browser): the website calls these with its server token and the agent's session.
+  if (await handleAgentWeb(req, res, reqUrl, { ...agentTools, tailorToken: TAILOR_TOKEN })) return;
   if (TAILOR_TOKEN && req.headers["x-tailor-token"] !== TAILOR_TOKEN) {
     res.writeHead(401, { "Content-Type": "application/json" });
     return res.end(JSON.stringify({ ok: false, error: "Unauthorized" }));

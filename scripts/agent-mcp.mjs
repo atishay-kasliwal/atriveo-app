@@ -363,7 +363,8 @@ function toolError(err) {
 
 // Builds run one at a time (each is a LaTeX compile on this server).
 let buildChain = Promise.resolve();
-function serializeBuilds(deps) {
+/** deps whose startPasted waits its turn: one build at a time, shared by the MCP door and the /agent page. */
+export function serializeBuilds(deps) {
   const startPasted = deps.startPasted;
   return { ...deps, startPasted: (db, input) => { const run = buildChain.then(() => startPasted(db, input)); buildChain = run.catch(() => {}); return run; } };
 }
