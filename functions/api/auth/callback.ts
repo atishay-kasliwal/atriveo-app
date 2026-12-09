@@ -118,7 +118,9 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
 
   // The Mac app started this sign-in (functions/api/auth/mac.ts): finish by handing it back.
   const macChallenge = (request.headers.get("cookie") || "").match(/(?:^|;\s*)mac_challenge=([A-Za-z0-9_-]{43})/)?.[1];
-  const destination = macChallenge ? `/api/auth/mac?challenge=${macChallenge}` : hasConnectors ? "/" : "/onboarding";
+  // An agent's sign-in started this (functions/api/auth/agent.ts): back to its Allow / Deny page.
+  const agentRequest = macChallenge ? undefined : (request.headers.get("cookie") || "").match(/(?:^|;\s*)agent_request=([A-Za-z0-9_-]{32})(?:;|$)/)?.[1];
+  const destination = macChallenge ? `/api/auth/mac?challenge=${macChallenge}` : agentRequest ? `/api/auth/agent?request=${agentRequest}` : hasConnectors ? "/" : "/onboarding";
 
   const headers = new Headers({ Location: destination });
   headers.append("Set-Cookie", `atriveo_token=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=604800`);
