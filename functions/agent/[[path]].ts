@@ -40,15 +40,117 @@ const HEADERS = {
   // Google's sign-in page must be allowed or the browser silently stays on this page.
   "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self' https://accounts.google.com; frame-ancestors 'none'; base-uri 'none'",
 };
-function html(title: string, body: string, { status = 200, refresh, cookie }: { status?: number; refresh?: number; cookie?: string } = {}) {
+const ICON = {
+  download: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>',
+  search: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>',
+  spark: '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5 13.9 9a1.6 1.6 0 0 0 1.1 1.1l6.5 1.9-6.5 1.9a1.6 1.6 0 0 0-1.1 1.1L12 21.5 10.1 15A1.6 1.6 0 0 0 9 13.9L2.5 12 9 10.1A1.6 1.6 0 0 0 10.1 9Z"/></svg>',
+};
+function topBar(agent?: string, app = false) {
+  const who = agent ? `<div class="who"><span class="pill"><i></i>${esc(agent)}</span><form method="post" action="/agent/signout"><button type="submit" class="ghost sm">Sign this agent out</button></form></div>` : "";
+  const name = app ? "<h1>Atriveo resumes</h1>" : "<b>Atriveo</b>";
+  return `<header class="top"><a class="brand" href="/agent"><span class="mark">A</span>${name}<small>Agent desk</small></a>${who}</header>`;
+}
+function html(title: string, body: string, { status = 200, refresh, cookie, agent, app }: { status?: number; refresh?: number; cookie?: string; agent?: string; app?: boolean } = {}) {
   const headers = new Headers(HEADERS);
   if (cookie) headers.append("Set-Cookie", cookie);
   return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${refresh ? `<meta http-equiv="refresh" content="${refresh}">` : ""}<title>${esc(title)}</title>
-<style>body{margin:0;background:#fff;color:#16181d;font:16px/1.55 system-ui,sans-serif}main{max-width:820px;margin:0 auto;padding:28px 20px 60px}h1{font-size:24px;margin:0 0 4px}h2{font-size:19px;margin:32px 0 8px;padding-top:16px;border-top:1px solid #e3e5ea}.muted{color:#5c6370;font-size:14px}table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:8px 6px;border-bottom:1px solid #eceef2;vertical-align:top}label{display:block;font-weight:600;margin:12px 0 4px}input[type=text],textarea,select{width:100%;box-sizing:border-box;font:inherit;padding:8px;border:1px solid #c9cdd4;border-radius:8px}textarea{min-height:220px}button,.button{display:inline-block;font:inherit;font-weight:600;padding:9px 16px;border-radius:8px;border:1px solid #2455e8;background:#2455e8;color:#fff;text-decoration:none;cursor:pointer;margin-top:12px}.ok{background:#eaf7ee;border:1px solid #9ed3ad;padding:12px;border-radius:8px}.stop{background:#fdecec;border:1px solid #e8a3a3;padding:12px;border-radius:8px}.pick{background:#eef3ff;border:1px solid #a9bdf5;padding:12px;border-radius:8px}ol{padding-left:22px}code{background:#f2f3f5;padding:1px 4px;border-radius:4px}</style>
-<main>${body}</main></html>`, { status, headers });
+<style>
+:root{color-scheme:dark;--bg:#09090b;--panel:#111113;--raise:#18181b;--field:#0c0c0e;--line:#1f1f23;--line2:#2e2e33;--edge:rgb(255 255 255/.06);--fg:#fafafa;--fg2:#d4d4d8;--muted:#a1a1aa;--faint:#71717a;--blue:#5b9bff;--blue-bg:rgb(91 155 255/.1);--blue-line:rgb(91 155 255/.34);--ok:#4ade80;--ok-bg:rgb(74 222 128/.08);--ok-line:rgb(74 222 128/.3);--bad:#f87171;--bad-bg:rgb(248 113 113/.08);--bad-line:rgb(248 113 113/.34);--mono:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,monospace}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 Geist,"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased;letter-spacing:-.003em}
+a{color:var(--fg);text-underline-offset:3px;text-decoration-color:var(--line2)}
+strong{font-weight:600}
+svg{flex:none}
+.shell{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+.top{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;height:56px;padding:0 20px;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none}
+.mark{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;background:var(--fg);color:var(--bg);font-weight:700;font-size:14px}
+.brand h1,.brand b{margin:0;font-size:15px;font-weight:600;letter-spacing:-.01em}
+.brand small{color:var(--faint);font-size:13px;padding-left:10px;border-left:1px solid var(--line2)}
+.who{display:flex;align-items:center;gap:8px}
+.pill{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 12px;border-radius:999px;background:var(--raise);box-shadow:inset 0 0 0 1px var(--edge);font:500 12px var(--mono);color:var(--fg2)}
+.pill i{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px var(--ok-bg)}
+.desk{flex:1;min-height:0;display:grid;grid-template-columns:minmax(250px,.85fr) 1fr 1.15fr 1.25fr;gap:12px;padding:12px}
+.panel{min-height:0;display:flex;flex-direction:column;background:var(--panel);border-radius:14px;box-shadow:inset 0 0 0 1px var(--edge),0 1px 2px rgb(0 0 0/.4)}
+.ph{flex:none;display:flex;align-items:flex-start;gap:12px;padding:16px 18px 14px;border-bottom:1px solid var(--line)}
+.ph h2{margin:0;font-size:15px;font-weight:600;letter-spacing:-.01em}
+.ph p{margin:2px 0 0;color:var(--muted);font-size:13px;line-height:1.4}
+.num{display:inline-grid;place-items:center;flex:none;width:26px;height:26px;border-radius:8px;background:var(--raise);box-shadow:inset 0 0 0 1px var(--edge);color:var(--fg2);font:600 12px/1 var(--mono)}
+.pb{flex:1;min-height:0;overflow:auto;padding:16px 18px 18px;scrollbar-width:thin;scrollbar-color:#3f3f46 transparent}
+.pb.fill{display:flex;flex-direction:column}
+.guide .pb{display:flex;flex-direction:column;gap:16px}
+.rules{list-style:none;counter-reset:r;margin:0;padding:0;display:grid;gap:12px}
+.rules li{counter-increment:r;position:relative;padding-left:32px;color:var(--fg2);font-size:13px;line-height:1.5}
+.rules li::before{content:counter(r);position:absolute;left:0;top:0;width:22px;height:22px;border-radius:6px;display:grid;place-items:center;background:var(--raise);box-shadow:inset 0 0 0 1px var(--edge);font:600 11px/1 var(--mono);color:var(--muted)}
+.rules strong,.rules em{color:var(--fg);font-style:normal}
+.whoami{margin-top:auto;padding:12px;border-radius:10px;background:var(--raise);color:var(--muted);font-size:12px}
+.whoami strong{color:var(--fg)}
+label{display:block;font-size:12px;font-weight:500;color:var(--muted);margin:0 0 6px}
+input[type=text],textarea{width:100%;background:var(--field);color:var(--fg);border:1px solid var(--line2);border-radius:9px;padding:8px 11px;font:inherit}
+input[type=text]{height:36px}
+input::placeholder,textarea::placeholder{color:var(--faint)}
+input:focus,textarea:focus{outline:none;border-color:#52525b;box-shadow:0 0 0 3px var(--blue-bg)}
+textarea{flex:1;min-height:140px;resize:none;line-height:1.5}
+.field{margin-bottom:12px}
+.fillfield{flex:1;min-height:160px;display:flex;flex-direction:column}
+.bar{display:flex;gap:8px;align-items:flex-end}
+.bar .field{flex:1;margin:0}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end}
+.two .field{margin:0}
+button,.button{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:36px;padding:0 14px;border:0;border-radius:9px;background:var(--fg);color:var(--bg);font:inherit;font-size:13px;font-weight:500;text-decoration:none;cursor:pointer;white-space:nowrap;transition:background .15s,transform .05s}
+button:hover,.button:hover{background:#e4e4e7}
+button:active,.button:active{transform:translateY(1px)}
+button:focus-visible,.button:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.ghost{background:transparent;color:var(--fg2);box-shadow:inset 0 0 0 1px var(--line2)}
+.ghost:hover{background:var(--raise)}
+.sm{height:30px;padding:0 11px;font-size:12px;border-radius:8px}
+.wide{width:100%;margin-top:12px}
+.list{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:6px}
+.list li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 10px 10px 12px;border-radius:10px;background:var(--raise);box-shadow:inset 0 0 0 1px var(--edge)}
+.list .meta{min-width:0;display:grid;gap:1px}
+.list .meta span{color:var(--muted);font-size:12px}
+.list li.pick{background:var(--blue-bg);box-shadow:inset 0 0 0 1px var(--blue-line)}
+.list li>span:first-child:not(.meta){display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px}.list .meta span span{white-space:nowrap}
+.list li.pick strong{display:inline-block;white-space:nowrap;padding:0 8px;border-radius:999px;background:var(--blue-line);color:#dbe7ff;font-size:11px;font-weight:600;line-height:20px}
+.ok,.stop,.pick{border-radius:10px;padding:11px 13px;font-size:13px}
+.ok{background:var(--ok-bg);box-shadow:inset 0 0 0 1px var(--ok-line);color:#d9fbe5}
+.stop{background:var(--bad-bg);box-shadow:inset 0 0 0 1px var(--bad-line);color:#fde2e2}
+.stop strong{color:#fff}
+p.pick{background:var(--blue-bg);box-shadow:inset 0 0 0 1px var(--blue-line);color:#dbe7ff;margin:14px 0 0}
+li .stop{padding:4px 9px;font-size:12px}
+.gap{margin-top:14px}
+.empty{margin:14px 0 0;padding:22px 12px;border-radius:10px;border:1px dashed var(--line2);text-align:center;color:var(--muted);font-size:13px}
+.muted{color:var(--muted);font-size:13px}
+.tabs{display:none}
+.solo{flex:1;min-height:0;overflow:auto;display:grid;place-items:center;padding:24px 16px}
+.center{width:100%;max-width:420px}
+.center h1{font-size:24px;letter-spacing:-.02em;font-weight:600;margin:0 0 6px}
+.center .lead{color:var(--muted);margin:0 0 16px}
+.card{background:var(--panel);border-radius:14px;box-shadow:inset 0 0 0 1px var(--edge),0 1px 2px rgb(0 0 0/.4);padding:20px;margin:0 0 14px}
+.status{display:flex;align-items:center;gap:12px}
+.spin{flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--line2);border-top-color:var(--fg);animation:spin .9s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none;border-top-color:var(--line2)}button,.button{transition:none}}
+.back{display:inline-block;font-size:13px;color:var(--muted)}
+/* Narrow screens: one panel at a time, picked with the tabs (no script: the links target the panels). */
+@media (max-width:1100px){
+.desk{grid-template-columns:1fr;padding:10px 10px 0}
+.desk>.panel{display:none}
+.desk>.panel:target,.desk:not(:has(.panel:target))>#general{display:flex}
+.tabs{flex:none;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
+.tabs a{display:grid;place-items:center;height:38px;border-radius:9px;color:var(--muted);text-decoration:none;font-size:13px;font-weight:500;background:var(--panel);box-shadow:inset 0 0 0 1px var(--edge)}
+.brand small{display:none}
+.tabs a:is([href="#general"]){color:var(--fg);box-shadow:inset 0 0 0 1px var(--line2);background:var(--raise)}
+.shell:has(.panel:target) .tabs a[href="#general"]{color:var(--muted);background:var(--panel);box-shadow:inset 0 0 0 1px var(--edge)}
+.shell:has(#guide:target) .tabs a[href="#guide"],.shell:has(#general:target) .tabs a[href="#general"],.shell:has(#custom:target) .tabs a[href="#custom"],.shell:has(#build:target) .tabs a[href="#build"]{color:var(--fg);background:var(--raise);box-shadow:inset 0 0 0 1px var(--line2)}
+}
+@media (max-width:520px){.top{padding:0 12px}.who .ghost{padding:0 9px}.two{grid-template-columns:1fr}}
+</style>
+<body><main class="shell">${topBar(agent, app)}${app ? body : `<div class="solo">${body}</div>`}</main></body></html>`, { status, headers });
 }
 
-const RULES = `<ol>
+const RULES = `<ol class="rules">
 <li><strong>A recruiter asks for a resume and there is no job description:</strong> type the role in <em>Which general resume?</em>, press <em>Find</em>, and download the one marked <strong>Use this one</strong>. Attach it to the reply.</li>
 <li><strong>They sent a job description:</strong> first look in <em>Resumes already built</em> for the same company and role. If none, paste the <strong>whole</strong> job description (never a summary) with the company and the exact role title under <em>Build a resume for a job description</em>, press <em>Build</em>, wait on the next page (it refreshes by itself, usually under a minute), then download it.</li>
 <li><strong>If anything shows an error in red:</strong> do not send any resume, not even a general one. Tell the user what it said and stop.</li>
@@ -56,14 +158,14 @@ const RULES = `<ol>
 </ol>`;
 
 function signInPage(note = "") {
-  return html("Sign in an agent · Atriveo", `<h1>Sign in an agent</h1>
-<p>This page gives an agent working in this browser (Dots, ChatGPT agent mode, Claude in Chrome) Atriveo's resumes, and nothing else in Atriveo.</p>
+  return html("Sign in an agent · Atriveo", `<div class="center"><h1>Sign in an agent</h1>
+<p class="lead">This page gives an agent working in this browser (Dots, ChatGPT agent mode, Claude in Chrome) Atriveo's resumes, and nothing else in Atriveo.</p>
 ${note ? `<p class="stop">${esc(note)}</p>` : ""}
-<p>The person who owns Atriveo signs in once with Google. The sign-in lasts ${SESSION_DAYS} days and only opens this page.</p>
-<form method="get" action="/agent/signin"><label for="agent">Which agent is this?</label>
+<div class="card"><form method="get" action="/agent/signin"><div class="field"><label for="agent">Which agent is this?</label>
 <input type="text" id="agent" name="agent" value="dots" pattern="[a-z][a-z0-9-]{0,30}" required>
-<p class="muted">Lowercase letters, digits and dashes. It names the agent in the call log.</p>
-<button type="submit">Sign in with Google</button></form>`, { status: note ? 401 : 200, cookie: note ? clearCookie : undefined });
+<p class="muted" style="margin:6px 0 0;font-size:12px">Lowercase letters, digits and dashes. It names the agent in the call log.</p></div>
+<button type="submit" class="wide">Sign in with Google</button></form></div>
+<p class="muted">The person who owns Atriveo signs in once with Google. The sign-in lasts ${SESSION_DAYS} days and only opens this page.</p></div>`, { status: note ? 401 : 200, cookie: note ? clearCookie : undefined });
 }
 
 function stopBox(sc: Record<string, unknown> | undefined) {
@@ -83,46 +185,49 @@ async function mainPage(env: Env, s: Session, url: URL) {
   const g = general.body.result?.structuredContent as { resumes?: { track: string; title: string; available: boolean; updatedAt?: string }[]; suggested?: { track: string; title: string; why: string } } | undefined;
   const c = custom.body.result?.structuredContent as { resumes?: { custom_id: string; company: string; title: string; location: string | null; available: boolean; createdAt: string }[] } | undefined;
   const suggested = g?.suggested?.track;
-  const generalRows = (g?.resumes || []).map((r) => `<tr${r.track === suggested ? ' class="pick"' : ""}><td>${esc(r.title)}${r.track === suggested ? " <strong>← Use this one</strong>" : ""}</td>
-<td>${r.available ? `<a class="button" href="/agent/pdf?track=${esc(r.track)}">Download PDF</a>` : '<span class="stop">Missing: do not send a resume, tell the user</span>'}</td></tr>`).join("");
-  const customRows = (c?.resumes || []).map((r) => `<tr><td>${esc(r.company)}</td><td>${esc(r.title)}</td><td>${esc(r.location || "")}</td><td class="muted">${esc(r.createdAt.slice(0, 10))}</td>
-<td>${r.available ? `<a class="button" href="/agent/pdf?custom=${esc(r.custom_id)}">Download PDF</a>` : '<span class="muted">file missing</span>'}</td></tr>`).join("");
+  const dl = (href: string) => `<a class="button sm" href="${href}">${ICON.download}Download PDF</a>`;
+  const generalRows = (g?.resumes || []).map((r) => `<li${r.track === suggested ? ' class="pick"' : ""}><span>${esc(r.title)}${r.track === suggested ? " <strong>← Use this one</strong>" : ""}</span>
+${r.available ? dl(`/agent/pdf?track=${esc(r.track)}`) : '<span class="stop">Missing: do not send a resume, tell the user</span>'}</li>`).join("");
+  const customRows = (c?.resumes || []).map((r) => `<li><span class="meta"><strong>${esc(r.company)}</strong>${esc(r.title)}<span>${[r.location, r.createdAt.slice(0, 10)].filter(Boolean).map((v) => `<span>${esc(v)}</span>`).join(" · ")}</span></span>
+${r.available ? dl(`/agent/pdf?custom=${esc(r.custom_id)}`) : '<span class="muted">file missing</span>'}</li>`).join("");
   const token = await formToken(env, s);
-  return html("Atriveo resumes for agents", `<h1>Atriveo resumes</h1>
-<p class="muted">Signed in as agent <strong>${esc(s.agent)}</strong>. Everything you do here is logged under that name.</p>
-<h2>How to use this page</h2>${RULES}
+  return html("Atriveo resumes for agents", `<div class="desk">
+<aside class="panel guide" id="guide"><div class="ph"><div><h2>How to use this page</h2><p>Read this first, every time.</p></div></div>
+<div class="pb">${RULES}<p class="whoami">Signed in as agent <strong>${esc(s.agent)}</strong>. Everything you do here is logged under that name.</p></div></aside>
 
-<h2 id="general">Which general resume?</h2>
-<form method="get" action="/agent#general"><label for="role">The role the conversation is about</label>
-<input type="text" id="role" name="role" value="${esc(role)}" placeholder="e.g. Backend Engineer, Payments"><button type="submit">Find</button></form>
+<section class="panel" id="general"><div class="ph"><span class="num">1</span><div><h2>Which general resume?</h2><p>A recruiter asked for a resume, no job description.</p></div></div>
+<div class="pb"><form method="get" action="/agent#general" class="bar"><div class="field"><label for="role">The role the conversation is about</label>
+<input type="text" id="role" name="role" value="${esc(role)}" placeholder="e.g. Backend Engineer, Payments"></div><button type="submit">${ICON.search}Find</button></form>
 ${g?.suggested ? `<p class="pick" id="suggested">Use <strong>${esc(g.suggested.title)}</strong>. ${esc(g.suggested.why)}</p>` : ""}
-${general.body.result?.isError ? stopBox(general.body.result.structuredContent) : `<table><tbody>${generalRows}</tbody></table>`}
+${general.body.result?.isError ? `<div class="gap">${stopBox(general.body.result.structuredContent)}</div>` : `<ul class="list">${generalRows}</ul>`}</div></section>
 
-<h2 id="custom">Resumes already built</h2>
-<form method="get" action="/agent#custom"><label for="company">Company</label><input type="text" id="company" name="company" value="${esc(company)}">
-<label for="title">Role title</label><input type="text" id="title" name="title" value="${esc(title)}"><button type="submit">Search</button></form>
-${custom.body.result?.isError ? stopBox(custom.body.result.structuredContent) : customRows ? `<table><thead><tr><th>Company</th><th>Role</th><th>Location</th><th>Built</th><th></th></tr></thead><tbody>${customRows}</tbody></table>` : '<p class="muted" id="none">None found.</p>'}
+<section class="panel" id="custom"><div class="ph"><span class="num">2</span><div><h2>Resumes already built</h2><p>There is a job description: look here first.</p></div></div>
+<div class="pb"><form method="get" action="/agent#custom"><div class="two"><div class="field"><label for="company">Company</label><input type="text" id="company" name="company" value="${esc(company)}"></div>
+<div class="field"><label for="title">Role title</label><input type="text" id="title" name="title" value="${esc(title)}"></div></div><button type="submit" class="ghost wide">${ICON.search}Search</button></form>
+${custom.body.result?.isError ? `<div class="gap">${stopBox(custom.body.result.structuredContent)}</div>` : customRows ? `<ul class="list">${customRows}</ul>` : '<p class="empty" id="none">None found.</p>'}</div></section>
 
-<h2 id="build">Build a resume for a job description</h2>
-<form method="post" action="/agent/build"><input type="hidden" name="token" value="${esc(token)}">
-<label for="jd">The whole job description</label><textarea id="jd" name="jd" required minlength="300" maxlength="30000"></textarea>
-<label for="b-company">Company</label><input type="text" id="b-company" name="company" required maxlength="60">
-<label for="b-title">Role title, exactly as the posting says</label><input type="text" id="b-title" name="title" required maxlength="90">
-<label for="b-location">Location (if the posting says)</label><input type="text" id="b-location" name="location" maxlength="60">
-<button type="submit">Build</button></form>
-<form method="post" action="/agent/signout"><button type="submit" style="background:#fff;color:#16181d;border-color:#c9cdd4">Sign this agent out</button></form>`);
+<section class="panel" id="build"><div class="ph"><span class="num">3</span><div><h2>Build a resume for a job description</h2><p>Only when step 2 found nothing.</p></div></div>
+<form method="post" action="/agent/build" class="pb fill"><input type="hidden" name="token" value="${esc(token)}">
+<div class="field fillfield"><label for="jd">The whole job description (never a summary)</label><textarea id="jd" name="jd" required minlength="300" maxlength="30000"></textarea></div>
+<div class="two"><div class="field"><label for="b-company">Company</label><input type="text" id="b-company" name="company" required maxlength="60"></div>
+<div class="field"><label for="b-location">Location (if the posting says)</label><input type="text" id="b-location" name="location" maxlength="60"></div></div>
+<div class="field" style="margin:8px 0 0"><label for="b-title">Role title, exactly as the posting says</label><input type="text" id="b-title" name="title" required maxlength="90"></div>
+<button type="submit" class="wide">${ICON.spark}Build</button></form></section>
+</div>
+<nav class="tabs" aria-label="Sections"><a href="#guide">Guide</a><a href="#general">1 General</a><a href="#custom">2 Built</a><a href="#build">3 New</a></nav>`, { agent: s.agent, app: true });
 }
 
-function jobPage(job: string, status: { status?: string; result?: Record<string, unknown>; message?: string; next?: string; error?: string }) {
+function jobPage(job: string, status: { status?: string; result?: Record<string, unknown>; message?: string; next?: string; error?: string }, agent: string) {
   if (status.status === "running") {
-    return html("Building… · Atriveo", `<h1>Building the resume…</h1><p id="building">This usually takes under a minute. This page checks again every 5 seconds by itself; wait here.</p><p class="muted">Build ${esc(job)}</p>`, { refresh: 5 });
+    return html("Building… · Atriveo", `<div class="center"><div class="card"><div class="status"><span class="spin"></span><h1 style="margin:0;font-size:20px">Building the resume…</h1></div>
+<p id="building" style="margin:14px 0 0">This usually takes under a minute. This page checks again every 5 seconds by itself; wait here.</p></div><p class="muted">Build ${esc(job)}</p></div>`, { refresh: 5, agent });
   }
   if (status.status === "done" && status.result) {
     const r = status.result;
-    return html("Resume ready · Atriveo", `<h1>Resume ready</h1><div class="ok" id="ready">${esc(r.company)}, ${esc(r.title)}${r.reused ? " (already built before, reused)" : ""}</div>
-<p><a class="button" id="download" href="/agent/pdf?custom=${esc(r.custom_id)}">Download PDF</a></p><p><a href="/agent">Back to Atriveo resumes</a></p>`);
+    return html("Resume ready · Atriveo", `<div class="center"><h1>Resume ready</h1><div class="card"><div class="ok" id="ready">${esc(r.company)}, ${esc(r.title)}${r.reused ? " (already built before, reused)" : ""}</div>
+<a class="button wide" id="download" href="/agent/pdf?custom=${esc(r.custom_id)}">${ICON.download}Download PDF</a></div><a class="back" href="/agent">← Back to Atriveo resumes</a></div>`, { agent });
   }
-  return html("Couldn't build it · Atriveo", `<h1>Couldn't build the resume</h1>${stopBox(status as Record<string, unknown>)}<p><a href="/agent">Back to Atriveo resumes</a></p>`, { status: 200 });
+  return html("Couldn't build it · Atriveo", `<div class="center"><h1>Couldn't build the resume</h1>${stopBox(status as Record<string, unknown>)}<a class="back" href="/agent">← Back to Atriveo resumes</a></div>`, { status: 200, agent });
 }
 
 // ─── Routes ─────────────────────────────────────────────────────────────────
@@ -161,7 +266,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
       const res = await server(env, `/integrations/agent/web/job?sid=${encodeURIComponent(s.sid)}&job=${jobMatch[1]}`);
       if (res.status === 401) throw new SessionEnded();
       if (res.status === 404) return html("Unknown build · Atriveo", `<h1>No such build</h1><p>Start it again from <a href="/agent#build">Atriveo resumes</a>.</p>`, { status: 404 });
-      return jobPage(jobMatch[1], await res.json());
+      return jobPage(jobMatch[1], await res.json(), s.agent);
     }
 
     if (path === "/agent/pdf" && request.method === "GET") {
