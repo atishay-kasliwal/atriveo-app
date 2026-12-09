@@ -259,4 +259,17 @@ test('People & messages on the page: add, log, draft for approval, send only aft
   assert.equal(sent.status, 303);
   assert.match(await (await open(draftPath, { cookie })).text(), /Sent\. Nothing to do/);
   assert.equal((await db.collection('agent_drafts').findOne({})).agent, 'dots');
+
+  // Approving in Dots' own chat: the draft page records it with the user's words.
+  const again = await open('/agent/draft', { cookie, method: 'POST', form: { token, person_id: id, channel: 'linkedin', why: 'Follow-up', text: 'Hi Priya, just following up.' } });
+  const againPath = again.headers.get('location');
+  const pendingPage = await (await open(againPath, { cookie })).text();
+  assert.match(pendingPage, /The user approved it in my chat/);
+  const chat = await open('/agent/chat-approve', { cookie, method: 'POST', form: { token, draft_id: againPath.split('/').pop(), user_words: 'yes send it', text: 'Hi Priya, just following up.' } });
+  assert.equal(chat.status, 303);
+  const approvedPage = await (await open(againPath, { cookie })).text();
+  assert.match(approvedPage, /Approved in your chat/);
+  assert.match(approvedPage, /I sent exactly this/);
+  const doc = await db.collection('agent_drafts').findOne({ _id: againPath.split('/').pop() });
+  assert.deepEqual([doc.status, doc.approvedVia, doc.userWords, doc.edited], ['approved', 'chat', 'yes send it', undefined]);
 });

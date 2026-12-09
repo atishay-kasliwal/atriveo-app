@@ -286,7 +286,7 @@ const flowText = (f) => `${f.title}\nWhen: ${f.description}\n\n${f.steps.map((s,
 
 export const INSTRUCTIONS = [
   "Atriveo holds the user's resumes and the record of the people the user talks to about jobs. Use it when you reply to a recruiter or anyone else who needs the user's resume, and to keep every conversation's record.",
-  "Never send a message for the user before the user approves it: ask_approval, then check_approval. Send only the exact approved text, then mark_sent.",
+  "Never send a message for the user before the user approves it: ask_approval, then the user approves on Atriveo or in your chat (record_chat_approval with the user's own words), then check_approval. Send only the exact approved text, then mark_sent.",
   "Never change the words on a resume, never delete a resume, and never put another email on it.",
   "When a tool returns an error, follow its `next` field exactly.",
   "",
@@ -308,7 +308,7 @@ function argSummary(name, args) {
   const a = { ...args };
   if (typeof a.jd === "string") { a.jdChars = a.jd.length; delete a.jd; }
   // Messages stay in the drafts and Network, not in the call log.
-  for (const k of ["text", "sent_text", "their_message"]) if (typeof a[k] === "string") { a[`${k}Chars`] = a[k].length; delete a[k]; }
+  for (const k of ["text", "sent_text", "their_message", "user_words"]) if (typeof a[k] === "string") { a[`${k}Chars`] = a[k].length; delete a[k]; }
   return a;
 }
 

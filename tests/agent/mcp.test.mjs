@@ -124,7 +124,7 @@ test('MCP handshake: protocol version, instructions with both flows, tools and p
 
   const { tools } = await rpc('tools/list');
   assert.deepEqual(tools.map((x) => x.name), ['list_general_resumes', 'list_custom_resumes', 'build_resume_from_jd', 'get_resume_pdf',
-    'find_person', 'add_person', 'log_event', 'list_follow_ups_due', 'ask_approval', 'check_approval', 'mark_sent']);
+    'find_person', 'add_person', 'log_event', 'list_follow_ups_due', 'ask_approval', 'check_approval', 'record_chat_approval', 'mark_sent']);
   for (const tool of tools) { assert.ok(tool.description.length > 40); assert.equal(tool.inputSchema.type, 'object'); assert.ok(tool.annotations); }
   assert.equal(tools.find((x) => x.name === 'build_resume_from_jd').annotations.readOnlyHint, false);
   const readOnly = ['list_general_resumes', 'list_custom_resumes', 'get_resume_pdf', 'find_person', 'list_follow_ups_due', 'check_approval'];

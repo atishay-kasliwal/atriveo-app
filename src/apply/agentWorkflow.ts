@@ -8,7 +8,7 @@ export interface WfMessage { from: "them" | "you"; text: string; at: string | nu
 export type WfStatus = "pending" | "approved" | "skipped" | "sent" | "replaced";
 export interface WfDraft {
   id: string; agent: string; status: WfStatus; channel: "linkedin" | "gmail"; why: string; subject: string | null; text: string; original: string | null; edited: boolean;
-  attach: { label: string } | null; createdAt: string; decidedAt: string | null; sentAt: string | null; person: WfPerson; thread: WfMessage[];
+  attach: { label: string } | null; approvedVia: "atriveo" | "chat" | null; userWords: string | null; createdAt: string; decidedAt: string | null; sentAt: string | null; person: WfPerson; thread: WfMessage[];
 }
 export interface WfWaiting { person: WfPerson; channel: "linkedin" | "gmail"; agent: string; sentAt: string; hours: number; elapsedHours: number }
 export interface WfEvent { id: string; at: string; agent: string; kind: string; text: string; draftId: string | null; person: WfPerson | null }

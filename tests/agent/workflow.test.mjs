@@ -230,3 +230,43 @@ test('decideDraft: an empty edit is refused', async (t) => {
   assert.equal((await decideDraft(db, { id: draft_id, action: 'approve', text: 'Thanks Sam!' })).status, 'approved');
   assert.equal((await db.collection('agent_drafts').findOne({ _id: draft_id })).edited, undefined, 'the same text is not an edit');
 });
+
+test('approving in the agent\'s chat: recorded with the user\'s words, shown on the page, undoable until sent', async (t) => {
+  const { db, call, decide, board } = await setup(t);
+  const { person_id: id } = await call('add_person', { name: 'Ravi Menon', email: 'ravi@lumen.test' });
+  const { draft_id } = await call('ask_approval', { person_id: id, channel: 'gmail', subject: 'Re: Technical screen', text: 'Hi Ravi, Wednesday at 11 AM works well for me.', why: 'Sent interview times' });
+  assert.equal((await call('record_chat_approval', { draft_id, user_words: 'yes send it' }, 'muse')).error, 'not_found', 'only the agent that wrote it');
+  assert.equal((await call('record_chat_approval', { draft_id })).error, 'bad_request', 'the user\'s words are required');
+
+  const ok = await call('record_chat_approval', { draft_id, user_words: 'yes, but say Wednesday 11 AM Eastern', text: 'Hi Ravi, Wednesday at 11 AM Eastern works well for me.' });
+  assert.equal(ok.status, 'approved');
+  assert.equal(ok.approved_via, 'chat');
+  assert.equal(ok.text, 'Hi Ravi, Wednesday at 11 AM Eastern works well for me.');
+  assert.match(ok.next, /Send exactly/);
+  assert.equal((await call('record_chat_approval', { draft_id, user_words: 'yes' })).already, true);
+
+  const b = await board();
+  const card = b.drafts.find((d) => d.id === draft_id);
+  assert.deepEqual([card.status, card.approvedVia, card.userWords, card.edited], ['approved', 'chat', 'yes, but say Wednesday 11 AM Eastern', true]);
+  assert.match(b.activity[0].text, /recorded your OK from chat for Ravi: "yes, but say/);
+  assert.equal(b.activity[0].agent, 'dots');
+
+  // You can still take it back on the page until it is sent; then it waits again, chat approval gone.
+  assert.equal((await decide({ id: draft_id, action: 'undo' })).status, 'pending');
+  const undone = await db.collection('agent_drafts').findOne({ _id: draft_id });
+  assert.equal(undone.approvedVia, undefined);
+  assert.equal(undone.finalText, undefined);
+  assert.equal((await call('mark_sent', { draft_id, sent_text: 'Hi Ravi, Wednesday at 11 AM Eastern works well for me.' })).error, 'not_approved');
+
+  await call('record_chat_approval', { draft_id, user_words: 'ok go' });
+  assert.equal((await call('mark_sent', { draft_id, sent_text: 'Hi Ravi, Wednesday at 11 AM works well for me.' })).status, 'sent');
+  assert.equal((await call('record_chat_approval', { draft_id, user_words: 'yes' })).error, 'not_pending', 'a sent draft is not approved again');
+  // The call log keeps no words.
+  assert.ok(!JSON.stringify(await db.collection('agent_calls').find({}).toArray()).includes('Eastern'));
+
+  // A skipped draft can't be approved from chat.
+  const { draft_id: d2 } = await call('ask_approval', { person_id: id, channel: 'gmail', text: 'Hi again', why: 'Test it' });
+  await decide({ id: d2, action: 'skip' });
+  assert.equal((await call('record_chat_approval', { draft_id: d2, user_words: 'send it' })).error, 'not_pending');
+});
+

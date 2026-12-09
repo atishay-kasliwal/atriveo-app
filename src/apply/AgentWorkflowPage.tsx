@@ -53,7 +53,7 @@ function DraftCard({ d, now, editing, edit, busy, onEdit, onType, onDecide }: {
 }) {
   const open = d.status === "pending";
   const text = edit?.text ?? d.text, subject = edit?.subject ?? d.subject ?? "";
-  const result = d.status === "approved" ? `Approved · ${name(d.agent)} sends exactly this on ${CHANNEL[d.channel]}`
+  const result = d.status === "approved" ? `${d.approvedVia === "chat" ? "Approved in chat" : "Approved"} · ${name(d.agent)} sends exactly this on ${CHANNEL[d.channel]}`
     : d.status === "sent" ? `Sent on ${CHANNEL[d.channel]} · ${stamp(d.sentAt, now)}` : d.status === "skipped" ? "Skipped · not sent" : d.status === "replaced" ? `${name(d.agent)} wrote a newer draft` : "";
   return (
     <article className={`aw-card is-${d.status}`} aria-label={`Draft for ${d.person.name}`} style={{ ["--agent" as string]: agentColor(d.agent) }}>
@@ -75,7 +75,7 @@ function DraftCard({ d, now, editing, edit, busy, onEdit, onType, onDecide }: {
             : subject ? <div className="aw-subject">Subject <b>{subject}</b></div> : null)}
           {editing ? <textarea aria-label={`Edit the message to ${d.person.name}`} value={text} onChange={(e) => onType({ text: e.target.value, subject })} autoFocus />
             : <p className="aw-draft-text">{text}</p>}
-          {d.edited && !open ? <span className="aw-edited">You edited this</span> : null}
+          {d.edited && !open ? <span className="aw-edited">{d.approvedVia === "chat" ? "Changed in chat" : "You edited this"}</span> : null}
           {d.attach ? <div className="aw-file"><span aria-hidden="true">PDF</span><b>{d.attach.label}</b></div> : null}
         </div>
       </div>
@@ -90,6 +90,7 @@ function DraftCard({ d, now, editing, edit, busy, onEdit, onType, onDecide }: {
           </>
         ) : (
           <>
+            {d.approvedVia === "chat" && d.userWords && (d.status === "approved" || d.status === "sent") ? <div className="aw-chat-ok"><AgentMark agent={d.agent} size={16} /><span>You told {name(d.agent)}: <q>{d.userWords}</q></span></div> : null}
             <div className="aw-result" role="status"><span aria-hidden="true">{d.status === "skipped" || d.status === "replaced" ? "–" : "✓"}</span>{result}</div>
             {d.status === "approved" || d.status === "skipped" ? <button type="button" className="aw-ghost" disabled={busy} onClick={() => onDecide("undo")}>Undo</button> : null}
           </>
