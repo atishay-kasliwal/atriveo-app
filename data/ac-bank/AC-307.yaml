@@ -8,7 +8,7 @@ fits:
   - ai-engineer
 slot_kind: project
 achievement_theme: oss-stuntdouble-b9
-display_order: 46
+display_order: 47
 wow_score: 0.8
 metrics_claimed:
   - "42"
@@ -22,7 +22,7 @@ fact: >-
 oss:
   org: Intuit
   project: StuntDouble
-  status: open
+  status: merged
   # The date Atishay approved this wording. Only he gives it (docs/open-source-rules.md).
   approved: "2026-11-25"
   prs:

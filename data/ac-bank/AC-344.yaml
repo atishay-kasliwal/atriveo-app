@@ -1,0 +1,61 @@
+# Open source contribution, approved 2026-12-09 (open-source-update; drafts on the open source page).
+id: AC-344
+role: open-source
+fits:
+  - software-engineer
+# Label only (the open source page): selection never reads it.
+areas:
+  - backend
+  - platform
+# Only the tracks it fits.
+tracks:
+  - software-engineer
+slot_kind: project
+achievement_theme: oss-packagekit-signals
+display_order: 69
+wow_score: 0.85
+metrics_claimed:
+  - signals_10_to_3
+  - calls_4
+concepts_claimed:
+  - linux
+  - dbus
+signature_technologies:
+  - C
+fact: >-
+  Open source contribution (PackageKit), approved 2026-12-09. Never employment.
+oss:
+  org: ''
+  project: PackageKit
+  status: open
+  # The date Atishay approved this wording. Only he gives it (docs/open-source-rules.md).
+  approved: "2026-12-09"
+  prs:
+    - https://github.com/PackageKit/PackageKit/pull/1053
+capabilities:
+  backend: 84
+  cloud: 60
+strength:
+  recruiter: 9
+ats_keywords:
+  - C
+  - D-Bus
+  - Linux
+  - package management
+  - Ubuntu
+facets:
+  oss-packagekit-signals:
+    phrase: PackageKit open source contribution
+    keywords:
+      - c
+      - d-bus
+      - linux
+      - package management
+      - ubuntu
+variants:
+  - facet: oss-packagekit-signals
+    emphasis: oss-packagekit-signals
+    strength: 9
+    text: >-
+      Revised PackageKit's daemon in C so overlapping reboot triggers emit only changed D-Bus properties, cutting
+      signals from 10 to 3 across 4 trigger calls in an Ubuntu VM test.

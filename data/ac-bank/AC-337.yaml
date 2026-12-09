@@ -1,0 +1,63 @@
+# Open source contribution, approved 2026-12-09 (open-source-update; drafts on the open source page).
+id: AC-337
+role: open-source
+fits:
+  - software-engineer
+# Label only (the open source page): selection never reads it.
+areas:
+  - backend
+# Only the tracks it fits.
+tracks:
+  - software-engineer
+slot_kind: project
+achievement_theme: oss-vertx-http2
+display_order: 61
+wow_score: 0.85
+metrics_claimed:
+  - stars_14000
+  - bugs_2
+  - tests_9
+concepts_claimed:
+  - http
+  - networking
+signature_technologies:
+  - Java
+fact: >-
+  Open source contribution (Eclipse | Vert.x), approved 2026-12-09. Never employment at Eclipse.
+oss:
+  org: Eclipse
+  project: Vert.x
+  status: open
+  # The date Atishay approved this wording. Only he gives it (docs/open-source-rules.md).
+  approved: "2026-12-09"
+  prs:
+    - https://github.com/eclipse-vertx/vert.x/pull/6618
+    - https://github.com/eclipse-vertx/vert.x/pull/6619
+capabilities:
+  backend: 88
+strength:
+  recruiter: 9
+ats_keywords:
+  - Java
+  - Vert.x
+  - "HTTP/2"
+  - Netty
+  - compression
+  - reactive programming
+facets:
+  oss-vertx-http2:
+    phrase: Vert.x open source contribution
+    keywords:
+      - java
+      - vert.x
+      - "http/2"
+      - netty
+      - compression
+      - reactive programming
+variants:
+  - facet: oss-vertx-http2
+    emphasis: oss-vertx-http2
+    strength: 9
+    text: >-
+      Repaired 2 HTTP/2 response bugs in Eclipse Vert.x (14K+ GitHub stars) in Java that compressed encoded bodies
+      twice and sent content on HEAD, 204 and 304 responses, fixing 9 failing test cases.

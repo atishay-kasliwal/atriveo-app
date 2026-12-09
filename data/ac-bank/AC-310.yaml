@@ -11,10 +11,10 @@ areas:
   - backend
 slot_kind: project
 achievement_theme: oss-egui-b12
-display_order: 48
+display_order: 49
 wow_score: 0.8
 metrics_claimed:
-  - "4"
+  - "5"
   - "32"
 concepts_claimed:
   - open-source
@@ -27,12 +27,14 @@ oss:
   project: egui
   status: open
   # The date Atishay approved this wording. Only he gives it (docs/open-source-rules.md).
-  approved: "2026-11-25"
+  # Reworded 2026-12-09 to add egui#8986 (wrapped row indent, merged).
+  approved: "2026-12-09"
   prs:
     - https://github.com/emilk/egui/pull/8929
     - https://github.com/emilk/egui/pull/8930
     - https://github.com/emilk/egui/pull/8931
     - https://github.com/emilk/egui/pull/8932
+    - https://github.com/emilk/egui/pull/8986
 capabilities:
   backend: 80
 strength:
@@ -57,5 +59,5 @@ variants:
     emphasis: oss-egui-b12
     strength: 9
     text: >-
-      Repaired 4 widget bugs in egui (32K+ GitHub stars) in Rust including modal clicks and focus reporting, each
-      with a UI test that fails without the fix.
+      Repaired 5 widget and text layout bugs in egui (32K+ GitHub stars) in Rust including modal clicks and wrapped row
+      indents, each with a test that fails without the fix.

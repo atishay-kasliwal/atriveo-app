@@ -14,7 +14,7 @@ tracks:
   - forward-deployed
 slot_kind: project
 achievement_theme: nodewright-ops
-display_order: 6
+display_order: 9
 wow_score: 0.88
 metrics_claimed:
   - bugs_2
@@ -29,7 +29,7 @@ fact: >-
 oss:
   org: NVIDIA
   project: nodewright
-  status: open
+  status: merged
   # The date Atishay approved this wording. Only he gives it (docs/open-source-rules.md).
   approved: "2026-11-26"
   prs:

@@ -33,7 +33,7 @@ test("open source takes the second slot only when the JD clearly matches it", ()
 
 test("every open source package pairs two bank entries with unique verbs inside the package", () => {
   const byId = new Map(oss.map((a) => [a.id, a]));
-  assert.equal(oss.length, 48);
+  assert.equal(oss.length, 70);
   assert.equal(all.filter(retired).length, 23);
   // Every live open source bullet scores 9+ (bank rubric), and the ranking follows the score (2026-11-25).
   assert.deepEqual(oss.filter((a) => !(a.strength.recruiter >= 9 && a.variants[0].strength >= 9)).map((a) => a.id), []);
@@ -139,13 +139,13 @@ test("only approved bullets are live, and every pull request is either a bullet 
   const pr = (id, state, over = {}) => { const [repo, n] = id.split("#"); return { url: `https://github.com/${repo}/pull/${n}`, repo, owner: repo.split("/")[0], n: Number(n), title: id, state, stars: 20000, code: 80, test: 40, files: 3, tested: true, measured: true, ...over }; };
   const ghNow = [
     ...all.filter((a) => !retired(a)).flatMap((a) => a.oss.prs.map((u) => pr(u.replace("https://github.com/", "").replace("/pull/", "#"), a.oss.status === "merged" ? "MERGED" : "OPEN"))),
-    pr("scipy/scipy#26813", "MERGED"), pr("brand/new#1", "MERGED"), pr("cockpit-project/cockpit#23924", "MERGED"),
+    pr("scipy/scipy#26813", "MERGED"), pr("brand/new#1", "MERGED"), pr("keycloak/keycloak#54938", "MERGED"),
   ].map((p) => (p.repo === "kiali/kiali" && p.n === 10514 ? { ...p, state: "CLOSED" } : p));
   const r = audit(bank, decisions, ghNow);
   assert.ok(r.fix.some((x) => x.id === "AC-300" && /merged/.test(x.issue)), "open bullet whose PR merged");
   assert.ok(r.fix.some((x) => x.id === "AC-261" && /closed/.test(x.issue)), "closed PR still cited");
   assert.deepEqual(r.draft.map((x) => x.pr), ["brand/new#1"]);
-  assert.deepEqual(r.decidedChanged.map((x) => x.pr), ["cockpit-project/cockpit#23924"]);
+  assert.deepEqual(r.decidedChanged.map((x) => x.pr), ["keycloak/keycloak#54938"]);
 });
 
 // Company projects (2026-11-26, Atishay): "NVIDIA (Open Source) | Go, Kubernetes, Cobra", a line saying what the project is,

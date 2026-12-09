@@ -1,0 +1,63 @@
+# Open source contribution, approved 2026-12-09 (open-source-update; drafts on the open source page).
+id: AC-328
+role: open-source
+fits:
+  - data-science
+  - ai-engineer
+# Only the tracks it fits.
+tracks:
+  - data-science
+  - ai-engineer
+slot_kind: project
+achievement_theme: oss-optiland-ils
+display_order: 58
+wow_score: 0.85
+metrics_claimed:
+  - stars_1100
+  - merit_0219_to_0199
+  - tests_15
+concepts_claimed:
+  - numerical-optimization
+  - scientific-computing
+signature_technologies:
+  - Python
+fact: >-
+  Open source contribution (Optiland), approved 2026-12-09. Never employment.
+oss:
+  org: ''
+  project: Optiland
+  status: merged
+  # The date Atishay approved this wording. Only he gives it (docs/open-source-rules.md).
+  approved: "2026-12-09"
+  prs:
+    - https://github.com/optiland/optiland/pull/1277
+capabilities:
+  ml: 82
+  data: 84
+  backend: 66
+strength:
+  recruiter: 9
+ats_keywords:
+  - Python
+  - NumPy
+  - PyTorch
+  - numerical optimization
+  - optimization algorithms
+  - scientific computing
+facets:
+  oss-optiland-ils:
+    phrase: Optiland open source contribution
+    keywords:
+      - python
+      - numpy
+      - pytorch
+      - numerical optimization
+      - optimization algorithms
+      - scientific computing
+variants:
+  - facet: oss-optiland-ils
+    emphasis: oss-optiland-ils
+    strength: 9
+    text: >-
+      Improved lens optimization in Optiland (1.1K+ GitHub stars) with an iterated local search optimizer in Python
+      that lowered a design's merit from 0.0219 to 0.0199 versus one local solve, with 15 tests.

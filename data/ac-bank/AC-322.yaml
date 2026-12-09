@@ -15,7 +15,7 @@ tracks:
   - forward-deployed
 slot_kind: project
 achievement_theme: agent-safety
-display_order: 28
+display_order: 31
 wow_score: 0.88
 metrics_claimed:
   - tests_40

@@ -1,0 +1,67 @@
+# Open source contribution, approved 2026-12-09 (open-source-update; drafts on the open source page).
+id: AC-335
+role: open-source
+fits:
+  - software-engineer
+  - forward-deployed
+# Label only (the open source page): selection never reads it.
+areas:
+  - backend
+  - platform
+# Only the tracks it fits.
+tracks:
+  - software-engineer
+  - forward-deployed
+slot_kind: project
+achievement_theme: oss-valkey-sentinel-dns
+display_order: 6
+wow_score: 0.88
+metrics_claimed:
+  - stars_28000
+  - lookups_50_to_5
+concepts_claimed:
+  - high-availability
+  - performance
+signature_technologies:
+  - C
+fact: >-
+  Open source contribution (Valkey), approved 2026-12-09. Never employment.
+oss:
+  org: ''
+  project: Valkey
+  status: open
+  # The date Atishay approved this wording. Only he gives it (docs/open-source-rules.md).
+  approved: "2026-12-09"
+  prs:
+    - https://github.com/valkey-io/valkey/pull/5799
+capabilities:
+  backend: 88
+  cloud: 80
+strength:
+  recruiter: 10
+ats_keywords:
+  - C
+  - Valkey
+  - Redis
+  - Sentinel
+  - DNS
+  - high availability
+  - event loop
+facets:
+  oss-valkey-sentinel-dns:
+    phrase: Valkey open source contribution
+    keywords:
+      - c
+      - valkey
+      - redis
+      - sentinel
+      - dns
+      - high availability
+      - event loop
+variants:
+  - facet: oss-valkey-sentinel-dns
+    emphasis: oss-valkey-sentinel-dns
+    strength: 10
+    text: >-
+      Solved blocking DNS lookups in Valkey Sentinel (28K+ GitHub stars) in C, so 50 repeated hello messages from a
+      known peer trigger under 5 lookups instead of 50 that could stall its event loop.

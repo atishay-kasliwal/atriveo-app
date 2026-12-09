@@ -9,7 +9,7 @@ areas:
   - platform
 slot_kind: project
 achievement_theme: gitops
-display_order: 41
+display_order: 42
 wow_score: 0.8
 metrics_claimed:
   - test_cases_4

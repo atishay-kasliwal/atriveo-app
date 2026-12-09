@@ -1,0 +1,63 @@
+# Open source contribution, approved 2026-12-09 (open-source-update; drafts on the open source page).
+id: AC-336
+role: open-source
+fits:
+  - software-engineer
+# Label only (the open source page): selection never reads it.
+areas:
+  - backend
+  - platform
+# Only the tracks it fits.
+tracks:
+  - software-engineer
+slot_kind: project
+achievement_theme: oss-libuv-udp
+display_order: 60
+wow_score: 0.85
+metrics_claimed:
+  - stars_27000
+  - datagrams_5
+concepts_claimed:
+  - networking
+  - reliability
+signature_technologies:
+  - C
+  - Node.js
+fact: >-
+  Open source contribution (libuv), approved 2026-12-09. Never employment.
+oss:
+  org: ''
+  project: libuv
+  status: open
+  # The date Atishay approved this wording. Only he gives it (docs/open-source-rules.md).
+  approved: "2026-12-09"
+  prs:
+    - https://github.com/libuv/libuv/pull/5497
+capabilities:
+  backend: 88
+strength:
+  recruiter: 9
+ats_keywords:
+  - C
+  - libuv
+  - Node.js
+  - UDP
+  - networking
+  - Linux
+facets:
+  oss-libuv-udp:
+    phrase: libuv open source contribution
+    keywords:
+      - c
+      - libuv
+      - node.js
+      - udp
+      - networking
+      - linux
+variants:
+  - facet: oss-libuv-udp
+    emphasis: oss-libuv-udp
+    strength: 9
+    text: >-
+      Repaired a crash in the libuv C event loop behind Node.js (27K+ GitHub stars) where a send only UDP socket
+      aborted once its peer port closed, adding a 5 datagram Linux test.

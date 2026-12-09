@@ -14,7 +14,7 @@ areas:
   - platform
 slot_kind: project
 achievement_theme: k8s-controller
-display_order: 44
+display_order: 45
 wow_score: 0.8
 metrics_claimed:
   - changes_2

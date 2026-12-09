@@ -1,0 +1,70 @@
+# Open source contribution, approved 2026-12-09 (open-source-update; drafts on the open source page).
+id: AC-341
+role: open-source
+fits:
+  - ai-engineer
+  - software-engineer
+  - forward-deployed
+# Label only (the open source page): selection never reads it.
+areas:
+  - backend
+  - platform
+# Only the tracks it fits.
+tracks:
+  - ai-engineer
+  - software-engineer
+  - forward-deployed
+slot_kind: project
+achievement_theme: oss-kiali-ai-retry
+display_order: 65
+wow_score: 0.85
+metrics_claimed:
+  - stars_3600
+  - tests_6
+  - http_400
+concepts_claimed:
+  - llm-integration
+  - reliability
+signature_technologies:
+  - Go
+  - OpenAI
+fact: >-
+  Open source contribution (Kiali), approved 2026-12-09. Never employment.
+oss:
+  org: ''
+  project: Kiali
+  status: open
+  # The date Atishay approved this wording. Only he gives it (docs/open-source-rules.md).
+  approved: "2026-12-09"
+  prs:
+    - https://github.com/kiali/kiali/pull/10636
+capabilities:
+  ai: 84
+  backend: 84
+  cloud: 72
+strength:
+  recruiter: 9
+ats_keywords:
+  - Go
+  - Golang
+  - OpenAI
+  - LLM
+  - tool calling
+  - AI assistants
+facets:
+  oss-kiali-ai-retry:
+    phrase: Kiali open source contribution
+    keywords:
+      - go
+      - golang
+      - openai
+      - llm
+      - tool calling
+      - ai assistants
+variants:
+  - facet: oss-kiali-ai-retry
+    emphasis: oss-kiali-ai-retry
+    strength: 9
+    text: >-
+      Added a retry to Kiali's AI chat in Go (3.6K+ GitHub stars) so OpenAI models that reject tools with reasoning
+      on answer instead of failing with HTTP 400, covered by 6 tests.

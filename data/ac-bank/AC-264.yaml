@@ -11,7 +11,7 @@ areas:
   - platform
 slot_kind: project
 achievement_theme: streaming-reliability
-display_order: 35
+display_order: 37
 wow_score: 0.8
 metrics_claimed:
   - fixes_3

@@ -1,0 +1,65 @@
+# Open source contribution, approved 2026-12-09 (open-source-update; drafts on the open source page).
+id: AC-345
+role: open-source
+fits:
+  - software-engineer
+# Label only (the open source page): selection never reads it.
+areas:
+  - backend
+  - platform
+# Only the tracks it fits.
+tracks:
+  - software-engineer
+slot_kind: project
+achievement_theme: oss-infinity-pagination
+display_order: 70
+wow_score: 0.85
+metrics_claimed:
+  - stars_1100
+  - tests_15
+concepts_claimed:
+  - pagination
+  - apis
+signature_technologies:
+  - Go
+fact: >-
+  Open source contribution (Grafana | Infinity Data Source), approved 2026-12-09. Never employment at Grafana.
+oss:
+  org: Grafana
+  project: Infinity Data Source
+  status: open
+  # The date Atishay approved this wording. Only he gives it (docs/open-source-rules.md).
+  approved: "2026-12-09"
+  prs:
+    - https://github.com/grafana/grafana-infinity-datasource/pull/1854
+capabilities:
+  backend: 84
+  cloud: 66
+strength:
+  recruiter: 9
+ats_keywords:
+  - Go
+  - Golang
+  - Grafana
+  - JQ
+  - JSONata
+  - REST APIs
+  - observability
+facets:
+  oss-infinity-pagination:
+    phrase: Infinity Data Source open source contribution
+    keywords:
+      - go
+      - golang
+      - grafana
+      - jq
+      - jsonata
+      - rest apis
+      - observability
+variants:
+  - facet: oss-infinity-pagination
+    emphasis: oss-infinity-pagination
+    strength: 9
+    text: >-
+      Repaired cursor pagination in Grafana's Infinity data source (1.1K+ GitHub stars) in Go, which sent JQ and
+      JSONata cursors JSON encoded and fetched pages until its limit, covered by 15 test cases.

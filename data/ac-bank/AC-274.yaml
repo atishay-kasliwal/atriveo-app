@@ -9,7 +9,7 @@ areas:
   - platform
 slot_kind: project
 achievement_theme: ansible-lint
-display_order: 39
+display_order: 40
 wow_score: 0.8
 metrics_claimed:
   - stars_3900
