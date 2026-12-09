@@ -134,6 +134,8 @@ export const TOOLS = [
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
 ];
+// ChatGPT reads each tool's sign-in requirement from _meta.securitySchemes.
+for (const t of TOOLS) t._meta = { securitySchemes: [{ type: "oauth2", scopes: ["resumes"] }] };
 const TOOL_BY_NAME = Object.fromEntries(TOOLS.map((t) => [t.name, t]));
 
 /** Checks arguments against the tool's own inputSchema (the schema agents see is the one enforced). */
@@ -373,15 +375,22 @@ function send(res, status, body, headers = {}) {
 
 /**
  * Called before the dashboard token gate (like the Muse bridge). Returns false for any other path.
- * deps: { keys, outRoot, generalResumes, pastedCollection, startPasted, listPasted, BuilderError, withDb, linkSecret, publicUrl, buildCap }.
+ * deps: { keys, outRoot, generalResumes, pastedCollection, startPasted, listPasted, BuilderError, withDb, linkSecret, publicUrl, buildCap,
+ *   oauthLookup?(authorizationHeader) → { agent } | null, resourceMetadataUrl? }.
  */
 export async function handleAgentMcp(req, res, url, deps) {
   if (url.pathname.startsWith(FILE_PREFIX)) return serveFile(req, res, url, deps);
   if (url.pathname !== MCP_PATH) return false;
   // Agents call from servers. A browser page (it sends Origin) is never let in.
   if (req.headers.origin) { send(res, 403, rpcError(null, -32000, "Browsers can't call this endpoint")); return true; }
-  const agent = agentFor(req.headers.authorization, deps.keys);
-  if (!agent) { send(res, 401, rpcError(null, -32001, "Unauthorized"), { "WWW-Authenticate": 'Bearer realm="atriveo-agents"' }); return true; }
+  // A key (Muse, Dots, your own agent) or a sign-in token (ChatGPT, claude.ai: scripts/agent-oauth.mjs).
+  let agent = agentFor(req.headers.authorization, deps.keys);
+  if (!agent && deps.oauthLookup) { try { agent = (await deps.oauthLookup(req.headers.authorization))?.agent || null; } catch { agent = null; } }
+  if (!agent) {
+    const challenge = deps.resourceMetadataUrl ? `Bearer resource_metadata="${deps.resourceMetadataUrl}", scope="resumes"` : 'Bearer realm="atriveo-agents"';
+    send(res, 401, rpcError(null, -32001, "Unauthorized"), { "WWW-Authenticate": challenge });
+    return true;
+  }
   if (req.method !== "POST") { send(res, 405, rpcError(null, -32000, "Use POST"), { Allow: "POST" }); return true; }
   if (!(req.headers["content-type"] || "").startsWith("application/json")) { send(res, 415, rpcError(null, -32700, "Use application/json")); return true; }
   let raw = "";

@@ -36,6 +36,7 @@ import { subscriptionGenerate } from "./resume-ai-provider.mjs";
 import { startStaffingAutoQueue } from "./staffing-workspace.mjs";
 import { handleMuse } from "./muse-http.mjs";
 import { handleAgentMcp, parseAgentKeys } from "./agent-mcp.mjs";
+import { agentForAccessToken, handleAgentOAuth, oauthConfigFromEnv } from "./agent-oauth.mjs";
 import { resumeDownloadPath } from "./resume-download.mjs";
 import http from "node:http";
 import fs from "node:fs";
@@ -1181,12 +1182,16 @@ const server = http.createServer(async (req, res) => {
   const reqUrl = new URL(req.url || "/", "http://127.0.0.1");
   const pathname = reqUrl.pathname;
   if (await handleMuse(req, res, reqUrl)) return;
-  // Agents (Muse, Dots, ChatGPT, your own): their own keys, only the agent tools; see docs/agent-access.md.
+  // Agents (Muse, Dots, ChatGPT, your own): their own keys or a sign-in, only the agent tools; see docs/agent-access.md.
+  const agentOAuth = oauthConfigFromEnv();
+  const agentDb = process.env.MONGO_URI ? (fn) => withMongo(fn, { appName: "AtriveoAgents" }) : null;
+  if (await handleAgentOAuth(req, res, reqUrl, { cfg: agentOAuth, withDb: agentDb })) return;
   if (await handleAgentMcp(req, res, reqUrl, {
     keys: parseAgentKeys(process.env.AGENT_KEYS), outRoot: OUT_ROOT, generalResumes: GENERAL_RESUMES, pastedCollection: PASTED_COLLECTION,
     startPasted, listPasted, BuilderError, linkSecret: process.env.AGENT_LINK_SECRET || null, publicUrl: (process.env.AGENT_PUBLIC_URL || "").replace(/\/$/, "") || null,
     buildCap: Number(process.env.AGENT_BUILD_CAP) || 25,
-    withDb: process.env.MONGO_URI ? (fn) => withMongo(fn, { appName: "AtriveoAgents" }) : null,
+    withDb: agentDb,
+    ...(agentOAuth && agentDb ? { oauthLookup: (header) => agentDb((db) => agentForAccessToken(db, header)), resourceMetadataUrl: agentOAuth.resourceMetadataUrl } : {}),
   })) return;
   if (TAILOR_TOKEN && req.headers["x-tailor-token"] !== TAILOR_TOKEN) {
     res.writeHead(401, { "Content-Type": "application/json" });

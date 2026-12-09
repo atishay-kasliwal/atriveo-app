@@ -36,10 +36,40 @@ To stop an agent, remove its entry from `AGENT_KEYS` and restart the server. To 
 | `AGENT_LINK_SECRET` | Long random text used to sign the 15-minute download links. Without it, agents get the file but no link. |
 | `AGENT_PUBLIC_URL` | The server's public address, used to build those links (for example `https://tailor-relay.atriveo.com`). Without it there is no link. |
 | `AGENT_BUILD_CAP` | Most resumes one agent may build in 24 hours (default 25). Reusing an already-built resume doesn't count. |
+| `AGENT_OAUTH` | `on` turns on the ChatGPT sign-in. It also needs `AGENT_PUBLIC_URL` (https) and `TAILOR_TOKEN`. |
+| `AGENT_OAUTH_APPROVE_URL` | The Allow / Deny page (default `https://apply.atriveo.com/api/auth/agent`). |
+| `AGENT_OAUTH_REDIRECTS` | Override the allowed redirect URIs (comma-separated; an entry ending in `/` is a prefix). |
 
-### ChatGPT
+<a id="sign-in-chatgpt"></a>
+### ChatGPT (and claude.ai): sign in instead of a key
 
-ChatGPT connectors sign in with OAuth, not a pasted key. Until OAuth is added (next step), ChatGPT can't connect. Muse, Dots, Claude Code and other agents that can send a header work now.
+ChatGPT can't send a key. It connects with an OAuth 2.1 sign-in, and you approve it once ([scripts/agent-oauth.mjs](../scripts/agent-oauth.mjs) and [functions/api/auth/agent.ts](../functions/api/auth/agent.ts)).
+
+**Connecting it:** in ChatGPT, add a connector (developer mode) with the URL `https://tailor-relay.atriveo.com/integrations/agent/mcp` and authentication **OAuth**. Leave the client ID and secret empty. Then:
+
+1. ChatGPT calls the door, gets a 401 that points at `/.well-known/oauth-protected-resource`, and reads `/.well-known/oauth-authorization-server`.
+2. ChatGPT sends your browser to `/oauth/authorize`. Atriveo checks the client and its redirect URI, keeps the request for 10 minutes, and sends you to **apply.atriveo.com/api/auth/agent**.
+3. On that page, signed in with Google (the usual sign-in first if you aren't), you see **"Connect ChatGPT to Atriveo?"** with what it will be able to do, and **Allow** or **Deny**.
+4. **Allow:** the page tells the dashboard server, using the website's own `TAILOR_TOKEN`, and your browser goes back to ChatGPT with a one-time code (5 minutes). **Deny:** ChatGPT gets `access_denied`.
+5. ChatGPT trades the code and its PKCE verifier at `/oauth/token` for an **access token (1 hour)** and a **refresh token (30 days)**. Each refresh replaces both.
+
+**What makes it safe:**
+- **Only these redirect URIs ever get a code:** `https://chatgpt.com/connector_platform_oauth_redirect`, `https://chatgpt.com/connector/oauth/<id>`, and Claude's `https://claude.ai/api/mcp/auth_callback` and `https://claude.com/api/mcp/auth_callback`. Change the list with `AGENT_OAUTH_REDIRECTS`.
+- **Clients:** ChatGPT's own client document (CIMD, `https://chatgpt.com/oauth/client.json`) is read only from chatgpt.com, claude.ai or claude.com, and must name itself. Dynamic registration (`/oauth/register`) also accepts only the redirect URIs above. A registered client nobody signs in with is deleted after a day.
+- **PKCE S256** is required. Every authorization response carries `iss`.
+- **A code works once.** Using it a second time cancels whatever it got. A refresh token that was already replaced, if used again, cancels the whole sign-in.
+- **Tokens:** only their SHA-256 is stored (Mongo `agent_oauth_tokens`). The call log names the agent `chatgpt` (or `claude`).
+- **The Allow / Deny page** works only for an allowed Google account. Its form is tied to the request and to you, it can't be shown inside another site, and the dashboard routes it calls (`/integrations/agent/oauth/pending` and `decide`) need the website's server token.
+- **Off** unless `AGENT_OAUTH=on`.
+
+**Seeing and cancelling sign-ins:**
+
+```sh
+docker exec atriveo-dashboard node /app/scripts/agent-oauth-admin.mjs list
+docker exec atriveo-dashboard node /app/scripts/agent-oauth-admin.mjs revoke chatgpt   # or a sign-in id, or all
+```
+
+A cancelled sign-in stops working at once, and the agent has to be approved again.
 
 ## The two flows
 
@@ -118,6 +148,19 @@ Mongo `agent_calls`: `{agent, tool, at, ok, args, error?, message?, reused?, ms}
 
 `npm run test:agent`:
 
+- `tests/agent/oauth.test.mjs` runs the ChatGPT sign-in end to end: the dashboard server and the real Allow / Deny page, bundled, calling it the way the website does. It covers:
+  - discovery
+  - Allow → code → tokens → the door
+  - refresh rotation, and cancelling on reuse
+  - Deny
+  - single-use codes, PKCE, redirect URI, resource
+  - the 10-minute, 5-minute and 1-hour timeouts
+  - refused clients and redirect URIs
+  - DCR, including client secrets
+  - the page's protections
+  - cancelling a sign-in
+  - the Google sign-in coming back to the page
+
 - `tests/agent/mcp.test.mjs` runs over HTTP against a temp resume folder and an in-memory Mongo. It covers:
   - keys, and the door's refusals (wrong key, browser, GET, not JSON, too large, batches); an agent key opens no dashboard route
   - the MCP handshake, tools and prompts
@@ -133,9 +176,9 @@ Merge to `main`, then deploy the dashboard from a clean `origin/main` as usual. 
 
 1. Make the keys (`setup-agent-key.mjs`). Put `AGENT_KEYS`, `AGENT_LINK_SECRET` and `AGENT_PUBLIC_URL` in dashboard.env.
 2. Restart the dashboard.
-3. Check from outside that `POST /integrations/agent/mcp` with no key returns 401. Then, with a key, `tools/list` returns the 4 tools.
+3. For ChatGPT: add `AGENT_OAUTH=on` to dashboard.env and restart. The website needs no new settings: the Allow / Deny page uses its existing `TAILOR_ORIGIN` and `TAILOR_TOKEN`. Check that `/.well-known/oauth-authorization-server` answers.
+4. Check from outside that `POST /integrations/agent/mcp` with no key returns 401. Then, with a key, `tools/list` returns the 4 tools.
 
 ## Next
 
-1. OAuth sign-in so ChatGPT (and claude.ai) connectors can connect.
-2. More flows, each one with its tools, steps and tests together.
+More flows, each one with its tools, steps and tests together.
