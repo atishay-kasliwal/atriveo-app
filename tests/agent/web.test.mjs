@@ -190,7 +190,7 @@ test('Flow 2: a refused build says why and says stop; a forged form is refused',
   const cookie = cookieFrom(await signIn());
   const token = /name="token" value="([^"]+)"/.exec(await (await open('/agent', { cookie })).text())[1];
   assert.equal((await open('/agent/build', { cookie, method: 'POST', form: { token: 'forged', jd: JD, company: 'A', title: 'B' } })).status, 403);
-  for (const [form, re, next] of [[{ jd: JD, company: 'Example Co', title: 'Refuse Me' }, /needs US citizenship/, /Do not send a resume/], [{ jd: 'too short', company: 'Example Co', title: 'Backend Engineer' }, /whole job description/, /fix it and press Build again/]]) {
+  for (const [form, re, next] of [[{ jd: JD, company: 'Example Co', title: 'Refuse Me' }, /needs US citizenship/, /Do not send a resume/], [{ jd: 'too short', company: 'Example Co', title: 'Backend Engineer' }, /whole job description/, /fix it and press the button again/]]) {
     const jobPath = (await open('/agent/build', { cookie, method: 'POST', form: { token, ...form } })).headers.get('location');
     let html = '';
     for (let i = 0; i < 50 && !/Couldn't build/.test(html); i++) { html = await (await open(jobPath, { cookie })).text(); if (!/Couldn't build/.test(html)) await new Promise((r) => setTimeout(r, 20)); }
@@ -218,4 +218,45 @@ test('the server routes need the website\'s token and a live session', async (t)
   assert.equal((await post('/integrations/agent/web/session', { email: ME, agent: 'dots' }, 'wrong')).status, 401);
   assert.equal((await post('/integrations/agent/web/session', { email: ME, agent: 'Bad Name' }, TAILOR_TOKEN)).status, 400);
   assert.equal((await post('/integrations/agent/web/call', { sid: 'web_' + 'x'.repeat(32), tool: 'list_general_resumes' }, TAILOR_TOKEN)).status, 401);
+});
+
+test('People & messages on the page: add, log, draft for approval, send only after the tap, with dates shown', async (t) => {
+  const { open, signIn, cookieFrom, db } = await setup(t);
+  const { decideDraft } = await import('../../scripts/agent-workflow.mjs');
+  const cookie = cookieFrom(await signIn());
+  const people = await (await open('/agent/people', { cookie })).text();
+  assert.match(people, /People &amp; messages/);
+  assert.match(people, /Nothing approved to send right now/);
+  const token = /name="token" value="([^"]+)"/.exec(people)[1];
+
+  // A forged form is refused.
+  assert.equal((await open('/agent/people/add', { cookie, method: 'POST', form: { token: 'nope', name: 'X' } })).status, 403);
+  const added = await open('/agent/people/add', { cookie, method: 'POST', form: { token, name: 'Priya Raman', role: 'Senior Recruiter', company: 'Northwind Labs', linkedin: 'https://www.linkedin.com/in/priya-raman-test/' } });
+  assert.equal(added.status, 303);
+  const personPath = added.headers.get('location');
+  const id = personPath.split('/').pop();
+  assert.match(await (await open(`/agent/people?q=priya`, { cookie })).text(), new RegExp(`/agent/person/${id}`));
+
+  const logged = await (await open('/agent/log', { cookie, method: 'POST', form: { token, person_id: id, kind: 'reply_received', channel: 'linkedin', text: 'Could you send me your resume?', at: '2026-12-08 6:12 PM' } })).text();
+  assert.match(logged, /id="logged">Logged/);
+  assert.match(logged, /Dec 8, 2026, 6:12 PM/, 'when it happened, with its date, in New York time');
+  const person = await db.collection('network_people').findOne({ _id: id });
+  assert.equal(person.history.find((h) => h.type === 'reply').at, '2026-12-08T23:12:00.000Z');
+
+  const drafted = await open('/agent/draft', { cookie, method: 'POST', form: { token, person_id: id, channel: 'linkedin', why: 'Asked for your resume', text: 'Hi Priya, my resume is attached.', track: 'software-engineer' } });
+  assert.equal(drafted.status, 303);
+  const draftPath = drafted.headers.get('location');
+  const waiting = await (await open(draftPath, { cookie })).text();
+  assert.match(waiting, /Waiting for the user\. Do not send it/);
+  assert.doesNotMatch(waiting, /I sent exactly this/);
+
+  await decideDraft(db, { id: draftPath.split('/').pop(), action: 'approve', text: 'Hi Priya, my resume is attached. Talk soon!' });
+  const ready = await (await open('/agent/people', { cookie })).text();
+  assert.match(ready, /Talk soon!/, 'the user\'s edit is what the agent sends');
+  assert.match(ready, /Approved \w{3}, \w{3} \d+, \d{4}/, 'approved with its date');
+  assert.match(ready, /\/agent\/pdf\?track=software-engineer/);
+  const sent = await open('/agent/sent', { cookie, method: 'POST', form: { token, draft_id: draftPath.split('/').pop(), sent_text: 'Hi Priya, my resume is attached. Talk soon!' } });
+  assert.equal(sent.status, 303);
+  assert.match(await (await open(draftPath, { cookie })).text(), /Sent\. Nothing to do/);
+  assert.equal((await db.collection('agent_drafts').findOne({})).agent, 'dots');
 });

@@ -85,6 +85,7 @@ Some agents can't connect to an MCP server at all. Dots (a ChatGPT Plus "Dot") i
   - **Which general resume?** Type the role and press **Find**; the page marks one "Use this one" (Software Engineer when unsure). Each resume has a **Download PDF** button.
   - **Resumes already built**, searchable by company and title.
   - **Build a resume for a job description**: the whole text, company, exact title. **Build** opens a page that checks back every 5 seconds until the PDF is ready to download, or shows why it failed.
+- **People & messages** (/agent/people): find or add a person, log what happened, draft a message for the user to approve, and send only what is under *Approved, ready to send* ([agent-workflow.md](agent-workflow.md#agents-in-a-browser-dots)).
 - **Builds run in the background.** A build can take longer than one web request may last (Cloudflare cuts off at about 100 s), so the page starts the build and checks the job (Mongo `agent_web_jobs`, kept a day).
 - **Same tools as the MCP door:** the same checks, the same call log (under the agent's name) and the same build queue. On a refusal the page says to stop. A form mistake, like a too-short description, says to fix it and build again.
 - **Cancelling:** sessions are listed and cancelled with `agent-oauth-admin.mjs` (`revoke dots`). The agent's browser goes back to the sign-in page at once.
@@ -135,6 +136,8 @@ Each tool's `inputSchema` is both what agents see and what the server checks (`v
 | `build_resume_from_jd` | Adds one resume under Resumes → Your resumes | `jd` (300–30,000 characters), `company`, `title`, `location?` | `{custom_id, company, title, location, reused}` |
 | `get_resume_pdf` | No | exactly one of `track` or `custom_id`; `include_file?` (default true) | `{filename, bytes, sha256, resume, url, urlExpiresAt}` plus the PDF as an embedded resource |
 
+Follow-ups and replies have seven more tools: `find_person`, `add_person`, `log_event`, `list_follow_ups_due`, `ask_approval`, `check_approval` and `mark_sent`. Nothing is sent before the user approves it on the Agent workflow page. See [agent-workflow.md](agent-workflow.md).
+
 `build_resume_from_jd` runs the same pipeline as the Resumes page's **Start from a job description** (`startPasted` → `tailorOneAc`). The result is one page, built from your bank bullets, with your email in the header. Builds run one at a time and usually finish in under a minute. Sending the same description again returns the resume already built (`reused: true`), as long as its PDF is still there. The resume is never attached to a job or an application, and never appears on Today.
 
 ### Errors
@@ -154,9 +157,10 @@ A refusal comes back as a tool result with `isError: true` and `{error, message,
 
 `GET /integrations/agent/file/<token>/Atishay%20Kasliwal.pdf` needs no key. The token itself is the permission. It is signed with `AGENT_LINK_SECRET` and carries the file's path, its SHA-256, the agent's name and an expiry 15 minutes out. An expired or forged link returns 404. If the file changed after the link was made, it returns 409, so an old link never serves a different resume. A path outside the resume folder is refused.
 
-## What agents can't do (version 1)
+## What agents can't do
 
 - Change the words on a resume, delete a resume, or put another email on it
+- Send a message the user hasn't approved, or a different text than the one approved
 - Reach anything else in Atriveo: jobs, applications, Today, the bank, settings
 
 ## Call log
@@ -194,6 +198,7 @@ Mongo `agent_calls`: `{agent, tool, at, ok, args, error?, message?, reused?, ms}
   - Flow 1: right PDF, link download, missing → stop
   - links: expiry, changed file, forged token, path escape
   - Flow 2: check, build, reuse, call log without the description text; every refusal; the per-agent daily cap
+- `tests/agent/workflow.test.mjs` runs follow-ups and replies end to end ([agent-workflow.md](agent-workflow.md#tests)).
 - `tests/agent/real-build.test.mjs` runs Flow 2 with the real pipeline: a one-page real PDF, no job or application touched, the same description reused.
 
 ## Deploying
@@ -203,7 +208,7 @@ Merge to `main`, then deploy the dashboard from a clean `origin/main` as usual. 
 1. Make the keys (`setup-agent-key.mjs`). Put `AGENT_KEYS`, `AGENT_LINK_SECRET` and `AGENT_PUBLIC_URL` in dashboard.env.
 2. Restart the dashboard.
 3. For ChatGPT: add `AGENT_OAUTH=on` to dashboard.env and restart. The website needs no new settings: the Allow / Deny page uses its existing `TAILOR_ORIGIN` and `TAILOR_TOKEN`. Check that `/.well-known/oauth-authorization-server` answers.
-4. Check from outside that `POST /integrations/agent/mcp` with no key returns 401. Then, with a key, `tools/list` returns the 4 tools.
+4. Check from outside that `POST /integrations/agent/mcp` with no key returns 401. Then, with a key, `tools/list` returns the 11 tools.
 
 ## Next
 

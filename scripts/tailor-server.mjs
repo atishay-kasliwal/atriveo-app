@@ -38,6 +38,7 @@ import { handleMuse } from "./muse-http.mjs";
 import { handleAgentMcp, parseAgentKeys } from "./agent-mcp.mjs";
 import { agentForAccessToken, handleAgentOAuth, oauthConfigFromEnv } from "./agent-oauth.mjs";
 import { handleAgentWeb } from "./agent-web.mjs";
+import { handleAgentWorkflow } from "./agent-workflow.mjs";
 import { resumeDownloadPath } from "./resume-download.mjs";
 import http from "node:http";
 import fs from "node:fs";
@@ -1212,6 +1213,8 @@ const server = http.createServer(async (req, res) => {
     generate: (request, db) => { const provider = process.env.RESUME_AI_PROVIDER || "claude"; return process.env.RESUME_AI_REMOTE_WORKER === "mac" ? queueInference(db, provider, request) : subscriptionGenerate(provider, request); },
   })) return;
   if (await handleLoops(req, res, reqUrl, { withDb: process.env.MONGO_URI ? (fn) => withMongo(fn, { appName: "AtriveoTailorServer" }) : null })) return;
+  // Agent workflow: drafts from Dots and Muse waiting for your tap, who they wait on, and what they did (scripts/agent-workflow.mjs).
+  if (await handleAgentWorkflow(req, res, reqUrl, { withDb: agentDb, generalResumes: GENERAL_RESUMES })) return;
   if (await handleOutreach(req, res, reqUrl)) return;
   if (await handleLucky(req, res, reqUrl, { withDb: process.env.MONGO_URI ? (fn) => withMongo(fn, { appName: "AtriveoTailorServer" }) : null })) return;
   // Open & Fill: the Atriveo Fill extension on this Mac only (never through the relay); see fill-routes.mjs.

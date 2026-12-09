@@ -23,6 +23,7 @@ import StaffingPage from "./StaffingPage";
 import JobMatchingPage from "./JobMatchingPage";
 import OutreachPage from "./OutreachPage";
 import NetworkPage from "./NetworkPage";
+import AgentWorkflowPage from "./AgentWorkflowPage";
 import TodayPage from "./TodayPage";
 import CaptureDock from "./CaptureDock";
 import LoopsPage from "./LoopsPage";
@@ -61,6 +62,7 @@ function Console() {
     if (path === "/outreach") return <OutreachPage header={header} />;
     // On a phone, People first; the whole Network (and any ?person= / ?work= link) opens the canvas.
     if (path === "/network") return phone && !search ? <PhonePeople header={header} /> : <NetworkPage header={header} />;
+    if (path === "/agent-workflow") return <AgentWorkflowPage header={header} />;
     if (path === "/loops") return <LoopsPage header={header} />;
     if (path === "/lucky") return <LuckyPage header={header} />;
     if (path === "/job-matching") return phone ? <PhoneTriage header={header} /> : <JobMatchingPage header={header} />;
