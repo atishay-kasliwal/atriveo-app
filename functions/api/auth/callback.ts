@@ -1,11 +1,14 @@
 import { SignJWT } from "jose";
 import { emailAllowed, type AdminEnv } from "../../_lib/admin";
+import { AGENT_NAME, agentCookie } from "../../_lib/agentSession";
 
 interface Env extends AdminEnv {
   atriveo_auth: D1Database;
   JWT_SECRET: string;
   GOOGLE_CLIENT_ID: string;
   GOOGLE_CLIENT_SECRET: string;
+  TAILOR_ORIGIN?: string;
+  TAILOR_TOKEN?: string;
 }
 
 interface GoogleTokenResponse {
@@ -95,6 +98,27 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
     `)
     .bind(profile.email.toLowerCase(), profile.name, profile.sub, profile.picture)
     .run();
+
+  // Signing in an agent's browser for the /agent page (functions/agent/[[path]].ts): that browser gets the agent's own
+  // cookie, which opens only /agent, and never the console's sign-in below.
+  const agentSignin = (request.headers.get("cookie") || "").match(/(?:^|;\s*)agent_signin=([a-z][a-z0-9-]{0,30})(?:;|$)/)?.[1];
+  if (agentSignin && AGENT_NAME.test(agentSignin)) {
+    const done = new Headers({ "Cache-Control": "no-store" });
+    done.append("Set-Cookie", "agent_signin=; HttpOnly; Secure; SameSite=Lax; Path=/api/auth; Max-Age=0");
+    try {
+      const res = await fetch(new URL("/integrations/agent/web/session", String(env.TAILOR_ORIGIN || "").trim()), {
+        method: "POST", headers: { "Content-Type": "application/json", "X-Tailor-Token": String(env.TAILOR_TOKEN || "") },
+        body: JSON.stringify({ email: profile.email.toLowerCase(), agent: agentSignin }), redirect: "manual", signal: AbortSignal.timeout(15000),
+      });
+      const body = (await res.json()) as { sid?: string };
+      if (!res.ok || !body.sid) throw new Error(String(res.status));
+      done.append("Set-Cookie", await agentCookie(env.JWT_SECRET, body.sid, agentSignin));
+      done.set("Location", "/agent");
+    } catch {
+      done.set("Location", "/agent?signin=failed");
+    }
+    return new Response(null, { status: 302, headers: done });
+  }
 
   // Check if user has any connectors — determines where to send them
   const connectorCount = await env.atriveo_auth

@@ -71,6 +71,25 @@ docker exec atriveo-dashboard node /app/scripts/agent-oauth-admin.mjs revoke cha
 
 A cancelled sign-in stops working at once, and the agent has to be approved again.
 
+<a id="the-agent-page"></a>
+### Agents in a browser: the /agent page
+
+Some agents can't connect to an MCP server at all. Dots (a ChatGPT Plus "Dot") is one: custom MCP connectors are for ChatGPT Business and Enterprise/Edu only. These agents use **https://apply.atriveo.com/agent** in their browser instead ([functions/agent/[[path]].ts](../functions/agent/%5B%5Bpath%5D%5D.ts), [scripts/agent-web.mjs](../scripts/agent-web.mjs)).
+
+- **Sign-in:**
+  - In the agent's browser, open /agent, type the agent's name (`dots`), and press **Sign in with Google** (you sign in).
+  - That browser gets an `atriveo_agent` cookie for 90 days and **never** the console's sign-in.
+  - The cookie carries no email and is signed with a key of its own. Even renamed to the console's cookie, it opens nothing else.
+- **On the page:**
+  - The steps to follow.
+  - **Which general resume?** Type the role and press **Find**; the page marks one "Use this one" (Software Engineer when unsure). Each resume has a **Download PDF** button.
+  - **Resumes already built**, searchable by company and title.
+  - **Build a resume for a job description**: the whole text, company, exact title. **Build** opens a page that checks back every 5 seconds until the PDF is ready to download, or shows why it failed.
+- **Builds run in the background.** A build can take longer than one web request may last (Cloudflare cuts off at about 100 s), so the page starts the build and checks the job (Mongo `agent_web_jobs`, kept a day).
+- **Same tools as the MCP door:** the same checks, the same call log (under the agent's name) and the same build queue. On a refusal the page says to stop. A form mistake, like a too-short description, says to fix it and build again.
+- **Cancelling:** sessions are listed and cancelled with `agent-oauth-admin.mjs` (`revoke dots`). The agent's browser goes back to the sign-in page at once.
+- The page reaches the dashboard server at `/integrations/agent/web/*`, using the website's `TAILOR_TOKEN` plus the session id. No new settings are needed.
+
 ## The two flows
 
 The server sends these steps to every agent as its MCP **instructions** and as two **prompts** (`reply_with_general_resume` and `reply_with_custom_resume`). Every agent gets the same steps from the same place.
@@ -148,6 +167,13 @@ Mongo `agent_calls`: `{agent, tool, at, ok, args, error?, message?, reused?, ms}
 
 `npm run test:agent`:
 
+- `tests/agent/web.test.mjs` runs the /agent page end to end. It covers:
+  - signing an agent's browser in, which gives the agent cookie only
+  - the agent cookie opening nothing in the console, even renamed
+  - Flow 1 (role → PDF; missing → stop)
+  - Flow 2 (build → waiting page → download; refused → stop; form mistakes)
+  - cancelling a session
+  - the server routes' token checks
 - `tests/agent/oauth.test.mjs` runs the ChatGPT sign-in end to end: the dashboard server and the real Allow / Deny page, bundled, calling it the way the website does. It covers:
   - discovery
   - Allow → code → tokens → the door

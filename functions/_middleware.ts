@@ -45,6 +45,10 @@ export const onRequest: PagesFunction<Env> = async ({ request, env, next }) => {
   if (path === "/login" || path === "/onboarding" || path.startsWith("/landing")) {
     return next();
   }
+  // The /agent page checks its own sign-in (an agent's browser, functions/agent/[[path]].ts).
+  if (path === "/agent" || path.startsWith("/agent/")) {
+    return next();
+  }
 
   const cookie = request.headers.get("Cookie") || "";
   const token = cookie.match(/atriveo_token=([^;]+)/)?.[1];

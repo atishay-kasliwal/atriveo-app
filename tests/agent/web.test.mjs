@@ -1,0 +1,221 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { build } from 'esbuild';
+import { SignJWT } from 'jose';
+import { MongoClient } from 'mongodb';
+import { handleAgentWeb } from '../../scripts/agent-web.mjs';
+import { revokeGrants } from '../../scripts/agent-oauth.mjs';
+
+// The /agent page end to end: the real page (functions/agent/[[path]].ts, bundled) and the Google sign-in return
+// (callback.ts) calling the dashboard server's agent-web routes on a test server, with a temp resume folder, an
+// in-memory Mongo and a stand-in builder. Also: the agent's cookie never opens the console.
+const requireEngine = createRequire(path.join(process.env.PLAYATRIVEO_DIR || path.join(os.homedir(), 'playatriveo'), 'package.json'));
+const { MongoMemoryServer } = requireEngine('mongodb-memory-server');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'agent-web-'));
+const bundle = async (rel, name) => { const out = path.join(dir, `${name}.mjs`); await build({ entryPoints: [path.resolve(rel)], bundle: true, format: 'esm', platform: 'node', outfile: out, logLevel: 'silent' }); return import(out); };
+const page = await bundle('functions/agent/[[path]].ts', 'agent-page');
+const callback = await bundle('functions/api/auth/callback.ts', 'callback');
+const middleware = await bundle('functions/_middleware.ts', 'middleware');
+
+const TAILOR_TOKEN = 'tailor-test-token';
+const JWT_SECRET = 'j'.repeat(40);
+const ME = 'me@example.test';
+const GENERAL = {
+  'software-engineer': { title: 'Software Engineer', folder: 'Software Engineer' },
+  'ai-engineer': { title: 'AI Engineer', folder: 'AI Engineer' },
+  'data-analytics': { title: 'Data Analyst', folder: 'Data Analyst' },
+  'data-science': { title: 'Data Scientist', folder: 'Data Scientist' },
+  'forward-deployed': { title: 'Forward Deployed Engineer', folder: 'Forward Deployed Engineer' },
+};
+const JD = `Example Co is hiring a Backend Engineer to build payment APIs.\n${'You will design services in Python and Go, own on-call, and work with product. '.repeat(8)}`;
+class BuilderError extends Error {}
+const pdf = (label) => Buffer.from(`%PDF-1.4\n% ${label}\n%%EOF\n`);
+
+async function setup(t) {
+  const outRoot = fs.mkdtempSync(path.join(dir, 'out-'));
+  for (const g of Object.values(GENERAL)) {
+    fs.mkdirSync(path.join(outRoot, 'general', g.folder), { recursive: true });
+    fs.writeFileSync(path.join(outRoot, 'general', g.folder, 'Atishay Kasliwal.pdf'), pdf(g.title));
+  }
+  const mongo = await MongoMemoryServer.create();
+  const client = await MongoClient.connect(mongo.getUri());
+  const db = client.db('t');
+  const gate = { release: null };
+  const startPasted = async (_db, input) => {
+    if (gate.wait) await gate.wait;
+    if (input.title === 'Refuse Me') throw new BuilderError('This posting needs US citizenship.');
+    const id = createHash('sha256').update(input.jd + input.title).digest('hex').slice(0, 10);
+    fs.mkdirSync(path.join(outRoot, 'pasted', id), { recursive: true });
+    fs.writeFileSync(path.join(outRoot, 'pasted', id, 'Atishay Kasliwal.pdf'), pdf(`custom ${id}`));
+    const at = new Date().toISOString();
+    await _db.collection('builder_resumes').insertOne({ _id: id, company: input.company, title: input.title, location: input.location || null, jd: input.jd, edited: false, createdAt: at, updatedAt: at });
+    return { ok: true, source: { kind: 'pasted', pasted: id, company: input.company, title: input.title, location: input.location || null } };
+  };
+  const listPasted = async (_db) => ({ ok: true, resumes: (await _db.collection('builder_resumes').find({}, { projection: { jd: 0 } }).sort({ createdAt: -1 }).toArray())
+    .map((d) => ({ id: d._id, company: d.company, title: d.title, location: d.location, edited: d.edited, createdAt: d.createdAt, pdfPath: 'x' })) });
+  const deps = { outRoot, generalResumes: GENERAL, pastedCollection: 'builder_resumes', startPasted, listPasted, BuilderError, withDb: (fn) => fn(db), linkSecret: null, publicUrl: null, buildCap: 25, tailorToken: TAILOR_TOKEN };
+  const server = http.createServer(async (req, res) => {
+    if (await handleAgentWeb(req, res, new URL(req.url, 'http://localhost'), deps)) return;
+    res.writeHead(401); res.end();
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const env = { JWT_SECRET, SITE: 'apply', ADMIN_EMAILS: ME, TAILOR_ORIGIN: origin, TAILOR_TOKEN, GOOGLE_CLIENT_ID: 'x', GOOGLE_CLIENT_SECRET: 'y' };
+  t.after(async () => { await new Promise((r) => server.close(r)); await client.close(); await mongo.stop(); });
+
+  const open = (p, { cookie = '', method = 'GET', form } = {}) => page.onRequest({ request: new Request(`https://apply.atriveo.com${p}`, { method, headers: { ...(cookie ? { cookie } : {}), ...(form ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}) }, body: form ? new URLSearchParams(form) : undefined }), env });
+  /** You sign an agent's browser in: /agent/signin → Google (faked) → callback → the agent's cookie. */
+  const signIn = async (agent = 'dots') => {
+    const start = await open(`/agent/signin?agent=${agent}`);
+    assert.equal(start.status, 302);
+    assert.equal(start.headers.get('location'), '/api/auth/google');
+    const signinCookie = /agent_signin=[^;]+/.exec(start.headers.get('set-cookie'))[0];
+    const d1 = { prepare: () => ({ bind: () => ({ first: async () => ({ state: 's', cnt: 1 }), run: async () => ({}) }), first: async () => ({ state: 's' }), run: async () => ({}) }) };
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (u, init) => (String(u).startsWith(origin) ? realFetch(u, init) : new Response(JSON.stringify(String(u).includes('token') ? { access_token: 'g', id_token: 'i' } : { sub: '1', email: ME, name: 'Me', picture: '', email_verified: true })));
+    try {
+      const res = await callback.onRequestGet({ request: new Request('https://apply.atriveo.com/api/auth/callback?code=c&state=s', { headers: { cookie: signinCookie } }), env: { ...env, atriveo_auth: d1 } });
+      return res;
+    } finally { globalThis.fetch = realFetch; }
+  };
+  const cookieFrom = (res) => /atriveo_agent=[^;]+/.exec(res.headers.getSetCookie().join('\n'))?.[0];
+  return { db, env, open, signIn, cookieFrom, gate, outRoot };
+}
+
+test('signed out: the sign-in page; a bad agent name is refused', async (t) => {
+  const { open } = await setup(t);
+  const res = await open('/agent');
+  assert.equal(res.status, 200);
+  assert.match(await res.text(), /Sign in an agent/);
+  assert.equal(res.headers.get('x-frame-options'), 'DENY');
+  assert.match(await (await open('/agent/signin?agent=Bad Name')).text(), /lowercase letters/);
+  assert.equal((await open('/agent/pdf?track=software-engineer')).status, 200, 'shows the sign-in page, not a file');
+  assert.match((await open('/agent/pdf?track=software-engineer')).headers.get('content-type'), /text\/html/);
+});
+
+test('signing in an agent gives that browser only the agent cookie, never the console\'s', async (t) => {
+  const { db, signIn, cookieFrom } = await setup(t);
+  const res = await signIn('dots');
+  assert.equal(res.status, 302);
+  assert.equal(res.headers.get('location'), '/agent');
+  const cookies = res.headers.getSetCookie().join('\n');
+  assert.ok(cookieFrom(res));
+  assert.doesNotMatch(cookies, /atriveo_token=[^;]/, 'no console sign-in');
+  assert.match(cookies, /agent_signin=;/, 'the sign-in marker is cleared');
+  const s = await db.collection('agent_oauth_tokens').findOne({ kind: 'web' });
+  assert.deepEqual([s.agent, s.email, s.revoked], ['dots', ME, false]);
+  // It lasts 90 days: the session and the cookie.
+  assert.ok(Math.abs(s.refreshExpiresAt - s.createdAt - 90 * 86400e3) < 1000);
+  assert.match(cookies, /atriveo_agent=[^;]+;.*Max-Age=7776000/);
+});
+
+test('the agent cookie opens nothing in the console, even renamed to the console\'s cookie', async (t) => {
+  const { env, signIn, cookieFrom } = await setup(t);
+  const jwt = cookieFrom(await signIn()).split('=')[1];
+  const run = (p, cookie) => middleware.onRequest({ request: new Request(`https://apply.atriveo.com${p}`, { headers: { cookie } }), env, next: async () => new Response('console'), params: {} });
+  for (const cookie of [`atriveo_agent=${jwt}`, `atriveo_token=${jwt}`]) {
+    const api = await run('/api/jobs', cookie);
+    assert.equal(api.status, 401, cookie.split('=')[0]);
+    const pageRes = await run('/job-matching', cookie);
+    assert.equal(pageRes.status, 302, cookie.split('=')[0]);
+  }
+  // A console session the other way round doesn't open /agent tools either: the page wants its own cookie.
+  const consoleJwt = await new SignJWT({ email: ME, name: 'Me' }).setProtectedHeader({ alg: 'HS256' }).setIssuedAt().setExpirationTime('7d').sign(new TextEncoder().encode(JWT_SECRET));
+  const { open } = { open: (p, c) => page.onRequest({ request: new Request(`https://apply.atriveo.com${p}`, { headers: { cookie: c } }), env }) };
+  assert.match(await (await open('/agent', `atriveo_agent=${consoleJwt}`)).text(), /Sign in an agent/);
+  // And the middleware lets /agent through to the page itself.
+  assert.equal(await (await run('/agent', '')).text(), 'console');
+});
+
+test('Flow 1 on the page: the role picks the resume; Download gives the PDF; Software Engineer when unsure', async (t) => {
+  const { open, signIn, cookieFrom, outRoot, db } = await setup(t);
+  const cookie = cookieFrom(await signIn());
+  const html = await (await open('/agent?role=ML+Engineer', { cookie })).text();
+  assert.match(html, /Signed in as agent <strong>dots<\/strong>/);
+  assert.match(html, /Use <strong>AI Engineer<\/strong>/);
+  assert.match(html, /AI Engineer <strong>← Use this one<\/strong>/);
+  assert.equal((html.match(/Download PDF/g) || []).length, 5);
+  assert.match(await (await open('/agent?role=Associate', { cookie })).text(), /Use <strong>Software Engineer<\/strong>.*default/s);
+  const file = await open('/agent/pdf?track=ai-engineer', { cookie });
+  assert.equal(file.headers.get('content-type'), 'application/pdf');
+  assert.match(file.headers.get('content-disposition'), /attachment; filename="Atishay Kasliwal.pdf"/);
+  assert.deepEqual(Buffer.from(await file.arrayBuffer()), fs.readFileSync(path.join(outRoot, 'general', 'AI Engineer', 'Atishay Kasliwal.pdf')));
+  const log = await db.collection('agent_calls').find({ tool: 'get_resume_pdf' }).toArray();
+  assert.deepEqual(log.map((e) => [e.agent, e.ok]), [['dots', true]]);
+});
+
+test('Flow 1: a missing resume shows a stop message and no file', async (t) => {
+  const { open, signIn, cookieFrom, outRoot } = await setup(t);
+  const cookie = cookieFrom(await signIn());
+  fs.rmSync(path.join(outRoot, 'general', 'Data Scientist', 'Atishay Kasliwal.pdf'));
+  assert.match(await (await open('/agent', { cookie })).text(), /Missing: do not send a resume/);
+  const res = await open('/agent/pdf?track=data-science', { cookie });
+  assert.equal(res.status, 404);
+  assert.match(res.headers.get('content-type'), /text\/html/);
+  assert.match(await res.text(), /Do not send a resume/);
+});
+
+test('Flow 2 on the page: Build → a page that waits by itself → Download; then listed under already built', async (t) => {
+  const { open, signIn, cookieFrom, gate } = await setup(t);
+  const cookie = cookieFrom(await signIn());
+  const token = /name="token" value="([^"]+)"/.exec(await (await open('/agent', { cookie })).text())[1];
+  let release; gate.wait = new Promise((r) => { release = r; });
+  const started = await open('/agent/build', { cookie, method: 'POST', form: { token, jd: JD, company: 'Example Co', title: 'Backend Engineer', location: 'Austin, TX' } });
+  assert.equal(started.status, 303);
+  const jobPath = started.headers.get('location');
+  assert.match(jobPath, /^\/agent\/job\/job_[A-Za-z0-9_-]{24}$/);
+  const waiting = await open(jobPath, { cookie });
+  const waitingHtml = await waiting.text();
+  assert.match(waitingHtml, /Building the resume/);
+  assert.match(waitingHtml, /http-equiv="refresh" content="5"/);
+  release(); gate.wait = null;
+  let done;
+  for (let i = 0; i < 50 && !done; i++) { const h = await (await open(jobPath, { cookie })).text(); if (/Resume ready/.test(h)) done = h; else await new Promise((r) => setTimeout(r, 20)); }
+  assert.ok(done, 'the build finished');
+  const id = /custom=([a-f0-9]{10})/.exec(done)[1];
+  const file = await open(`/agent/pdf?custom=${id}`, { cookie });
+  assert.equal(file.headers.get('content-type'), 'application/pdf');
+  const listed = await (await open('/agent?company=Example', { cookie })).text();
+  assert.match(listed, new RegExp(`custom=${id}`));
+});
+
+test('Flow 2: a refused build says why and says stop; a forged form is refused', async (t) => {
+  const { open, signIn, cookieFrom } = await setup(t);
+  const cookie = cookieFrom(await signIn());
+  const token = /name="token" value="([^"]+)"/.exec(await (await open('/agent', { cookie })).text())[1];
+  assert.equal((await open('/agent/build', { cookie, method: 'POST', form: { token: 'forged', jd: JD, company: 'A', title: 'B' } })).status, 403);
+  for (const [form, re, next] of [[{ jd: JD, company: 'Example Co', title: 'Refuse Me' }, /needs US citizenship/, /Do not send a resume/], [{ jd: 'too short', company: 'Example Co', title: 'Backend Engineer' }, /whole job description/, /fix it and press Build again/]]) {
+    const jobPath = (await open('/agent/build', { cookie, method: 'POST', form: { token, ...form } })).headers.get('location');
+    let html = '';
+    for (let i = 0; i < 50 && !/Couldn't build/.test(html); i++) { html = await (await open(jobPath, { cookie })).text(); if (!/Couldn't build/.test(html)) await new Promise((r) => setTimeout(r, 20)); }
+    assert.match(html, re);
+    assert.match(html, next);
+    assert.doesNotMatch(html, /Download PDF/);
+  }
+});
+
+test('cancelling the agent\'s sign-in sends it back to the sign-in page at once', async (t) => {
+  const { db, open, signIn, cookieFrom } = await setup(t);
+  const cookie = cookieFrom(await signIn('dots'));
+  assert.match(await (await open('/agent', { cookie })).text(), /Atriveo resumes/);
+  assert.equal(await revokeGrants(db, 'dots'), 1);
+  const res = await open('/agent', { cookie });
+  assert.equal(res.status, 401);
+  assert.match(await res.text(), /sign-in ended or was cancelled/);
+  assert.match(res.headers.get('set-cookie'), /atriveo_agent=;/);
+});
+
+test('the server routes need the website\'s token and a live session', async (t) => {
+  const { env } = await setup(t);
+  const post = (p, body, token) => fetch(env.TAILOR_ORIGIN + p, { method: 'POST', headers: { 'Content-Type': 'application/json', ...(token ? { 'X-Tailor-Token': token } : {}) }, body: JSON.stringify(body) });
+  assert.equal((await post('/integrations/agent/web/session', { email: ME, agent: 'dots' })).status, 401);
+  assert.equal((await post('/integrations/agent/web/session', { email: ME, agent: 'dots' }, 'wrong')).status, 401);
+  assert.equal((await post('/integrations/agent/web/session', { email: ME, agent: 'Bad Name' }, TAILOR_TOKEN)).status, 400);
+  assert.equal((await post('/integrations/agent/web/call', { sid: 'web_' + 'x'.repeat(32), tool: 'list_general_resumes' }, TAILOR_TOKEN)).status, 401);
+});
