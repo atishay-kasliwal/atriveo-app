@@ -1,0 +1,67 @@
+# Open source contribution, approved 2026-12-09 (open-source-update; drafts on the open source page).
+id: AC-324
+role: open-source
+fits:
+  - software-engineer
+  - data-science
+  - forward-deployed
+# Label only (the open source page): selection never reads it.
+areas:
+  - backend
+  - platform
+# Only the tracks it fits.
+tracks:
+  - software-engineer
+  - data-science
+  - forward-deployed
+slot_kind: project
+achievement_theme: oss-airflow-cli
+display_order: 52
+wow_score: 0.85
+metrics_claimed:
+  - stars_47000
+  - warnings_2
+  - tests_6
+concepts_claimed:
+  - python-compatibility
+  - cli
+signature_technologies:
+  - Python
+fact: >-
+  Open source contribution (Apache | Airflow), approved 2026-12-09. Never employment at Apache.
+oss:
+  org: Apache
+  project: Airflow
+  status: merged
+  # The date Atishay approved this wording. Only he gives it (docs/open-source-rules.md).
+  approved: "2026-12-09"
+  prs:
+    - https://github.com/apache/airflow/pull/77853
+capabilities:
+  backend: 82
+  data: 76
+  cloud: 70
+strength:
+  recruiter: 9
+ats_keywords:
+  - Apache Airflow
+  - Python
+  - CLI
+  - workflow orchestration
+  - data pipelines
+facets:
+  oss-airflow-cli:
+    phrase: Airflow open source contribution
+    keywords:
+      - apache airflow
+      - python
+      - cli
+      - workflow orchestration
+      - data pipelines
+variants:
+  - facet: oss-airflow-cli
+    emphasis: oss-airflow-cli
+    strength: 9
+    text: >-
+      Revised Apache Airflow's CLI (47K+ GitHub stars) for Python 3.14, removing 2 deprecation warnings that every
+      command printed while keeping export output identical, covered by 6 new tests.

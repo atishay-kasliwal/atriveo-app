@@ -1,0 +1,60 @@
+# Open source contribution, approved 2026-12-09 (open-source-update; drafts on the open source page).
+id: AC-326
+role: open-source
+fits:
+  - software-engineer
+# Label only (the open source page): selection never reads it.
+areas:
+  - backend
+  - platform
+# Only the tracks it fits.
+tracks:
+  - software-engineer
+slot_kind: project
+achievement_theme: oss-tinygo-pe32
+display_order: 55
+wow_score: 0.85
+metrics_claimed:
+  - stars_18000
+  - tests_1
+concepts_claimed:
+  - compilers
+  - reliability
+signature_technologies:
+  - Go
+fact: >-
+  Open source contribution (TinyGo), approved 2026-12-09. Never employment.
+oss:
+  org: ''
+  project: TinyGo
+  status: merged
+  # The date Atishay approved this wording. Only he gives it (docs/open-source-rules.md).
+  approved: "2026-12-09"
+  prs:
+    - https://github.com/tinygo-org/tinygo/pull/6938
+capabilities:
+  backend: 84
+strength:
+  recruiter: 9
+ats_keywords:
+  - Go
+  - Golang
+  - compiler
+  - Windows
+  - binary formats
+facets:
+  oss-tinygo-pe32:
+    phrase: TinyGo open source contribution
+    keywords:
+      - go
+      - golang
+      - compiler
+      - windows
+      - binary formats
+variants:
+  - facet: oss-tinygo-pe32
+    emphasis: oss-tinygo-pe32
+    strength: 9
+    text: >-
+      Repaired a panic in the TinyGo compiler (18K+ GitHub stars) that stopped 32 bit Windows builds with size
+      reports from writing any binary, adding a Go regression test on a real PE32 file.

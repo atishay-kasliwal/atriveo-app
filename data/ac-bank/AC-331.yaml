@@ -1,0 +1,65 @@
+# Open source contribution, approved 2026-12-09 (open-source-update; drafts on the open source page).
+id: AC-331
+role: open-source
+fits:
+  - ai-engineer
+  - software-engineer
+# Label only (the open source page): selection never reads it.
+areas:
+  - backend
+# Only the tracks it fits.
+tracks:
+  - ai-engineer
+  - software-engineer
+slot_kind: project
+achievement_theme: oss-llama-qwen-norm
+display_order: 53
+wow_score: 0.85
+metrics_claimed:
+  - stars_138000
+  - epsilon_1e6
+concepts_claimed:
+  - llm-inference
+  - numerical-correctness
+signature_technologies:
+  - C++
+fact: >-
+  Open source contribution (llama.cpp), approved 2026-12-09. Never employment.
+oss:
+  org: ''
+  project: llama.cpp
+  status: merged
+  # The date Atishay approved this wording. Only he gives it (docs/open-source-rules.md).
+  approved: "2026-12-09"
+  prs:
+    - https://github.com/ggml-org/llama.cpp/pull/34008
+capabilities:
+  ai: 88
+  ml: 80
+  backend: 80
+strength:
+  recruiter: 9
+ats_keywords:
+  - C++
+  - llama.cpp
+  - LLM inference
+  - Qwen
+  - vision language models
+  - Metal
+facets:
+  oss-llama-qwen-norm:
+    phrase: llama.cpp open source contribution
+    keywords:
+      - c++
+      - llama.cpp
+      - llm inference
+      - qwen
+      - vision language models
+      - metal
+variants:
+  - facet: oss-llama-qwen-norm
+    emphasis: oss-llama-qwen-norm
+    strength: 9
+    text: >-
+      Repaired Qwen2-VL and Qwen2.5-VL loading in llama.cpp (138K+ GitHub stars) in C++, restoring an RMS norm
+      epsilon of 1e-6 that had dropped to 0 and produced NaN answers on Metal.

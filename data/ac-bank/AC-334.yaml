@@ -1,0 +1,58 @@
+# Open source contribution, approved 2026-12-09 (open-source-update; drafts on the open source page).
+id: AC-334
+role: open-source
+fits:
+  - software-engineer
+# Label only (the open source page): selection never reads it.
+areas:
+  - full-stack
+# Only the tracks it fits.
+tracks:
+  - software-engineer
+slot_kind: project
+achievement_theme: oss-ustaxes-ssa
+display_order: 7
+wow_score: 0.88
+metrics_claimed:
+  - stars_1600
+  - benefits_0_to_2250
+concepts_claimed:
+  - tax-calculation
+  - correctness
+signature_technologies:
+  - TypeScript
+fact: >-
+  Open source contribution (UsTaxes), approved 2026-12-09. Never employment.
+oss:
+  org: ''
+  project: UsTaxes
+  status: open
+  # The date Atishay approved this wording. Only he gives it (docs/open-source-rules.md).
+  approved: "2026-12-09"
+  prs:
+    - https://github.com/ustaxes/UsTaxes/pull/2746
+capabilities:
+  backend: 74
+  frontend: 72
+strength:
+  recruiter: 10
+ats_keywords:
+  - TypeScript
+  - tax software
+  - financial calculations
+  - testing
+facets:
+  oss-ustaxes-ssa:
+    phrase: UsTaxes open source contribution
+    keywords:
+      - typescript
+      - tax software
+      - financial calculations
+      - testing
+variants:
+  - facet: oss-ustaxes-ssa
+    emphasis: oss-ustaxes-ssa
+    strength: 10
+    text: >-
+      Solved a 2025 Social Security worksheet error in UsTaxes (1.6K+ GitHub stars) in TypeScript where Schedule 1
+      income cancelled out, taxing $0 of a test filer's benefits instead of $2,250.

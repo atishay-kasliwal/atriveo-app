@@ -10,7 +10,7 @@ tracks:
   - ai-engineer
 slot_kind: project
 achievement_theme: oss-neuralforecast-b4
-display_order: 40
+display_order: 41
 wow_score: 0.8
 metrics_claimed:
   - "4.3"
@@ -25,7 +25,7 @@ fact: >-
 oss:
   org: Nixtla
   project: neuralforecast
-  status: open
+  status: merged
   # The date Atishay approved this wording. Only he gives it (docs/open-source-rules.md).
   approved: "2026-11-25"
   prs:

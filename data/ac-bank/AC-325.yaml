@@ -1,0 +1,64 @@
+# Open source contribution, approved 2026-12-09 (open-source-update; drafts on the open source page).
+id: AC-325
+role: open-source
+fits:
+  - software-engineer
+  - forward-deployed
+# Label only (the open source page): selection never reads it.
+areas:
+  - backend
+  - platform
+# Only the tracks it fits.
+tracks:
+  - software-engineer
+  - forward-deployed
+slot_kind: project
+achievement_theme: oss-kubescape-color
+display_order: 54
+wow_score: 0.85
+metrics_claimed:
+  - stars_12000
+  - copies_8
+  - tests_43
+concepts_claimed:
+  - cli
+  - consistency
+signature_technologies:
+  - Go
+fact: >-
+  Open source contribution (Kubescape), approved 2026-12-09. Never employment.
+oss:
+  org: ''
+  project: Kubescape
+  status: merged
+  # The date Atishay approved this wording. Only he gives it (docs/open-source-rules.md).
+  approved: "2026-12-09"
+  prs:
+    - https://github.com/kubescape/kubescape/pull/6229
+capabilities:
+  backend: 84
+  cloud: 72
+strength:
+  recruiter: 9
+ats_keywords:
+  - Go
+  - Golang
+  - CLI
+  - Kubescape
+  - Kubernetes security
+facets:
+  oss-kubescape-color:
+    phrase: Kubescape open source contribution
+    keywords:
+      - go
+      - golang
+      - cli
+      - kubescape
+      - kubernetes security
+variants:
+  - facet: oss-kubescape-color
+    emphasis: oss-kubescape-color
+    strength: 9
+    text: >-
+      Solved inconsistent terminal color in Kubescape's Go CLI (12K+ GitHub stars) by replacing 8 diverging copies
+      of its NO_COLOR and FORCE_COLOR check with 1 shared package, covered by 43 test cases.

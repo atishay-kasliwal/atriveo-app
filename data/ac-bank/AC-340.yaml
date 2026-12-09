@@ -1,0 +1,65 @@
+# Open source contribution, approved 2026-12-09 (open-source-update; drafts on the open source page).
+id: AC-340
+role: open-source
+fits:
+  - software-engineer
+  - forward-deployed
+# Label only (the open source page): selection never reads it.
+areas:
+  - backend
+  - platform
+# Only the tracks it fits.
+tracks:
+  - software-engineer
+  - forward-deployed
+slot_kind: project
+achievement_theme: oss-keycloak-loopback
+display_order: 59
+wow_score: 0.85
+metrics_claimed:
+  - stars_38000
+  - tests_5
+concepts_claimed:
+  - authentication
+  - oauth
+signature_technologies:
+  - Java
+fact: >-
+  Open source contribution (Keycloak), approved 2026-12-09. Never employment.
+oss:
+  org: ''
+  project: Keycloak
+  status: open
+  # The date Atishay approved this wording. Only he gives it (docs/open-source-rules.md).
+  approved: "2026-12-09"
+  prs:
+    - https://github.com/keycloak/keycloak/pull/55913
+capabilities:
+  backend: 86
+  cloud: 70
+strength:
+  recruiter: 9
+ats_keywords:
+  - Java
+  - Keycloak
+  - OAuth
+  - OpenID Connect
+  - identity and access management
+  - authentication
+facets:
+  oss-keycloak-loopback:
+    phrase: Keycloak open source contribution
+    keywords:
+      - java
+      - keycloak
+      - oauth
+      - openid connect
+      - identity and access management
+      - authentication
+variants:
+  - facet: oss-keycloak-loopback
+    emphasis: oss-keycloak-loopback
+    strength: 9
+    text: >-
+      Repaired loopback redirect checks in Keycloak (38K+ GitHub stars) in Java to follow RFC 8252, so VS Code sign
+      in on any local port reaches login instead of a 400 error, with 5 tests.

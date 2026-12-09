@@ -1,0 +1,59 @@
+# Open source contribution, approved 2026-12-09 (open-source-update; drafts on the open source page).
+id: AC-339
+role: open-source
+fits:
+  - software-engineer
+# Label only (the open source page): selection never reads it.
+areas:
+  - backend
+# Only the tracks it fits.
+tracks:
+  - software-engineer
+slot_kind: project
+achievement_theme: oss-hyper-http2
+display_order: 62
+wow_score: 0.85
+metrics_claimed:
+  - stars_16000
+  - tests_1
+concepts_claimed:
+  - http
+  - networking
+signature_technologies:
+  - Rust
+fact: >-
+  Open source contribution (hyper), approved 2026-12-09. Never employment.
+oss:
+  org: ''
+  project: hyper
+  status: open
+  # The date Atishay approved this wording. Only he gives it (docs/open-source-rules.md).
+  approved: "2026-12-09"
+  prs:
+    - https://github.com/hyperium/hyper/pull/4302
+capabilities:
+  backend: 88
+strength:
+  recruiter: 9
+ats_keywords:
+  - Rust
+  - "HTTP/2"
+  - async Rust
+  - networking
+  - hyper
+facets:
+  oss-hyper-http2:
+    phrase: hyper open source contribution
+    keywords:
+      - rust
+      - "http/2"
+      - async rust
+      - networking
+      - hyper
+variants:
+  - facet: oss-hyper-http2
+    emphasis: oss-hyper-http2
+    strength: 9
+    text: >-
+      Repaired the HTTP/2 client in hyper (16K+ GitHub stars) in Rust so an adaptive window update sent while
+      settings await acknowledgment no longer closes the connection, covered by 1 raw frame test.

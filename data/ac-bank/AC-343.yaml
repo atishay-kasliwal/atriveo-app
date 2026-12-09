@@ -1,0 +1,61 @@
+# Open source contribution, approved 2026-12-09 (open-source-update; drafts on the open source page).
+id: AC-343
+role: open-source
+fits:
+  - software-engineer
+# Label only (the open source page): selection never reads it.
+areas:
+  - backend
+# Only the tracks it fits.
+tracks:
+  - software-engineer
+slot_kind: project
+achievement_theme: oss-quickbooks-tls
+display_order: 68
+wow_score: 0.85
+metrics_claimed:
+  - hosts_2
+concepts_claimed:
+  - security
+  - tls
+signature_technologies:
+  - PHP
+fact: >-
+  Open source contribution (Intuit | QuickBooks PHP SDK), approved 2026-12-09. Never employment at Intuit.
+oss:
+  org: Intuit
+  project: QuickBooks PHP SDK
+  status: open
+  # The date Atishay approved this wording. Only he gives it (docs/open-source-rules.md).
+  approved: "2026-12-09"
+  prs:
+    - https://github.com/intuit/QuickBooks-V3-PHP-SDK/pull/595
+capabilities:
+  backend: 82
+  cloud: 64
+strength:
+  recruiter: 9
+ats_keywords:
+  - PHP
+  - TLS
+  - cURL
+  - security
+  - certificate validation
+  - APIs
+facets:
+  oss-quickbooks-tls:
+    phrase: QuickBooks PHP SDK open source contribution
+    keywords:
+      - php
+      - tls
+      - curl
+      - security
+      - certificate validation
+      - apis
+variants:
+  - facet: oss-quickbooks-tls
+    emphasis: oss-quickbooks-tls
+    strength: 9
+    text: >-
+      Repaired TLS hostname verification in Intuit's QuickBooks V3 PHP SDK, which accepted certificates issued for
+      other hosts on accounting calls, verified against 2 live Intuit API hosts and badssl.com.

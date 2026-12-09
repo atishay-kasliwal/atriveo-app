@@ -1,0 +1,59 @@
+# Open source contribution, approved 2026-12-09 (open-source-update; drafts on the open source page).
+id: AC-327
+role: open-source
+fits:
+  - software-engineer
+# Label only (the open source page): selection never reads it.
+areas:
+  - backend
+  - platform
+# Only the tracks it fits.
+tracks:
+  - software-engineer
+slot_kind: project
+achievement_theme: oss-rustfs-errors
+display_order: 57
+wow_score: 0.85
+metrics_claimed:
+  - stars_37000
+  - causes_3
+concepts_claimed:
+  - error-handling
+  - storage
+signature_technologies:
+  - Rust
+fact: >-
+  Open source contribution (RustFS), approved 2026-12-09. Never employment.
+oss:
+  org: ''
+  project: RustFS
+  status: merged
+  # The date Atishay approved this wording. Only he gives it (docs/open-source-rules.md).
+  approved: "2026-12-09"
+  prs:
+    - https://github.com/rustfs/rustfs/pull/10144
+capabilities:
+  backend: 84
+  cloud: 74
+strength:
+  recruiter: 9
+ats_keywords:
+  - Rust
+  - object storage
+  - distributed storage
+  - error handling
+facets:
+  oss-rustfs-errors:
+    phrase: RustFS open source contribution
+    keywords:
+      - rust
+      - object storage
+      - distributed storage
+      - error handling
+variants:
+  - facet: oss-rustfs-errors
+    emphasis: oss-rustfs-errors
+    strength: 9
+    text: >-
+      Revised error reporting in the RustFS storage scanner (37K+ GitHub stars) in Rust so a blocked checkpoint save
+      names its cause instead of 1 message shared by storage errors, timeouts and epoch changes.

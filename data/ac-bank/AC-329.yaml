@@ -1,0 +1,62 @@
+# Open source contribution, approved 2026-12-09 (open-source-update; drafts on the open source page).
+id: AC-329
+role: open-source
+fits:
+  - data-science
+  - ai-engineer
+# Only the tracks it fits.
+tracks:
+  - data-science
+  - ai-engineer
+slot_kind: project
+achievement_theme: oss-bambi-horseshoe
+display_order: 5
+wow_score: 0.88
+metrics_claimed:
+  - stars_1300
+  - divergences_65_to_0
+concepts_claimed:
+  - bayesian-modeling
+  - statistics
+signature_technologies:
+  - PyMC
+fact: >-
+  Open source contribution (Bambi), approved 2026-12-09. Never employment.
+oss:
+  org: ''
+  project: Bambi
+  status: merged
+  # The date Atishay approved this wording. Only he gives it (docs/open-source-rules.md).
+  approved: "2026-12-09"
+  prs:
+    - https://github.com/bambinos/bambi/pull/1112
+capabilities:
+  ml: 86
+  data: 88
+  backend: 60
+strength:
+  recruiter: 10
+ats_keywords:
+  - PyMC
+  - Python
+  - Bayesian modeling
+  - priors
+  - MCMC
+  - statistical modeling
+facets:
+  oss-bambi-horseshoe:
+    phrase: Bambi open source contribution
+    keywords:
+      - pymc
+      - python
+      - bayesian modeling
+      - priors
+      - mcmc
+      - statistical modeling
+variants:
+  - facet: oss-bambi-horseshoe
+    emphasis: oss-bambi-horseshoe
+    strength: 10
+    text: >-
+      Added the regularized horseshoe prior to Bambi's Bayesian modeling library (1.3K+ GitHub stars) in PyMC,
+      cutting sampler divergences on a simulated sparse regression from 65 to 0 with the same estimates.

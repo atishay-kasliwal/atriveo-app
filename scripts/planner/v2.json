@@ -312,7 +312,7 @@
         "wow": 0.9,
         "recruiter": 1.0
       },
-      "ac_ids": ["AC-253", "AC-254", "AC-256", "AC-258", "AC-259", "AC-260", "AC-261", "AC-262", "AC-263", "AC-264", "AC-267", "AC-268", "AC-269", "AC-270", "AC-271", "AC-272", "AC-274", "AC-276", "AC-277", "AC-278", "AC-279", "AC-282", "AC-283", "AC-284", "AC-285", "AC-286", "AC-287", "AC-289", "AC-290", "AC-291", "AC-292", "AC-294", "AC-297", "AC-299", "AC-300", "AC-301", "AC-302", "AC-303", "AC-304", "AC-306", "AC-307", "AC-308", "AC-310", "AC-314", "AC-316", "AC-321", "AC-322", "AC-323"],
+      "ac_ids": ["AC-253", "AC-254", "AC-256", "AC-258", "AC-259", "AC-260", "AC-261", "AC-262", "AC-263", "AC-264", "AC-267", "AC-268", "AC-269", "AC-270", "AC-271", "AC-272", "AC-274", "AC-276", "AC-277", "AC-278", "AC-279", "AC-282", "AC-283", "AC-284", "AC-285", "AC-286", "AC-287", "AC-289", "AC-290", "AC-291", "AC-292", "AC-294", "AC-297", "AC-299", "AC-300", "AC-301", "AC-302", "AC-303", "AC-304", "AC-306", "AC-307", "AC-308", "AC-310", "AC-314", "AC-316", "AC-321", "AC-322", "AC-323", "AC-324", "AC-325", "AC-326", "AC-327", "AC-328", "AC-329", "AC-330", "AC-331", "AC-332", "AC-333", "AC-334", "AC-335", "AC-336", "AC-337", "AC-338", "AC-339", "AC-340", "AC-341", "AC-342", "AC-343", "AC-344", "AC-345"],
       "story_packages": [
         {
           "name": "mezmo",
@@ -572,6 +572,97 @@
           "ids": ["AC-316", "AC-291"],
           "jd_signals": ["typescript", "javascript", "frontend", "front end", "react", "pdf"],
           "strong_signals": ["typescript", "frontend engineer", "front end engineer"]
+        },
+        {
+          "name": "go-cli",
+          "anchor": "AC-325",
+          "ids": ["AC-325", "AC-326"],
+          "jd_signals": ["command line", "compiler", "kubernetes security", "developer tools", "golang", " go ", "go,", "(go", "go)", "/go", "go/"],
+          "strong_signals": ["golang", "compiler", "command line"]
+        },
+        {
+          "name": "c-systems",
+          "anchor": "AC-335",
+          "ids": ["AC-335", "AC-336"],
+          "jd_signals": ["redis", "valkey", "node.js", "libuv", "event loop", "networking", "high availability", "linux", " c ", "c/c++", "(c)", " c,", "systems programming"],
+          "strong_signals": ["redis", "valkey", "libuv", "event loop"]
+        },
+        {
+          "name": "java-http",
+          "anchor": "AC-337",
+          "ids": ["AC-337", "AC-338"],
+          "jd_signals": ["java ", "java,", "(java", "java)", "java/", "graphql", "http/2", "netty", "vert.x", "reactive", "jvm"],
+          "strong_signals": ["graphql", "vert.x", "netty", "http/2"]
+        },
+        {
+          "name": "llama-cpp",
+          "anchor": "AC-331",
+          "ids": ["AC-331", "AC-332"],
+          "jd_signals": ["llm", "inference", "llama.cpp", "c++", "model serving", "llm serving", "vision language", "gguf", "quantization"],
+          "strong_signals": ["llama.cpp", "llm inference", "inference"]
+        },
+        {
+          "name": "bayesian-optimization",
+          "anchor": "AC-329",
+          "ids": ["AC-329", "AC-328"],
+          "jd_signals": ["bayesian", "pymc", "mcmc", "probabilistic", "statistical modeling", "optimization", "numpy", "pytorch", "scientific computing"],
+          "strong_signals": ["bayesian", "pymc", "probabilistic"]
+        },
+        {
+          "name": "rust-systems",
+          "anchor": "AC-327",
+          "ids": ["AC-327", "AC-339"],
+          "jd_signals": ["rust", "http/2", "storage", "object storage", "networking", "async rust", "tokio"],
+          "strong_signals": ["rust"]
+        },
+        {
+          "name": "intuit-code",
+          "anchor": "AC-342",
+          "ids": ["AC-342", "AC-343"],
+          "jd_signals": ["embeddings", "code search", "static analysis", "rust", "php", "tls", "security", "intuit"],
+          "strong_signals": ["embeddings", "code search", "intuit"]
+        },
+        {
+          "name": "finance-apps",
+          "anchor": "AC-334",
+          "ids": ["AC-334", "AC-333"],
+          "jd_signals": ["fintech", "financial", "tax software", "taxes", "banking", "payments", "rails", "ruby", "typescript"],
+          "strong_signals": ["fintech", "tax software", "rails"]
+        },
+        {
+          "name": "numaflow-controllers",
+          "anchor": "AC-330",
+          "ids": ["AC-330", "AC-262"],
+          "jd_signals": ["kubernetes", "k8s", "controller", "operator", "streaming", "stream processing", "reliability", "golang", " go ", "go,", "(go", "go)", "/go", "go/"],
+          "strong_signals": ["kubernetes operator", "controller", "streaming"]
+        },
+        {
+          "name": "kiali-ai",
+          "anchor": "AC-341",
+          "ids": ["AC-341", "AC-261"],
+          "jd_signals": ["openai", "llm", "ai assistant", "chatbot", "tool calling", "kubernetes", "istio", "service mesh", "golang", " go ", "go,", "(go", "go)", "/go", "go/"],
+          "strong_signals": ["openai", "llm", "istio"]
+        },
+        {
+          "name": "keycloak-identity",
+          "anchor": "AC-340",
+          "ids": ["AC-340", "AC-269"],
+          "jd_signals": ["keycloak", "oauth", "openid", "oidc", "identity", "authentication", "single sign on", "java ", "java,", "(java", "java)", "java/"],
+          "strong_signals": ["keycloak", "oauth", "identity"]
+        },
+        {
+          "name": "packagekit-linux",
+          "anchor": "AC-344",
+          "ids": ["AC-344", "AC-304"],
+          "jd_signals": ["linux", "d-bus", "dbus", "package management", "fedora", "ubuntu", "systems programming", "c++", " c ", "c/c++", "(c)", " c,", "systems programming"],
+          "strong_signals": ["linux", "d-bus", "package management"]
+        },
+        {
+          "name": "data-platforms",
+          "anchor": "AC-324",
+          "ids": ["AC-324", "AC-345"],
+          "jd_signals": ["airflow", "grafana", "data pipelines", "workflow orchestration", "etl", "observability", "dashboards", "python"],
+          "strong_signals": ["airflow", "grafana"]
         }
       ]
     }

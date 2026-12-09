@@ -1,0 +1,63 @@
+# Open source contribution, approved 2026-12-09 (open-source-update; drafts on the open source page).
+id: AC-342
+role: open-source
+fits:
+  - ai-engineer
+  - software-engineer
+# Label only (the open source page): selection never reads it.
+areas:
+  - backend
+# Only the tracks it fits.
+tracks:
+  - ai-engineer
+  - software-engineer
+slot_kind: project
+achievement_theme: oss-infigraph-clones
+display_order: 66
+wow_score: 0.85
+metrics_claimed:
+  - score_053_to_100
+  - score_096_to_060
+concepts_claimed:
+  - embeddings
+  - code-analysis
+signature_technologies:
+  - Rust
+fact: >-
+  Open source contribution (Intuit | Infigraph), approved 2026-12-09. Never employment at Intuit.
+oss:
+  org: Intuit
+  project: Infigraph
+  status: open
+  # The date Atishay approved this wording. Only he gives it (docs/open-source-rules.md).
+  approved: "2026-12-09"
+  prs:
+    - https://github.com/intuit/infigraph/pull/104
+capabilities:
+  ai: 84
+  ml: 72
+  backend: 84
+strength:
+  recruiter: 9
+ats_keywords:
+  - Rust
+  - embeddings
+  - code search
+  - clone detection
+  - static analysis
+facets:
+  oss-infigraph-clones:
+    phrase: Infigraph open source contribution
+    keywords:
+      - rust
+      - embeddings
+      - code search
+      - clone detection
+      - static analysis
+variants:
+  - facet: oss-infigraph-clones
+    emphasis: oss-infigraph-clones
+    strength: 9
+    text: >-
+      Revised clone detection in Intuit's Infigraph code indexer in Rust to embed function bodies instead of names,
+      raising a renamed copy's score from 0.53 to 1.00 while a lookalike fell from 0.96 to 0.60.

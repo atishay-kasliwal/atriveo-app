@@ -1,0 +1,65 @@
+# Open source contribution, approved 2026-12-09 (open-source-update; drafts on the open source page).
+id: AC-332
+role: open-source
+fits:
+  - ai-engineer
+  - software-engineer
+# Label only (the open source page): selection never reads it.
+areas:
+  - backend
+# Only the tracks it fits.
+tracks:
+  - ai-engineer
+  - software-engineer
+slot_kind: project
+achievement_theme: oss-llama-server-eos
+display_order: 64
+wow_score: 0.85
+metrics_claimed:
+  - tests_3
+  - http_400
+concepts_claimed:
+  - llm-serving
+  - sampling
+signature_technologies:
+  - C++
+  - Python
+fact: >-
+  Open source contribution (llama.cpp), approved 2026-12-09. Never employment.
+oss:
+  org: ''
+  project: llama.cpp
+  status: open
+  # The date Atishay approved this wording. Only he gives it (docs/open-source-rules.md).
+  approved: "2026-12-09"
+  prs:
+    - https://github.com/ggml-org/llama.cpp/pull/34168
+capabilities:
+  ai: 86
+  backend: 82
+strength:
+  recruiter: 9
+ats_keywords:
+  - C++
+  - llama.cpp
+  - LLM serving
+  - LLM inference
+  - sampling
+  - Python
+facets:
+  oss-llama-server-eos:
+    phrase: llama.cpp open source contribution
+    keywords:
+      - c++
+      - llama.cpp
+      - llm serving
+      - llm inference
+      - sampling
+      - python
+variants:
+  - facet: oss-llama-server-eos
+    emphasis: oss-llama-server-eos
+    strength: 9
+    text: >-
+      Solved a llama.cpp server bug in C++ where a request's own logit bias dropped the ignore EOS ban and a grammar
+      request failed with HTTP 400, adding 3 Python tests.

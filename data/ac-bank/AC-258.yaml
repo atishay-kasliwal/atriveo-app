@@ -10,7 +10,7 @@ areas:
   - platform
 slot_kind: project
 achievement_theme: go-cli
-display_order: 7
+display_order: 10
 wow_score: 0.88
 metrics_claimed:
   - features_5
