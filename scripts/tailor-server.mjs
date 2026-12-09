@@ -35,6 +35,7 @@ import { startNetworkReminders } from "./network-reminders.mjs";
 import { subscriptionGenerate } from "./resume-ai-provider.mjs";
 import { startStaffingAutoQueue } from "./staffing-workspace.mjs";
 import { handleMuse } from "./muse-http.mjs";
+import { handleAgentMcp, parseAgentKeys } from "./agent-mcp.mjs";
 import { resumeDownloadPath } from "./resume-download.mjs";
 import http from "node:http";
 import fs from "node:fs";
@@ -65,7 +66,7 @@ import { insights } from "./insights.mjs";
 import { getResumeEmails, changeResumeEmails, syncDefaultEmail, forgetEmailSync } from "./resume-emails.mjs";
 import { loadResumeProfile, saveResumeProfile, PROFILE_DEFAULTS } from "./resume-profile.mjs";
 import { withMongo, closeMongo } from "./mongo-client.mjs";
-import { BuilderError, checkText, deletePasted, freeVerbs, guessPosting, listPasted, loadResume, markResumeApplied, renderDraft, revertResume, saveBullet, saveDraft, setResumeEmail, startPasted } from "./resume-builder.mjs";
+import { BuilderError, GENERAL_RESUMES, PASTED_COLLECTION, checkText, deletePasted, freeVerbs, guessPosting, listPasted, loadResume, markResumeApplied, renderDraft, revertResume, saveBullet, saveDraft, setResumeEmail, startPasted } from "./resume-builder.mjs";
 import { BankPageError, bankView, retireBullet } from "./bank-page.mjs";
 import { OpenSourceError, addPr, approveDraft as approveOssDraft, checkDraft, deletePr, loadOpenSource, savePr, startSync, unapproveDraft } from "./open-source.mjs";
 import { syncOverlay } from "./ac-bank-overlay.mjs";
@@ -1180,6 +1181,13 @@ const server = http.createServer(async (req, res) => {
   const reqUrl = new URL(req.url || "/", "http://127.0.0.1");
   const pathname = reqUrl.pathname;
   if (await handleMuse(req, res, reqUrl)) return;
+  // Agents (Muse, Dots, ChatGPT, your own): their own keys, only the agent tools; see docs/agent-access.md.
+  if (await handleAgentMcp(req, res, reqUrl, {
+    keys: parseAgentKeys(process.env.AGENT_KEYS), outRoot: OUT_ROOT, generalResumes: GENERAL_RESUMES, pastedCollection: PASTED_COLLECTION,
+    startPasted, listPasted, BuilderError, linkSecret: process.env.AGENT_LINK_SECRET || null, publicUrl: (process.env.AGENT_PUBLIC_URL || "").replace(/\/$/, "") || null,
+    buildCap: Number(process.env.AGENT_BUILD_CAP) || 25,
+    withDb: process.env.MONGO_URI ? (fn) => withMongo(fn, { appName: "AtriveoAgents" }) : null,
+  })) return;
   if (TAILOR_TOKEN && req.headers["x-tailor-token"] !== TAILOR_TOKEN) {
     res.writeHead(401, { "Content-Type": "application/json" });
     return res.end(JSON.stringify({ ok: false, error: "Unauthorized" }));
