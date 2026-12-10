@@ -45,14 +45,14 @@ const ICON = {
   search: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>',
   spark: '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5 13.9 9a1.6 1.6 0 0 0 1.1 1.1l6.5 1.9-6.5 1.9a1.6 1.6 0 0 0-1.1 1.1L12 21.5 10.1 15A1.6 1.6 0 0 0 9 13.9L2.5 12 9 10.1A1.6 1.6 0 0 0 10.1 9Z"/></svg>',
 };
-type Section = "resumes" | "jobs" | "loops" | "people" | "first" | "conversations";
+type Section = "resumes" | "jobs" | "loops" | "bank" | "people" | "first" | "conversations";
 function topBar(agent?: string, app = false, section: Section = "resumes") {
   const who = agent ? `<div class="who"><span class="pill"><i></i>${esc(agent)}</span><form method="post" action="/agent/signout"><button type="submit" class="ghost sm">Sign this agent out</button></form></div>` : "";
-  const name = app ? `<h1>${section === "people" ? "People &amp; messages" : section === "first" ? "First messages" : section === "conversations" ? "Conversations" : section === "jobs" ? "Today&#39;s jobs" : section === "loops" ? "Loops" : "Atriveo resumes"}</h1>` : "<b>Atriveo</b>";
+  const name = app ? `<h1>${section === "people" ? "People &amp; messages" : section === "first" ? "First messages" : section === "conversations" ? "Conversations" : section === "jobs" ? "Today&#39;s jobs" : section === "loops" ? "Loops" : section === "bank" ? "Resume bank" : "Atriveo resumes"}</h1>` : "<b>Atriveo</b>";
   // The parts of the desk: resumes, people & messages, first messages, conversations (docs/agent-workflow.md,
   // docs/agent-conversations.md).
   const cur = (x: Section) => (section === x ? ' aria-current="page"' : "");
-  const sw = agent ? `<nav class="sw" aria-label="Desk"><a href="/agent"${cur("resumes")}>Resumes</a><a href="/agent/jobs"${cur("jobs")}>Today&#39;s jobs</a><a href="/agent/loops"${cur("loops")}>Loops</a><a href="/agent/people"${cur("people")}>People &amp; messages</a><a href="/agent/first"${cur("first")}>First messages</a><a href="/agent/conversations"${cur("conversations")}>Conversations</a></nav>` : "";
+  const sw = agent ? `<nav class="sw" aria-label="Desk"><a href="/agent"${cur("resumes")}>Resumes</a><a href="/agent/jobs"${cur("jobs")}>Today&#39;s jobs</a><a href="/agent/loops"${cur("loops")}>Loops</a><a href="/agent/bank"${cur("bank")}>Bank</a><a href="/agent/people"${cur("people")}>People &amp; messages</a><a href="/agent/first"${cur("first")}>First messages</a><a href="/agent/conversations"${cur("conversations")}>Conversations</a></nav>` : "";
   return `<header class="top"><a class="brand" href="/agent"><span class="mark">A</span>${name}<small>Agent desk</small></a>${sw}${who}</header>`;
 }
 function html(title: string, body: string, { status = 200, refresh, cookie, agent, app, section }: { status?: number; refresh?: number; cookie?: string; agent?: string; app?: boolean; section?: Section } = {}) {
@@ -147,6 +147,8 @@ li .stop{padding:4px 9px;font-size:12px}
 .desk.convs{grid-template-columns:minmax(250px,.8fr) 1.35fr 1fr}
 .desk.jobs{grid-template-columns:minmax(250px,.75fr) 2fr 1fr}
 .desk.loops{grid-template-columns:minmax(250px,.75fr) 1.6fr 1fr}
+.desk.bank{grid-template-columns:minmax(250px,.75fr) 1.6fr 1fr}
+.score-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.score-row .field{margin:0}
 .desk.conv{grid-template-columns:minmax(260px,.9fr) 1.4fr 1fr}
 .list li.job{flex-direction:column;align-items:stretch}
 .list.inner{margin:8px 0 0}.list.inner li{background:var(--field)}
@@ -159,7 +161,7 @@ li .stop{padding:4px 9px;font-size:12px}
 h3.sub{margin:20px 0 0;font-size:13px;font-weight:600;color:var(--fg2)}
 /* Narrow screens: one panel at a time, picked with the tabs (no script: the links target the panels). */
 @media (max-width:1100px){
-.desk,.desk.three,.desk.first,.desk.convs,.desk.conv,.desk.jobs,.desk.loops{grid-template-columns:1fr;padding:10px 10px 0}
+.desk,.desk.three,.desk.first,.desk.convs,.desk.conv,.desk.jobs,.desk.loops,.desk.bank{grid-template-columns:1fr;padding:10px 10px 0}
 .desk>.panel{display:none}
 .desk>.panel:target,.desk:not(:has(.panel:target))>#general{display:flex}
 .tabs{flex:none;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
@@ -569,6 +571,58 @@ ${waiting.length ? `<h3 class="sub">Waiting for the user to confirm</h3><ul clas
 </div>`, { agent: s.agent, app: true, section: "loops" });
 }
 
+// ─── Resume bank (scripts/agent-bank.mjs, docs/agent-workflow.md#resume-bank) ─
+
+interface WeakOut { ac_id: string; facet: string; employer: string; text: string; score: number; missing: string | null; entry_fact: string | null; your_facts: string[]; printed_on: string[] }
+interface GapOut { track: string; skill: string; asked_by_pct: number; postings: number; entries_with_it: { ac_id: string; employer: string; fact: string }[] }
+interface ProposalOut { proposal_id: string; ac_id: string; facet: string; text: string; score: number; status: string; created_at: string; why_not_used?: string }
+
+function bankRules(agent: string) {
+  return `<ol class="rules">
+<li>These are the user's resume bullets that could be better: wordings under 9 of 10, and skills job postings ask for that no bullet names.</li>
+<li>For a weak wording, <strong>ask the user in your chat</strong> for what it is missing. Never guess a number.</li>
+<li>When the user answers, press <strong>Keep the user's fact</strong> with their words exactly.</li>
+<li>For a skill gap, a wording may name the skill only if the entry's facts already show it. Otherwise ask the user whether and where they used it, and keep their answer first.</li>
+<li><strong>Propose a wording</strong> from the facts only: one sentence, 18 to 35 words, a past-tense action verb, one strongest metric. Score it honestly. Atriveo refuses a number no fact gives.</li>
+<li>The user uses it or not on Atriveo. <strong>Never say it is on their resume</strong> until it shows as used. Then save your chat on <a href="/agent/conversations">Conversations</a>.</li>
+</ol><p class="whoami">Signed in as agent <strong>${esc(agent)}</strong>.</p>`;
+}
+
+async function bankPage(env: Env, s: Session, url: URL) {
+  const track = TRACK_OPTIONS.some(([v]) => v && v === url.searchParams.get("track")) ? String(url.searchParams.get("track")) : "";
+  const r = await call(env, s, "list_bank_gaps", track ? { track } : {});
+  const data = sc(r) as { weak?: WeakOut[]; skill_gaps?: GapOut[]; free_verbs?: string[]; your_proposals?: ProposalOut[]; postings_counted?: number | null } | undefined;
+  const weak = data?.weak ?? [], gaps = data?.skill_gaps ?? [], mine = data?.your_proposals ?? [];
+  const token = await formToken(env, s);
+  const pts = (k: string, max: number) => `<div class="field"><label for="sc-${k}">${k}</label><select id="sc-${k}" name="${k}">${options(Array.from({ length: max + 1 }, (_, i) => [String(i), String(i)] as [string, string]), String(max))}</select></div>`;
+  const propose = (acId: string, facet: string, skill = "") => `<details><summary>Propose a wording</summary><form method="post" action="/agent/bank/propose"><input type="hidden" name="token" value="${esc(token)}"><input type="hidden" name="ac_id" value="${esc(acId)}"><input type="hidden" name="facet" value="${esc(facet)}">${skill ? `<input type="hidden" name="skill" value="${esc(skill)}">` : ""}
+<div class="field"><label for="p-${esc(acId)}-${esc(facet)}">New wording</label><textarea id="p-${esc(acId)}-${esc(facet)}" name="text" required minlength="40" maxlength="400" rows="3"></textarea></div>
+<div class="field"><label for="w-${esc(acId)}-${esc(facet)}">Why it is better, one line</label><input type="text" id="w-${esc(acId)}-${esc(facet)}" name="why" required minlength="3" maxlength="300"></div>
+<div class="score-row">${pts("impact", 3)}${pts("specificity", 2)}${pts("credibility", 2)}${pts("clarity", 2)}${pts("relevance", 1)}</div>
+<button type="submit">Propose it to the user</button></form></details>`;
+  const keep = (acId: string, facet: string) => `<details><summary>Keep the user's fact</summary><form method="post" action="/agent/bank/fact"><input type="hidden" name="token" value="${esc(token)}"><input type="hidden" name="ac_id" value="${esc(acId)}"><input type="hidden" name="facet" value="${esc(facet)}">
+<div class="field"><label for="f-${esc(acId)}-${esc(facet)}">The user's words in your chat, exactly</label><input type="text" id="f-${esc(acId)}-${esc(facet)}" name="user_words" required minlength="3" maxlength="600"></div><button type="submit">Keep it</button></form></details>`;
+  const weakRow = (w: WeakOut) => `<li id="w-${esc(w.ac_id)}-${esc(w.facet)}"><strong>${esc(w.employer)} · ${esc(w.ac_id)} · score ${w.score}</strong>
+<span>${esc(w.text)}</span>${w.missing ? `<span class="muted">Missing: ${esc(w.missing)}</span>` : ""}
+${w.entry_fact ? `<span class="muted">Fact: ${esc(w.entry_fact)}</span>` : ""}${w.your_facts.length ? `<span class="muted">The user said: ${w.your_facts.map(esc).join(" · ")}</span>` : ""}
+${w.printed_on.length ? `<span class="muted">Printed on ${esc(w.printed_on.join(", "))}</span>` : ""}${keep(w.ac_id, w.facet)}${propose(w.ac_id, w.facet)}</li>`;
+  const gapRow = (g: GapOut) => `<li><strong>${esc(g.skill)}</strong> <span class="muted">${g.asked_by_pct}% of ${g.postings} ${esc(TRACK_OPTIONS.find(([v]) => v === g.track)?.[1] ?? g.track)} postings ask for it; no bullet names it.</span>
+${g.entries_with_it.length ? g.entries_with_it.map((e) => `<span>Already in the facts of <strong>${esc(e.employer)} · ${esc(e.ac_id)}</strong>: ${esc(e.fact)}</span>${propose(e.ac_id, "", g.skill)}`).join("") : `<span class="muted">No entry's facts show it. Ask the user whether and where they used ${esc(g.skill)}, then keep their answer on that entry.</span>`}</li>`;
+  const label = (st: string) => (st === "used" ? "Used" : st === "pending" ? "Waiting for the user" : st === "skipped" ? "The user passed" : st === "replaced" ? "Replaced by a newer one" : st);
+  return html("Resume bank · Atriveo", `<div class="desk bank stack">
+<aside class="panel guide" id="guide"><div class="ph"><div><h2>Improve the resume bank</h2><p>From the user's facts only. The user decides.</p></div></div>
+<div class="pb">${bankRules(s.agent)}${data?.free_verbs?.length ? `<p class="muted">Free opening verbs: ${esc(data.free_verbs.join(", "))}</p>` : ""}</div></aside>
+
+<section class="panel" id="gaps"><div class="ph"><span class="num">${weak.length + gaps.length}</span><div><h2>What could be better</h2><p>Weakest first, then skill gaps${data?.postings_counted ? ` (from ${data.postings_counted} recent postings)` : ""}.</p></div></div>
+<div class="pb"><form method="get" action="/agent/bank#gaps" class="bar"><div class="field" style="max-width:240px"><label for="b-track">Track</label><select id="b-track" name="track">${options([["", "All tracks"], ...TRACK_OPTIONS.slice(1)], track)}</select></div><button type="submit">${ICON.search}Show</button></form>
+${failed(r) ? `<div class="gap">${stopBox(sc(r))}</div>` : `${weak.length ? `<h3 class="sub">Under 9</h3><ul class="loop-list">${weak.map(weakRow).join("")}</ul>` : '<p class="empty" id="no-weak">Every wording scores 9 or more.</p>'}
+${gaps.length ? `<h3 class="sub">Skills postings ask for</h3><ul class="loop-list">${gaps.map(gapRow).join("")}</ul>` : ""}`}</div></section>
+
+<section class="panel" id="mine"><div class="ph"><div><h2>Your proposals</h2><p>The last 14 days.</p></div></div>
+<div class="pb">${mine.length ? `<ul class="list">${mine.map((p) => `<li><span class="meta"><strong>${esc(p.ac_id)} · ${esc(label(p.status))}</strong><span>${esc(p.text)}</span><span>score ${p.score} · <span class="when">${esc(when(p.created_at))}</span></span></span></li>`).join("")}</ul>` : '<p class="empty" id="no-proposals">Nothing proposed yet.</p>'}</div></section>
+</div>`, { agent: s.agent, app: true, section: "bank" });
+}
+
 // ─── Conversations (scripts/agent-conversations.mjs, docs/agent-conversations.md) ─
 
 interface ConvLinksOut { people: { person_id: string; name: string | null }[]; jobs: { job_url: string; title: string | null; company: string | null }[]; companies: string[]; resumes: { track?: string; custom_id?: string }[]; draft_ids: string[] }
@@ -756,6 +810,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
     if (path === "/agent/first" && request.method === "GET") return await firstPage(env, s);
     if (path === "/agent/jobs" && request.method === "GET") return await jobsPage(env, s, url);
     if (path === "/agent/loops" && request.method === "GET") return await loopsPage(env, s, url);
+    if (path === "/agent/bank" && request.method === "GET") return await bankPage(env, s, url);
     if (path === "/agent/conversations" && request.method === "GET") return await conversationsPage(env, s, url);
     const convMatch = /^\/agent\/conversation\/(cv_[a-f0-9]{16})$/.exec(path);
     if (convMatch && request.method === "GET") return await conversationPage(env, s, convMatch[1]);
@@ -818,6 +873,21 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
       const r = await call(env, s, "record_picks_approval", { pick_list_id: id, user_words: String(form.get("user_words") || "").trim(), ...(drop.length ? { drop } : {}) });
       if (failed(r)) return resultPage(s, "Couldn't record the approval", r, "/agent/jobs#mine", "jobs");
       return see("/agent/jobs#mine");
+    }
+    if (path === "/agent/bank/fact" && request.method === "POST") {
+      const args = await formArgs(request, env, s, ["ac_id", "facet", "user_words"]);
+      if (!args) return badForm(s);
+      const r = await call(env, s, "record_fact", args);
+      if (failed(r)) return resultPage(s, "Couldn't keep the fact", r, "/agent/bank#gaps", "bank");
+      return see(`/agent/bank#w-${args.ac_id}-${args.facet ?? ""}`);
+    }
+    if (path === "/agent/bank/propose" && request.method === "POST") {
+      const args = await formArgs(request, env, s, ["ac_id", "facet", "text", "why", "skill", "impact", "specificity", "credibility", "clarity", "relevance"]);
+      if (!args) return badForm(s);
+      const score = Object.fromEntries(["impact", "specificity", "credibility", "clarity", "relevance"].map((k) => [k, Number(args[k] ?? 0)]));
+      const r = await call(env, s, "propose_bullet", { ac_id: args.ac_id, ...(args.facet ? { facet: args.facet } : {}), text: args.text, why: args.why, score, ...(args.skill ? { skill: args.skill } : {}) });
+      if (failed(r)) return resultPage(s, "Not proposed", r, "/agent/bank#gaps", "bank");
+      return see("/agent/bank#mine");
     }
     if (path === "/agent/loops/add" && request.method === "POST") {
       const args = await formArgs(request, env, s, ["user_words", "summary", "tasks", "company", "position", "person"]);

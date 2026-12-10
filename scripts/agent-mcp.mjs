@@ -13,11 +13,12 @@ import { runWorkflowTool, WORKFLOW_FLOWS, WORKFLOW_TOOL_NAMES, WORKFLOW_TOOLS } 
 import { CONVERSATION_FLOW, CONVERSATION_TOOL_NAMES, CONVERSATION_TOOLS, runConversationTool, saveReminder } from "./agent-conversations.mjs";
 import { PICK_FLOW, PICK_TOOL_NAMES, PICK_TOOLS, runPickTool } from "./agent-picks.mjs";
 import { LOOP_FLOW, LOOP_TOOL_NAMES, LOOP_TOOLS, runLoopTool } from "./agent-loops.mjs";
+import { BANK_FLOW, BANK_TOOL_NAMES, BANK_TOOLS, runBankTool } from "./agent-bank.mjs";
 
 export const MCP_PATH = "/integrations/agent/mcp";
 export const FILE_PREFIX = "/integrations/agent/file/";
 export const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
-export const SERVER_VERSION = "1.5.0";
+export const SERVER_VERSION = "1.6.0";
 const PDF = "Atishay Kasliwal.pdf";
 const MAX_BODY = 1_000_000; // a long conversation goes in parts (save_conversation with the same conversation_key)
 const LINK_TTL_MS = 15 * 60 * 1000;
@@ -146,6 +147,8 @@ export const TOOLS = [
   ...PICK_TOOLS,
   // Loops: what the user said they would do, kept until the user taps Done (scripts/agent-loops.mjs).
   ...LOOP_TOOLS,
+  // The resume bank: weak wordings and skill gaps, proposals the user uses or not, and the user's facts (scripts/agent-bank.mjs).
+  ...BANK_TOOLS,
 ];
 // ChatGPT reads each tool's sign-in requirement from _meta.securitySchemes.
 for (const t of TOOLS) t._meta = { securitySchemes: [{ type: "oauth2", scopes: ["resumes"] }] };
@@ -166,8 +169,13 @@ export function validateArgs(schema, args) {
   return null;
 }
 
-/** One value against its rule: text, true/false, or a list of either (or of objects, checked like arguments). */
+/** One value against its rule: text, a whole number, true/false, an object (checked like arguments), or a list of these. */
 function checkValue(key, rule, v) {
+  if (rule.type === "object") {
+    if (v == null || typeof v !== "object" || Array.isArray(v)) return `"${key}" must be an object`;
+    const bad = validateArgs(rule, v);
+    return bad ? `${key}: ${bad}` : null;
+  }
   if (rule.type === "boolean") return typeof v === "boolean" ? null : `"${key}" must be true or false`;
   if (rule.type === "integer") {
     if (!Number.isInteger(v)) return `"${key}" must be a whole number`;
@@ -213,6 +221,7 @@ export async function runTool(name, args, ctx, deps) {
   if (CONVERSATION_TOOL_NAMES.has(name)) return runConversationTool(name, args, ctx, deps);
   if (PICK_TOOL_NAMES.has(name)) return runPickTool(name, args, ctx, deps);
   if (LOOP_TOOL_NAMES.has(name)) return runLoopTool(name, args, ctx, deps);
+  if (BANK_TOOL_NAMES.has(name)) return runBankTool(name, args, ctx, deps);
   const { outRoot, generalResumes } = deps;
   const generalFile = (track) => path.join(outRoot, "general", generalResumes[track].folder, PDF);
 
@@ -325,6 +334,7 @@ export const FLOWS = {
   ...WORKFLOW_FLOWS,
   ...PICK_FLOW,
   ...LOOP_FLOW,
+  ...BANK_FLOW,
   ...CONVERSATION_FLOW,
 };
 // Every flow ends by saving the conversation it was part of.
@@ -338,6 +348,7 @@ export const INSTRUCTIONS = [
   "Never mention Atriveo in a message to anyone.",
   "Never apply to a job yourself. You may pick today's jobs (pick_todays_jobs); the user approves the list and applies.",
   "Never finish a loop yourself. Add what the user tells you to do later (add_loop), note progress, and say when one looks done (update_loop with propose_done): the user taps Done.",
+  "Never change the user's resume bank yourself and never invent a number, result or skill: propose_bullet from the facts, record_fact what the user tells you, and the user decides.",
   "Save every conversation you have in Atriveo with save_conversation, word for word with a summary: your chat with the user, and every Gmail or LinkedIn thread you read or write in. Before writing to someone, check find_conversations for what was already said.",
   "Never change the words on a resume, never delete a resume, and never put another email on it.",
   "When a tool returns an error, follow its `next` field exactly.",
@@ -425,7 +436,7 @@ export async function handleRpc(msg, ctx, deps) {
 }
 
 // Tools that mean an agent is in the middle of a conversation: their result reminds it to save the conversation when it hasn't lately.
-const REMIND_TOOLS = new Set(["log_event", "ask_approval", "record_chat_approval", "mark_sent", "build_resume_from_jd", "pick_todays_jobs", "record_picks_approval", "add_loop", "update_loop"]);
+const REMIND_TOOLS = new Set(["log_event", "ask_approval", "record_chat_approval", "mark_sent", "build_resume_from_jd", "pick_todays_jobs", "record_picks_approval", "add_loop", "update_loop", "propose_bullet", "record_fact"]);
 
 function toolError(err) {
   const body = { error: err.code, message: err.message, next: err.next };

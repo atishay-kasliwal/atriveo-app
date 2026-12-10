@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getTailorServerBase } from "../utils/tailorServer";
+import { loadBankProposals, type WfBankProposal } from "./agentWorkflow";
+import BankProposal from "./BankProposal";
 import { TRACK_LABEL } from "./tracks";
 import "./review-pages.css";
 import "./bank.css";
@@ -79,6 +81,10 @@ export default function BankPage({ header, onClose }: { header?: React.ReactNode
     return () => { live = false; };
   }, []);
   const reload = () => call<Bank>("bank").then(setBank);
+  // Wordings Dots and Muse proposed (docs/agent-workflow.md#resume-bank): shown above everything until you decide.
+  const [proposals, setProposals] = useState<WfBankProposal[]>([]);
+  const loadProposals = () => loadBankProposals().then((r) => setProposals(r.bank.pending), () => setProposals([]));
+  useEffect(() => { void loadProposals(); }, []);
   useEffect(() => { store.set({ track, under, retired }); }, [track, under, retired]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -157,6 +163,12 @@ export default function BankPage({ header, onClose }: { header?: React.ReactNode
         : (
           <div className={`bk-main ${open ? "has-detail" : ""}`}>
             <div className="bk-board">
+              {proposals.length ? (
+                <section className="bk-needs bk-agents" aria-label="From your agents">
+                  <header><h2>From your agents</h2><span className="apps-muted">{proposals.length} new wording{proposals.length === 1 ? "" : "s"} from Dots and Muse, from your facts only. Nothing changes until you use one.</span></header>
+                  <div className="bk-needs-row">{proposals.slice(0, 4).map((p) => <BankProposal key={p.id} p={p} onOpen={setSelected} onDone={() => { void loadProposals(); void reload(); }} />)}</div>
+                </section>
+              ) : null}
               {needs.length ? (
                 <section className="bk-needs" aria-label="Needs your input">
                   <header><h2>Needs your input</h2><span className="apps-muted">{needs.length} bullet{needs.length === 1 ? "" : "s"} under 9/10. Each needs a real number or result from you.</span></header>

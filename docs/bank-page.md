@@ -61,6 +61,9 @@ One screen for the whole resume bullet bank (`data/ac-bank/AC-*.yaml` plus your 
   - **Use this wording** (`POST bank-approve`): the builder's reword save, then an overlay `score` with the rubric
     total; at 9+ the note clears. The export writes `strength` and `strength_note`.
   - A real run (AC-196, no new fact) took 13 s; both drafts scored 8, since without a result impact stays at 1.
+- **From your agents** (above Needs your input): wordings Dots and Muse proposed from your facts, each with the old
+  wording struck, the new one, the agent's reason and score, and **Use it** / **Not this**. Use it is the same save as
+  Use this wording; the entry's id opens it in the detail panel. See [agent-workflow.md](agent-workflow.md#resume-bank).
 - `tests/review/bankPage.test.mjs`, `bankPageEdit.test.mjs` and `bankPageDraft.test.mjs` check:
   - every pinned bullet is a live wording the page marks;
   - the desktop board fits one screen;

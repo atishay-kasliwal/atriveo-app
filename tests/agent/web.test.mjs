@@ -452,3 +452,27 @@ test("Loops on the page: Dots adds what the user said, notes progress, says it l
   const refused = await (await open('/agent/loops/done', { cookie, method: 'POST', form: { token, loop_id: doc._id, why: 'x' } })).text();
   assert.match(refused, /Couldn&#39;t tell the user/);
 });
+
+test("Resume bank on the page: Dots keeps the user's fact, and a wording with a number no fact gives is refused", async (t) => {
+  const { open, signIn, cookieFrom, db } = await setup(t);
+  const cookie = cookieFrom(await signIn());
+  await db.collection('bank_overlay').insertOne({ _id: 'score:AC-010:reliability', type: 'score', ac_id: 'AC-010', facet: 'reliability', strength: 7, note: 'How many abusive requests did the gateway block?', createdAt: new Date().toISOString() });
+  const page = await (await open('/agent/bank', { cookie })).text();
+  assert.match(page, /aria-current="page">Bank/);
+  assert.match(page, /Never say it is on their resume/);
+  assert.match(page, /AC-010 · score 7/);
+  assert.match(page, /Missing: How many abusive requests did the gateway block\?/);
+  assert.match(page, /Nothing proposed yet/);
+  const token = /name="token" value="([^"]+)"/.exec(page)[1];
+
+  const kept = await open('/agent/bank/fact', { cookie, method: 'POST', form: { token, ac_id: 'AC-010', facet: 'reliability', user_words: 'It blocked about 2,000 abusive requests a day.' } });
+  assert.equal(kept.status, 303); assert.equal(kept.headers.get('location'), '/agent/bank#w-AC-010-reliability');
+  assert.match(await (await open('/agent/bank', { cookie })).text(), /The user said: It blocked about 2,000 abusive requests a day\./);
+  const fact = await db.collection('bank_overlay').findOne({ type: 'fact', ac_id: 'AC-010' });
+  assert.deepEqual([fact.source, fact.agent], ['chat', 'dots']);
+
+  const refused = await (await open('/agent/bank/propose', { cookie, method: 'POST', form: { token, ac_id: 'AC-010', facet: 'reliability', text: 'Secured British Telecom microservices behind a JWT and OAuth 2.0 API gateway, cutting incidents 60% across 10K+ daily transactions for the platform team.', why: 'Leads with incidents', impact: '3', specificity: '2', credibility: '2', clarity: '2', relevance: '1' } })).text();
+  assert.match(refused, /Not proposed/);
+  assert.match(refused, /60/);
+  assert.equal(await db.collection('bank_proposals').countDocuments(), 0);
+});

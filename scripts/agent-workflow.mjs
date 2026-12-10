@@ -11,6 +11,8 @@
 //                                          POST /agent-workflow/decide    approve | skip | undo (one draft)
 //                                          GET  /agent-workflow/picks     today's approved picks and skips (Today's order)
 //                                          POST /agent-workflow/picks     approve | skip | undo (a list of picks: scripts/agent-picks.mjs)
+//                                          GET  /agent-workflow/bank      proposed bank wordings waiting, and decided today
+//                                          POST /agent-workflow/bank      use | skip (a proposed bank wording: scripts/agent-bank.mjs)
 //   Phone:                                 tickAgentDrafts() pushes each new draft once (push-events.mjs)
 //   Gmail:                                 startAgentSender() sends approved emails Atriveo sends, after a 60 s undo window
 //
@@ -27,6 +29,7 @@ import { sameCompany } from "./network-jobs.mjs";
 import { loadAppliedRows } from "./applied-history.mjs";
 import { conversationDetail, conversationsAbout, conversationSummary, listConversations } from "./agent-conversations.mjs";
 import { decidePicks, picksBoard, todaysPicks } from "./agent-picks.mjs";
+import { bankBoard, decideBankProposal } from "./agent-bank.mjs";
 
 export const DRAFTS = "agent_drafts";
 export const EVENTS = "agent_events";
@@ -653,11 +656,12 @@ export async function workflowBoard(db, { now = new Date(), deps = {} } = {}) {
   ]);
   const ids = [...new Set([...drafts, ...sent, ...events].map((x) => x.personId).filter(Boolean))];
   const people = new Map((await db.collection("network_people").find({ _id: { $in: ids } }).toArray()).map((p) => [p._id, p]));
-  const [{ inviteNoteLimit }, gmail, firsts, convo, picks] = await Promise.all([
+  const [{ inviteNoteLimit }, gmail, firsts, convo, picks, bank] = await Promise.all([
     workflowSettings(db), mailStatus(db, deps),
     db.collection(DRAFTS).find({ kind: "first", status: { $in: ["pending", "approved", "sent"] }, createdAt: { $gte: weekAgo }, company: { $type: "string" } }, { projection: { company: 1, personId: 1 } }).toArray(),
     conversationSummary(db, { now }),
     picksBoard(db, { now }),
+    bankBoard(db, { now }).catch(() => ({ bank: { pending: [], decided: [] } })),
   ]);
   const weekAt = (company) => new Set(firsts.filter((f) => sameCompany(f.company, company)).map((f) => f.personId)).size;
 
@@ -688,6 +692,7 @@ export async function workflowBoard(db, { now = new Date(), deps = {} } = {}) {
     gmail: { connected: gmail.connected, from: gmail.from },
     ...convo,
     ...picks,
+    ...bank,
   };
 }
 
@@ -833,7 +838,7 @@ export async function ensureWorkflowIndexes(db) {
 
 /** GET /agent-workflow and POST /agent-workflow/decide (the console, behind the dashboard token). */
 export async function handleAgentWorkflow(req, res, url, opts = {}) {
-  if (!["/agent-workflow", "/agent-workflow/decide", "/agent-workflow/person", "/agent-workflow/conversations", "/agent-workflow/conversation", "/agent-workflow/picks"].includes(url.pathname)) return false;
+  if (!["/agent-workflow", "/agent-workflow/decide", "/agent-workflow/person", "/agent-workflow/conversations", "/agent-workflow/conversation", "/agent-workflow/picks", "/agent-workflow/bank"].includes(url.pathname)) return false;
   const send = (code, body) => { res.writeHead(code, { "Content-Type": "application/json", "Cache-Control": "no-store" }); res.end(JSON.stringify(body)); };
   try {
     if (!opts.withDb) throw new NetworkError("MONGO_URI not configured");
@@ -859,16 +864,21 @@ export async function handleAgentWorkflow(req, res, url, opts = {}) {
       send(200, { ok: true, ...out });
       return true;
     }
+    if (req.method === "GET" && url.pathname === "/agent-workflow/bank") {
+      send(200, { ok: true, ...(await opts.withDb((db) => bankBoard(db))) });
+      return true;
+    }
     if (req.method === "GET" && url.pathname === "/agent-workflow/picks") {
       send(200, { ok: true, ...(await opts.withDb((db) => todaysPicks(db))) });
       return true;
     }
-    if (req.method === "POST" && (url.pathname === "/agent-workflow/decide" || url.pathname === "/agent-workflow/picks")) {
+    if (req.method === "POST" && ["/agent-workflow/decide", "/agent-workflow/picks", "/agent-workflow/bank"].includes(url.pathname)) {
       let raw = "";
       for await (const c of req) { raw += c; if (raw.length > 60_000) { send(413, { ok: false, error: "Too large" }); return true; } }
       let body;
       try { body = JSON.parse(raw || "{}"); } catch { send(400, { ok: false, error: "Bad JSON" }); return true; }
-      const out = await opts.withDb((db) => url.pathname === "/agent-workflow/picks" ? decidePicks(db, body, new Date(), NetworkError) : decideDraft(db, body, new Date(), opts));
+      const out = await opts.withDb((db) => url.pathname === "/agent-workflow/picks" ? decidePicks(db, body, new Date(), NetworkError)
+        : url.pathname === "/agent-workflow/bank" ? decideBankProposal(db, body, new Date(), NetworkError) : decideDraft(db, body, new Date(), opts));
       send(200, { ok: true, ...out });
       return true;
     }
