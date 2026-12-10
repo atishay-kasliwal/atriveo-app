@@ -176,7 +176,7 @@ test("company projects print a heading, a description line and 2 bullets from on
 
 test("the masters print the company projects Atishay chose", () => {
   const pins = (t) => loadTracks().tracks[t].general_pinned.projects["open-source"];
-  assert.deepEqual(pins("software-engineer"), ["AC-258", "AC-321"]);
+  assert.deepEqual(pins("software-engineer"), ["AC-324", "AC-258", "AC-321"]); // Airflow first (2026-12-09)
   assert.deepEqual(pins("forward-deployed"), ["AC-258", "AC-321"]);
   assert.deepEqual(pins("ai-engineer"), ["AC-253", "AC-322"]);
   assert.deepEqual(pins("data-science"), ["AC-282", "AC-284", "AC-286"]);
