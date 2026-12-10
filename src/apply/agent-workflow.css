@@ -1,5 +1,5 @@
-/* Agent workflow: drafts four side by side in the middle, "Waiting on them" and Activity on the right. The page itself
-   never scrolls; each card, list and feed scrolls inside itself (nothing is cut off). Flat, no gradients, the app's tokens. */
+/* Agents: one screen of widgets (WIDGETS in AgentWorkflowPage.tsx); everything opens in a pop-up. The page itself never
+   scrolls; each widget, card, list and feed scrolls inside itself (nothing is cut off). Flat, no gradients, the app's tokens. */
 .rv-page.aw-page { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; background: var(--background); color: var(--foreground); }
 .aw-main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; width: min(1600px, 100%); margin: 0 auto; padding: 16px 24px 18px; box-sizing: border-box; }
 
@@ -173,7 +173,7 @@ button.aw-wait:hover { background: var(--accent-bg); }
 :is(.aw-who-btn, button.aw-wait, .aw-history-close, .aw-history a):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 
 /* The history pop-up: one person's whole story, newest at the bottom like a chat. It scrolls inside; the page stays put. */
-.aw-history { width: min(760px, calc(100vw - 32px)); max-height: min(86vh, 900px); padding: 0; border: 1px solid var(--border-col); border-radius: 16px; background: var(--card-bg); color: var(--foreground); box-shadow: 0 24px 64px rgba(0, 0, 0, .55); }
+.aw-history { position: fixed; inset: 0; margin: auto; height: fit-content; width: min(760px, calc(100vw - 32px)); max-height: min(86vh, 900px); padding: 0; border: 1px solid var(--border-col); border-radius: 16px; background: var(--card-bg); color: var(--foreground); box-shadow: 0 24px 64px rgba(0, 0, 0, .55); }
 .aw-history[open] { display: flex; animation: aw-pop .25s ease-out both; }
 .aw-history::backdrop { background: rgba(9, 9, 11, .72); }
 .aw-history-box { flex: 1; min-height: 0; display: flex; flex-direction: column; max-height: min(86vh, 900px); }
@@ -213,3 +213,117 @@ button.aw-wait:hover { background: var(--accent-bg); }
 .aw-h-draft-foot .aw-ghost { min-height: 30px; font-size: 12px; padding: 0 10px; }
 @media (max-width: 640px) { .aw-history { width: 100vw; max-width: 100vw; max-height: 100dvh; height: 100dvh; border-radius: 0; } .aw-history-box { max-height: 100dvh; } .aw-history-feed .aw-msg, .aw-h-draft { max-width: 92%; } }
 @media (prefers-reduced-motion: reduce) { .aw-history[open] { animation: none; } }
+
+/* ─── The widgets ─────────────────────────────────────────────────────────── */
+.aw-bento { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-rows: minmax(240px, 1fr); gap: 14px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3f3f46 transparent; }
+.aw-w { display: flex; flex-direction: column; min-height: 0; min-width: 0; border: 1px solid var(--border-col); border-radius: 14px; background: var(--card-bg); animation: aw-rise .3s ease-out both; }
+.aw-w.is-wide { grid-column: span 7; } .aw-w.is-half { grid-column: span 5; } .aw-w.is-third { grid-column: span 4; } .aw-w.is-full { grid-column: 1 / -1; }
+.aw-w-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 16px 10px; }
+.aw-w-head h2 { margin: 0; font-size: 15px; font-weight: 600; display: flex; align-items: baseline; gap: 8px; }
+.aw-w-head .aw-next, .aw-w-head .aw-ghost { min-height: 34px; font-size: 13px; padding: 0 12px; }
+.aw-w-count { font-family: "Geist Mono", ui-monospace, monospace; font-size: 12px; font-weight: 500; color: var(--muted-fg); }
+.aw-w-count.is-wait { color: #fbbf24; }
+.aw-w-note { font-size: 12px; color: var(--muted-fg); }
+.aw-w-filter { align-self: flex-start; margin: 0 16px 8px; }
+.aw-w-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 8px; display: flex; flex-direction: column; gap: 2px; scrollbar-width: thin; scrollbar-color: #3f3f46 transparent; }
+.aw-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; box-sizing: border-box; padding: 9px 10px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.aw-row:hover { background: var(--accent-bg); }
+.aw-conv-wrow { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+.aw-row-main { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.aw-row-top { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.aw-row-top b, .aw-row-title { font-size: 14px; font-weight: 600; }
+.aw-row-title { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aw-row-text { font-size: 13px; color: var(--muted-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aw-turn-row .aw-row-text { color: var(--foreground); opacity: .85; }
+.aw-row-meta { font-style: normal; font-family: "Geist Mono", ui-monospace, monospace; font-size: 10.5px; color: var(--muted-fg); }
+.aw-row-when { font-family: "Geist Mono", ui-monospace, monospace; font-size: 11px; color: var(--muted-fg); text-align: right; line-height: 1.5; }
+.aw-w-done { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 16px; }
+.aw-w-done .aw-done-check { width: 56px; height: 56px; font-size: 26px; }
+.aw-w-done b { font-size: 16px; font-weight: 600; }
+.aw-w-done p { margin: 0; max-width: 360px; font-size: 13px; color: var(--muted-fg); line-height: 1.5; }
+.aw-waiting-list { padding: 4px 16px 14px; gap: 12px; }
+.aw-people { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-content: start; padding: 0 12px 12px; }
+.aw-person { display: flex; gap: 10px; align-items: center; min-width: 0; padding: 8px; border: 1px solid var(--border-col); border-radius: 10px; background: var(--input-bg); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.aw-person:hover { background: var(--accent-bg); }
+.aw-person > span:last-child { min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.aw-person b { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aw-person i { font-style: normal; font-size: 11px; color: var(--muted-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aw-activity .aw-w-head { padding-bottom: 6px; }
+.aw-activity .aw-event { grid-template-columns: 34px minmax(0, 1fr); }
+.aw-warn { color: #fbbf24; }
+:is(.aw-row, .aw-person, .aw-conv-row, .aw-link-person, .aw-link-job, .aw-pop-close):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* ─── Pop-ups ─────────────────────────────────────────────────────────────── */
+.aw-pop { position: fixed; inset: 0; margin: auto; width: min(1240px, calc(100vw - 48px)); height: min(800px, calc(100dvh - 48px)); max-width: none; max-height: none; padding: 0; border: 1px solid var(--border-col); border-radius: 16px; background: var(--card-bg); color: var(--foreground); box-shadow: 0 24px 64px rgba(0, 0, 0, .55); }
+.aw-pop[open] { display: flex; animation: aw-pop .25s ease-out both; }
+.aw-pop::backdrop { background: rgba(9, 9, 11, .74); }
+.aw-pop-box { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.aw-pop-close { position: absolute; top: 14px; right: 14px; z-index: 2; background: var(--card-bg); }
+.aw-pop-turn .aw-center { flex: 1; min-height: 0; padding: 16px 20px 20px; }
+.aw-pop-turn .aw-center-head { padding-right: 48px; }
+.aw-pop-turn .aw-card { background: var(--background); }
+
+/* The conversation pop-up: the list, the conversation word for word, what it is linked to. */
+.aw-conv { flex: 1; min-height: 0; display: grid; grid-template-columns: 290px minmax(0, 1fr) 280px; }
+.aw-conv-list { display: flex; flex-direction: column; gap: 8px; min-height: 0; padding: 16px 12px 8px; border-right: 1px solid var(--border-col); }
+.aw-conv-list h2 { margin: 0 4px; font-size: 17px; font-weight: 650; }
+.aw-conv-list .aw-filter { align-self: flex-start; }
+.aw-search { display: flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; border: 1px solid var(--border-col); border-radius: 9px; background: var(--input-bg); color: var(--muted-fg); }
+.aw-search input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--foreground); font: inherit; font-size: 13px; outline: none; }
+.aw-search:focus-within { outline: 2px solid var(--primary); outline-offset: 1px; }
+.aw-conv-rows { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; scrollbar-width: thin; scrollbar-color: #3f3f46 transparent; }
+.aw-conv-row { display: flex; flex-direction: column; gap: 2px; width: 100%; box-sizing: border-box; padding: 9px 10px; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.aw-conv-row:hover, .aw-conv-row.is-on { background: var(--accent-bg); }
+.aw-conv-row b { font-size: 13px; font-weight: 600; line-height: 1.35; }
+.aw-conv-row i { font-style: normal; font-family: "Geist Mono", ui-monospace, monospace; font-size: 10.5px; color: var(--muted-fg); }
+.aw-conv-read { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.aw-conv-head { padding: 16px 20px 12px; border-bottom: 1px solid var(--border-col); }
+.aw-chips-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+.aw-conv-head h2 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -.01em; }
+.aw-summary { margin: 8px 0 0; padding: 10px 12px; border-radius: 10px; background: var(--input-bg); font-size: 13px; line-height: 1.5; color: var(--foreground); opacity: .9; white-space: pre-wrap; }
+.aw-conv-feed { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 20px 18px; display: flex; flex-direction: column; gap: 10px; scrollbar-width: thin; scrollbar-color: #3f3f46 transparent; }
+.aw-conv-feed > section { display: flex; flex-direction: column; gap: 10px; }
+.aw-conv-feed h3 { margin: 10px 0 0; align-self: center; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted-fg); }
+.aw-conv-feed .aw-msg { max-width: 76%; }
+.aw-msg.is-agent p { border-color: color-mix(in srgb, var(--agent) 45%, transparent); background: color-mix(in srgb, var(--agent) 10%, var(--card-bg)); }
+.aw-conv-draft { max-width: 76%; }
+.aw-conv-draft-actions { display: flex; gap: 6px; }
+.aw-conv-draft-actions button { min-height: 32px; font-size: 13px; padding: 0 12px; }
+.aw-conv-side { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow-y: auto; padding: 60px 14px 14px; border-left: 1px solid var(--border-col); scrollbar-width: thin; scrollbar-color: #3f3f46 transparent; }
+.aw-conv-side h4 { margin: 6px 0 0; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted-fg); }
+.aw-link-person { display: flex; gap: 10px; align-items: center; padding: 8px; border: 1px solid var(--border-col); border-radius: 10px; background: var(--input-bg); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.aw-link-person:hover { background: var(--accent-bg); }
+.aw-link-person > span:last-child { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.aw-link-person b { font-size: 13px; }
+.aw-link-person i, .aw-link-job i { font-style: normal; font-size: 11px; color: var(--muted-fg); overflow-wrap: anywhere; }
+.aw-link-job { display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border: 1px solid var(--border-col); border-radius: 10px; background: var(--input-bg); color: inherit; text-decoration: none; line-height: 1.35; }
+.aw-link-job:hover { background: var(--accent-bg); }
+.aw-link-job b { font-size: 13px; }
+.aw-link-job span { font-size: 12px; color: #7cc4fa; }
+.aw-link-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.aw-link-chips span { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: var(--accent-bg); }
+.aw-link-chips span.is-wait { background: #2a1f0b; color: #fbbf24; }
+.aw-conv-facts { margin: auto 0 0; padding-top: 10px; font-size: 12px; color: var(--muted-fg); line-height: 1.5; }
+
+/* The history pop-up lists the conversations about the person. */
+.aw-history-convs { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; padding: 0 18px 12px; }
+.aw-history-convs > span { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted-fg); margin-right: 4px; }
+.aw-history-convs button { display: flex; flex-direction: column; gap: 1px; max-width: 280px; padding: 6px 10px; border: 1px solid var(--border-col); border-radius: 10px; background: var(--input-bg); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.aw-history-convs button:hover { background: var(--accent-bg); }
+.aw-history-convs b { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aw-history-convs i { font-style: normal; font-family: "Geist Mono", ui-monospace, monospace; font-size: 10px; color: var(--muted-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Narrower screens: two columns of widgets, then one; the conversation pop-up drops its side panels into the flow. */
+@media (max-width: 1180px) {
+  .aw-w.is-wide, .aw-w.is-half, .aw-w.is-full { grid-column: 1 / -1; } .aw-w.is-third { grid-column: span 6; }
+  .aw-conv { grid-template-columns: 240px minmax(0, 1fr); } .aw-conv-side { grid-column: 1 / -1; padding-top: 14px; border-left: 0; border-top: 1px solid var(--border-col); max-height: 220px; }
+}
+@media (max-width: 900px) {
+  .aw-bento { grid-template-columns: 1fr; grid-auto-rows: minmax(320px, auto); overflow: visible; }
+  .aw-w.is-third { grid-column: 1 / -1; }
+  .aw-pop { width: 100vw; height: 100dvh; border-radius: 0; }
+  .aw-conv { grid-template-columns: 1fr; overflow-y: auto; } .aw-conv-list { border-right: 0; max-height: 240px; } .aw-conv-feed { min-height: 320px; }
+  .aw-pop-turn .aw-cards { overflow-y: auto; }
+}
+@media (max-width: 600px) { .aw-row-when { display: none; } .aw-row { grid-template-columns: auto minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .aw-w, .aw-pop[open] { animation: none; } }

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { dayGroup, decide, loadBoard, loadHistory, stamp, type WfBoard, type WfDraft, type WfHistory, type WfPerson } from "./agentWorkflow";
+import { dayGroup, decide, listConversations, loadBoard, loadConversation, loadHistory, stamp, type WfBoard, type WfConvRow, type WfConversation, type WfDraft, type WfHistory, type WfPerson } from "./agentWorkflow";
 import { imageUrl, PALETTE } from "./network";
 import "./agent-workflow.css";
 
-// Agent workflow (docs/agent-workflow.md): what Dots and Muse wrote, waiting for your tap, four at a time side by side;
-// who they are waiting on; and everything they did. Nothing is sent until you approve, and then only what you approved.
+// Agents (docs/agent-workflow.md, docs/agent-conversations.md): one screen of widgets (your turn, conversations, waiting on
+// them, people this week, activity), and everything opens in a pop-up: the drafts four side by side, a conversation word
+// for word with what it is linked to, a person's whole history. Nothing is sent until you approve, and only what you approved.
 const PER_PAGE = 4;
 const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 const count = (n: number) => WORDS[n] ?? String(n);
@@ -49,11 +50,15 @@ const CHANNEL = { linkedin: "LinkedIn", gmail: "Gmail" } as const;
 const FORM = { invite: "LinkedIn invite", message: "LinkedIn", email: "Gmail" } as const;
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric" });
 
+const CONV_CHANNEL = { chat: "Chat", gmail: "Gmail", linkedin: "LinkedIn", other: "Other" } as const;
+/** "LinkedIn · Dots, Muse · 4 messages · Thu, Dec 10 · 11:06 AM" */
+const convMeta = (c: WfConvRow, now: Date) => `${c.with === "user" ? `Chat with ${c.agents.map(name).join(", ")}` : `${CONV_CHANNEL[c.channel]} · ${c.agents.map(name).join(", ")}`} · ${c.messageCount} ${c.messageCount === 1 ? "message" : "messages"} · ${stamp(c.lastAt, now)}`;
+
 const DRAFT_STATE: Record<string, string> = { pending: "Waiting for you", approved: "Approved", skipped: "Skipped", replaced: "Replaced by a newer draft", sent: "Sent" };
 type HistoryShow = "all" | "messages" | "agents";
 
 /** Everything with one person in one place: every message both ways, notes, drafts and what each agent did, oldest first. */
-function HistoryDialog({ id, onClose, onShowDraft }: { id: string; onClose: () => void; onShowDraft: (draftId: string) => void }) {
+function HistoryDialog({ id, onClose, onShowDraft, onOpenConversation }: { id: string; onClose: () => void; onShowDraft: (draftId: string) => void; onOpenConversation: (id: string) => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const feed = useRef<HTMLDivElement>(null);
   const [data, setData] = useState<WfHistory | null>(null);
@@ -97,6 +102,14 @@ function HistoryDialog({ id, onClose, onShowDraft }: { id: string; onClose: () =
             <span><b>{c.sent}</b> sent</span><span><b>{c.replies}</b> {c.replies === 1 ? "reply" : "replies"}</span><span><b>{c.drafts}</b> {c.drafts === 1 ? "draft" : "drafts"}</span>
             {c.firstContact ? <span>First contact <b>{stamp(c.firstContact, now)}</b></span> : <span>No messages yet</span>}
             {p?.nextFollowUp ? <span>Next follow-up <b>{new Date(`${p.nextFollowUp}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}</b></span> : null}
+          </div>
+        ) : null}
+        {data?.conversations.length ? (
+          <div className="aw-history-convs" aria-label="Conversations">
+            <span>Conversations</span>
+            {data.conversations.map((c) => (
+              <button key={c.id} type="button" onClick={() => onOpenConversation(c.id)}><b>{c.title}</b><i>{convMeta(c, now)}</i></button>
+            ))}
           </div>
         ) : null}
         <div className="aw-filter aw-history-filter" role="group" aria-label="Show in the history">
@@ -229,6 +242,172 @@ function DraftCard({ d, now, editing, edit, busy, gmail, sendBy, onSendBy, onHis
   );
 }
 
+/** A pop-up over the widgets. It scrolls inside; the page stays put. Esc, the × or a click outside closes it. */
+function Popup({ label, className = "", onClose, children }: { label: string; className?: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); }, []);
+  return (
+    <dialog ref={ref} className={`aw-pop ${className}`} aria-label={label} onClose={onClose} onClick={(e) => { if (e.target === ref.current) ref.current?.close(); }}>
+      <div className="aw-pop-box">
+        <button type="button" className="aw-history-close aw-pop-close" aria-label="Close" onClick={() => ref.current?.close()}>×</button>
+        {children}
+      </div>
+    </dialog>
+  );
+}
+
+/** A conversation's picture: the agent's mark for a chat with you, the person's photo for a thread. */
+function ConvIcon({ c, size }: { c: WfConvRow; size: number }) {
+  if (c.with === "user" || !c.people.length) return <AgentMark agent={c.agents[0] ?? "dots"} size={size} />;
+  return <Avatar person={c.people[0]!} size={size} agent={c.agents[0]} />;
+}
+
+type ConvKind = "all" | "user" | "others";
+const KIND_LABEL: Record<ConvKind, string> = { all: "All", user: "With you", others: "Gmail & LinkedIn" };
+
+/** Saved conversations: search on the left, one conversation word for word in the middle, what it is linked to on the right. */
+function ConversationDialog({ id, now, onClose, onPick, onPerson, onDraft, busy }: {
+  id: string; now: Date; onClose: () => void; onPick: (id: string) => void; onPerson: (personId: string) => void;
+  onDraft: (draftId: string, action: "approve" | "skip" | "edit") => Promise<void> | void; busy: Set<string>;
+}) {
+  const [q, setQ] = useState("");
+  const [kind, setKind] = useState<ConvKind>("all");
+  const [list, setList] = useState<WfConvRow[] | null>(null);
+  const [conv, setConv] = useState<WfConversation | null>(null);
+  const [error, setError] = useState("");
+  const feed = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let live = true;
+    const t = window.setTimeout(() => {
+      listConversations({ q: q.trim() || undefined, with: kind === "all" ? undefined : kind })
+        .then((r) => { if (live) setList(r.conversations); }).catch((e) => { if (live) setError(e instanceof Error ? e.message : "The conversations could not be loaded."); });
+    }, q ? 250 : 0);
+    return () => { live = false; window.clearTimeout(t); };
+  }, [q, kind]);
+  const reload = useCallback(() => loadConversation(id).then((r) => setConv(r.conversation)).catch((e) => setError(e instanceof Error ? e.message : "This conversation could not be loaded.")), [id]);
+  useEffect(() => { void reload(); }, [reload]); // keyed by id in the page, so another conversation starts fresh
+  useEffect(() => { const f = feed.current; if (f) f.scrollTop = f.scrollHeight; }, [conv]);
+
+  const groups = (conv?.messages ?? []).reduce<{ day: string; items: WfConversation["messages"] }[]>((acc, m) => {
+    const day = m.at ? dayGroup(m.at, now) : "", last = acc[acc.length - 1];
+    if (last && (last.day === day || !day)) last.items.push(m); else acc.push({ day, items: [m] });
+    return acc;
+  }, []);
+  const waitingDrafts = (conv?.links.drafts ?? []).filter((d) => d.status === "pending");
+  const who = (m: WfConversation["messages"][number]) => (m.role === "user" ? "You" : m.role === "agent" ? name(m.agent ?? conv?.agents[0] ?? "agent") : m.from);
+  return (
+    <Popup label={conv ? conv.title : "Conversation"} className="aw-pop-conv" onClose={onClose}>
+      <div className="aw-conv">
+        <nav className="aw-conv-list" aria-label="Conversations">
+          <h2>Conversations</h2>
+          <label className="aw-search"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search people, jobs, words" aria-label="Search conversations" /></label>
+          <div className="aw-filter" role="group" aria-label="Show conversations">
+            {(["all", "user", "others"] as const).map((k) => <button key={k} type="button" aria-pressed={kind === k} onClick={() => setKind(k)}>{KIND_LABEL[k]}</button>)}
+          </div>
+          <div className="aw-conv-rows">
+            {list == null ? <p className="aw-empty">Loading…</p> : list.length ? list.map((c) => (
+              <button key={c.id} type="button" className={`aw-conv-row${c.id === id ? " is-on" : ""}`} aria-current={c.id === id ? "true" : undefined} onClick={() => onPick(c.id)}>
+                <b>{c.title}</b><i>{convMeta(c, now)}</i>
+              </button>
+            )) : <p className="aw-empty">Nothing matches.</p>}
+          </div>
+        </nav>
+
+        <section className="aw-conv-read" aria-label="The conversation">
+          {error ? <p className="aw-error" role="alert">{error}</p> : null}
+          {!conv ? <p className="aw-empty">Loading…</p> : (
+            <>
+              <header className="aw-conv-head">
+                <div className="aw-chips-row">
+                  <span className={`aw-chip is-${conv.channel === "gmail" ? "gmail" : "linkedin"}`}>{conv.with === "user" ? "Chat with you" : `${CONV_CHANNEL[conv.channel]} thread`}</span>
+                  {conv.agents.map((a) => <span key={a} className="aw-chip" style={{ background: "var(--accent-bg)", color: agentColor(a) }}>Saved by {name(a)}</span>)}
+                </div>
+                <h2>{conv.title}</h2>
+                <p className="aw-summary"><b>Summary</b> · {conv.summary}</p>
+              </header>
+              <div className="aw-conv-feed" ref={feed}>
+                {conv.earlier ? <p className="aw-first">{conv.earlier} earlier messages are kept but not shown</p> : null}
+                {groups.map((g, gi) => (
+                  <section key={gi} aria-label={g.day || "Messages"}>
+                    {g.day ? <h3>{g.day}</h3> : null}
+                    {g.items.map((m) => (
+                      <div key={m.i} className={`aw-msg is-${m.role === "user" ? "you" : "them"}${m.role === "agent" ? " is-agent" : ""}`} style={m.role === "agent" ? { ["--agent" as string]: agentColor(m.agent ?? "dots") } : undefined}>
+                        <p>{m.text}</p>
+                        <span>{who(m)}{m.at ? ` · ${stamp(m.at, now)}` : ""}</span>
+                      </div>
+                    ))}
+                  </section>
+                ))}
+                {waitingDrafts.map((d) => (
+                  <div key={d.id} className="aw-h-draft is-pending aw-conv-draft" style={{ ["--agent" as string]: agentColor(d.agent) }}>
+                    <div className="aw-h-draft-top"><AgentMark agent={d.agent} size={16} /><span><b>{name(d.agent)}</b> drafted · {d.why}</span><i>Waiting for you</i></div>
+                    {d.subject ? <div className="aw-subject">Subject <b>{d.subject}</b></div> : null}
+                    <p>{d.text}</p>
+                    <div className="aw-h-draft-foot">
+                      <time dateTime={d.createdAt}>{stamp(d.createdAt, now)}</time>
+                      <span className="aw-conv-draft-actions">
+                        <button type="button" className="aw-approve" disabled={busy.has(d.id)} onClick={async () => { await onDraft(d.id, "approve"); void reload(); }}>{busy.has(d.id) ? "Saving…" : "Approve"}</button>
+                        <button type="button" className="aw-ghost" disabled={busy.has(d.id)} onClick={() => onDraft(d.id, "edit")}>Edit</button>
+                        <button type="button" className="aw-ghost" disabled={busy.has(d.id)} onClick={async () => { await onDraft(d.id, "skip"); void reload(); }}>Skip</button>
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+
+        <aside className="aw-conv-side" aria-label="Linked to">
+          {conv ? (
+            <>
+              <h4>Linked to</h4>
+              {conv.links.people.map((p) => (
+                <button key={p.id} type="button" className="aw-link-person" onClick={() => onPerson(p.id)} title={`Everything with ${p.name}`}>
+                  <Avatar person={p} size={36} /><span><b>{p.name}</b>{p.role ? <i>{p.role}</i> : null}</span>
+                </button>
+              ))}
+              {conv.links.jobs.map((j) => (
+                <a key={j.url} className="aw-link-job" href={j.url} target="_blank" rel="noreferrer"><b>{j.title ?? "A job"}</b><i>{j.company ?? new URL(j.url).hostname}</i><span>Open the posting ↗</span></a>
+              ))}
+              {conv.links.companies.length || conv.links.resumes.length || conv.links.drafts.length ? (
+                <div className="aw-link-chips">
+                  {conv.links.companies.map((c) => <span key={c}>{c}</span>)}
+                  {conv.links.resumes.map((r) => <span key={r.label}>{r.label}</span>)}
+                  {conv.links.drafts.length ? <span className={waitingDrafts.length ? "is-wait" : ""}>{waitingDrafts.length ? `${waitingDrafts.length} draft${waitingDrafts.length === 1 ? "" : "s"} waiting` : `${conv.links.drafts.length} draft${conv.links.drafts.length === 1 ? "" : "s"}`}</span> : null}
+                </div>
+              ) : null}
+              {!conv.links.people.length && !conv.links.jobs.length && !conv.links.companies.length ? <p className="aw-empty">Not linked to anyone or any job yet.</p> : null}
+              {conv.also.length ? (
+                <>
+                  <h4>Also about {conv.links.people.length === 1 ? firstName(conv.links.people[0]!) : "them"}</h4>
+                  {conv.also.map((c) => <button key={c.id} type="button" className="aw-conv-row" onClick={() => onPick(c.id)}><b>{c.title}</b><i>{convMeta(c, now)}</i></button>)}
+                </>
+              ) : null}
+              <p className="aw-conv-facts">{conv.messageCount} {conv.messageCount === 1 ? "message" : "messages"}, word for word{conv.startedAt ? ` · started ${stamp(conv.startedAt, now)}` : ""} · last {stamp(conv.lastAt, now)}</p>
+            </>
+          ) : null}
+        </aside>
+      </div>
+    </Popup>
+  );
+}
+
+/**
+ * The widgets on the Agents page, in order. To add one later (today's jobs, loops, the resume bank): add its id here
+ * with a title and a size, and its inside to `widget` in the page. Sizes on the 12-column grid: wide 7, half 5, third 4,
+ * full 12. Rows share the screen's height; past three rows the widgets scroll inside the page instead of squeezing.
+ */
+type WidgetId = "turn" | "conversations" | "waiting" | "people" | "activity";
+const WIDGETS: { id: WidgetId; title: string; size: "wide" | "half" | "third" | "full" }[] = [
+  { id: "turn", title: "Your turn", size: "wide" },
+  { id: "conversations", title: "Conversations", size: "half" },
+  { id: "waiting", title: "Waiting on them", size: "third" },
+  { id: "people", title: "People this week", size: "third" },
+  { id: "activity", title: "Activity", size: "third" },
+];
+
 export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
   const [board, setBoard] = useState<WfBoard | null>(null);
   const [error, setError] = useState("");
@@ -241,6 +420,9 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
   const [kind, setKind] = useState<"all" | "first" | "reply">("all");
   const [senders, setSenders] = useState<Record<string, "atriveo" | "agent">>({});
   const [historyId, setHistoryId] = useState<string | null>(null);
+  const [convId, setConvId] = useState<string | null>(null);
+  const [turnOpen, setTurnOpen] = useState(false);
+  const [convKind, setConvKind] = useState<ConvKind>("all");
   const [now, setNow] = useState(() => new Date());
   const first = useRef(true);
 
@@ -252,12 +434,12 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
         const known = new Set(b.drafts.map((d) => d.id));
         const kept = cur.filter((id) => known.has(id) && b.drafts.find((d) => d.id === id)!.status !== "replaced");
         const fresh = b.drafts.filter((d) => d.status === "pending" && !kept.includes(d.id)).map((d) => d.id);
-        // The first visit also shows what was decided in the last day when nothing waits, so the page isn't blank.
+        // The first visit also shows what was decided in the last day when nothing waits, so the pop-up isn't blank.
         if (first.current && !kept.length && !fresh.length) return b.drafts.filter((d) => d.status !== "replaced").slice(-PER_PAGE).map((d) => d.id);
         return [...kept, ...fresh];
       });
       first.current = false;
-    } catch (e) { setError(e instanceof Error ? e.message : "The agent workflow could not be loaded."); }
+    } catch (e) { setError(e instanceof Error ? e.message : "The agents page could not be loaded."); }
   }, []);
   useEffect(() => { void load(); const t = window.setInterval(() => { if (document.visibilityState === "visible") void load(); }, 30_000); return () => window.clearInterval(t); }, [load]);
 
@@ -290,39 +472,153 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
   };
   const approveAll = async () => { for (const d of openHere) await run(d, "approve"); };
 
-  const agents = board?.agents ?? [];
-  const known = ["dots", "muse", ...agents.map((a) => a.agent).filter((a) => a !== "dots" && a !== "muse")];
-  const activity = (board?.activity ?? []).filter((e) => filter === "all" || e.agent === filter);
-  const groups = activity.reduce<{ day: string; items: typeof activity }[]>((acc, e) => {
-    const day = dayGroup(e.at, now), last = acc[acc.length - 1];
-    if (last && last.day === day) last.items.push(e); else acc.push({ day, items: [e] });
-    return acc;
-  }, []);
-  const filters = ["all", ...new Set([...known.filter((a) => (board?.activity ?? []).some((e) => e.agent === a)), ...((board?.activity ?? []).some((e) => e.agent === "you") ? ["you"] : [])])];
+  /** The Your turn pop-up, opened at this draft's card. */
   const openDraft = (id: string | null) => {
     if (!id) return;
+    setKind("all");
     let i = order.indexOf(id);
     if (i < 0 && byId.has(id)) { setOrder((o) => [...o, id]); i = order.length; }
     if (i >= 0) setPage(Math.floor(i / PER_PAGE));
+    setTurnOpen(true);
   };
-  const lede = board == null ? "" : pendingAll.length
-    ? `${count(pendingAll.length)} ${pendingAll.length === 1 ? "message waits" : "messages wait"} for your tap. Nothing goes out until you approve.`
-    : "Nothing waits for you. New drafts show up here and on your phone.";
+  /** A draft decided inside a conversation: the same tap as on its card; Edit opens its card. */
+  const draftFromConversation = async (id: string, action: "approve" | "skip" | "edit") => {
+    const d = byId.get(id);
+    if (action === "edit" || !d) { setConvId(null); openDraft(id); if (d) { setEdits((e) => (e[id] ? e : { ...e, [id]: { text: d.text, subject: d.subject ?? "" } })); setEditing(id); } return; }
+    await run(d, action);
+  };
+
+  const agents = board?.agents ?? [];
+  const known = ["dots", "muse", ...agents.map((a) => a.agent).filter((a) => a !== "dots" && a !== "muse")];
+  const activity = (board?.activity ?? []).filter((e) => filter === "all" || e.agent === filter);
+  const filters = ["all", ...new Set([...known.filter((a) => (board?.activity ?? []).some((e) => e.agent === a)), ...((board?.activity ?? []).some((e) => e.agent === "you") ? ["you"] : [])])];
+  const convRows = (board?.conversations.recent ?? []).filter((c) => convKind === "all" || c.with === convKind);
+  const savingOf = (a: string) => board?.saving.find((s) => s.agent === a);
+  const lede = board == null ? "" : [
+    pendingAll.length ? `${count(pendingAll.length)} ${pendingAll.length === 1 ? "message waits" : "messages wait"} for your tap` : "Nothing waits for you",
+    `${board.conversations.week} ${board.conversations.week === 1 ? "conversation" : "conversations"} saved this week`,
+    stamp(now.toISOString(), now),
+  ].join(" · ");
+
+  // Each widget's inside, by id. The layout (WIDGETS, above) says which show, in what order and how wide.
+  const widget: Record<WidgetId, ReactNode> = {
+    turn: (
+      <>
+    <div className="aw-w-head">
+      <h2>Your turn {pendingAll.length ? <span className="aw-w-count is-wait">{pendingAll.length} waiting</span> : null}</h2>
+      <button type="button" className={pendingAll.length ? "aw-next" : "aw-ghost"} onClick={() => setTurnOpen(true)} disabled={!board}>{pendingAll.length ? "Review side by side" : "Open"}</button>
+    </div>
+    <div className="aw-w-body">
+      {board == null ? <p className="aw-empty">Loading…</p> : pendingAll.length ? pendingAll.map((d) => (
+        <button key={d.id} type="button" className="aw-row aw-turn-row" onClick={() => openDraft(d.id)}>
+          <Avatar person={d.person} size={40} agent={d.agent} />
+          <span className="aw-row-main">
+            <span className="aw-row-top"><b>{d.person.name}</b>{d.kind === "first" ? <span className="aw-chip is-first">First message</span> : null}<span className={`aw-chip is-${d.channel}`}>{FORM[d.form]}</span><span className="aw-chip is-why">{d.why}</span></span>
+            <span className="aw-row-text">{d.text}</span>
+          </span>
+          <span className="aw-row-when">{name(d.agent)} drafted<br />{stamp(d.createdAt, now)}</span>
+        </button>
+      )) : (
+        <div className="aw-w-done"><span className="aw-done-check" aria-hidden="true">✓</span><b>All caught up</b><p>New drafts from Dots and Muse show up here and on your phone. Nothing is sent until you approve it.</p></div>
+      )}
+    </div>
+      </>
+    ),
+    conversations: (
+      <>
+    <div className="aw-w-head">
+      <h2>Conversations {board ? <span className="aw-w-count">{board.conversations.week} this week</span> : null}</h2>
+      <button type="button" className="aw-ghost" disabled={!board?.conversations.recent.length} onClick={() => setConvId(board?.conversations.recent[0]?.id ?? null)}>Search all</button>
+    </div>
+    <div className="aw-filter aw-w-filter" role="group" aria-label="Show conversations">
+      {(["all", "user", "others"] as const).map((k) => <button key={k} type="button" aria-pressed={convKind === k} onClick={() => setConvKind(k)}>{KIND_LABEL[k]}</button>)}
+    </div>
+    <div className="aw-w-body">
+      {board == null ? <p className="aw-empty">Loading…</p> : convRows.length ? convRows.map((c) => (
+        <button key={c.id} type="button" className="aw-row aw-conv-wrow" onClick={() => setConvId(c.id)}>
+          <ConvIcon c={c} size={34} />
+          <span className="aw-row-main"><b className="aw-row-title">{c.title}</b><span className="aw-row-text">{c.summary}</span><i className="aw-row-meta">{convMeta(c, now)}</i></span>
+        </button>
+      )) : <p className="aw-empty">No conversations saved yet. Dots and Muse save each chat with you and each Gmail or LinkedIn thread here, word for word.</p>}
+    </div>
+      </>
+    ),
+    waiting: (
+      <>
+    <div className="aw-w-head"><h2>Waiting on them</h2><span className="aw-w-note">agents check for you</span></div>
+    <div className="aw-w-body aw-waiting-list">
+      {board?.waiting.length ? board.waiting.map((w) => {
+        const pct = Math.min(100, Math.round((w.elapsedHours / w.hours) * 100));
+        const label = w.channel === "gmail" ? `day ${Math.min(7, Math.floor(w.elapsedHours / 24) + 1)} of 7` : `${Math.round(w.elapsedHours)} of ${w.hours} h`;
+        return (
+          <button type="button" key={w.person.id + w.sentAt} className="aw-wait" onClick={() => setHistoryId(w.person.id)} title={`Everything with ${w.person.name}`}>
+            <Avatar person={w.person} size={32} />
+            <div>
+              <div className="aw-wait-top"><b>{w.person.name}</b><span>{label}</span></div>
+              <div className="aw-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${w.person.name}: ${label}`}><i style={{ width: `${pct}%`, background: pct > 80 ? "#fbbf24" : agentColor(w.agent) }} /></div>
+              <span className="aw-wait-sub">Sent {stamp(w.sentAt, now)} by {name(w.agent)} on {CHANNEL[w.channel]}</span>
+            </div>
+          </button>
+        );
+      }) : <p className="aw-empty">{board ? "Nobody yet. After a message goes out, its person waits here until they reply." : "…"}</p>}
+    </div>
+      </>
+    ),
+    people: (
+      <>
+    <div className="aw-w-head"><h2>People this week</h2><span className="aw-w-note">click for everything</span></div>
+    <div className="aw-w-body aw-people">
+      {board?.peopleWeek.length ? board.peopleWeek.map(({ person, conversations, drafts }) => (
+        <button key={person.id} type="button" className="aw-person" onClick={() => setHistoryId(person.id)} title={`Everything with ${person.name}`}>
+          <Avatar person={person} size={34} />
+          <span><b>{person.name}</b><i>{[conversations ? `${conversations} ${conversations === 1 ? "conversation" : "conversations"}` : "", drafts ? `${drafts} ${drafts === 1 ? "draft" : "drafts"}` : ""].filter(Boolean).join(" · ")}</i></span>
+        </button>
+      )) : <p className="aw-empty">{board ? "Nobody this week yet." : "…"}</p>}
+    </div>
+      </>
+    ),
+    activity: (
+      <>
+    <div className="aw-w-head">
+      <h2>Activity</h2>
+      {filters.length > 2 ? (
+        <div className="aw-filter" role="group" aria-label="Show activity by">
+          {filters.map((f) => <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>{f === "all" ? "All" : name(f)}</button>)}
+        </div>
+      ) : null}
+    </div>
+    <div className="aw-feed">
+      {activity.length ? activity.map((e) => {
+        // A person's row opens everything with them; a row with only a draft opens its card.
+        const go = e.person ? () => setHistoryId(e.person!.id) : e.draftId ? () => openDraft(e.draftId) : null;
+        const Row = go ? "button" : "div";
+        return (
+          <Row key={e.id} className="aw-event" {...(go ? { type: "button" as const, onClick: go } : {})}>
+            {e.person ? <Avatar person={e.person} size={30} agent={e.agent} /> : <AgentMark agent={e.agent} size={30} />}
+            <span className="aw-event-text"><b style={{ color: agentColor(e.agent) }}>{name(e.agent)}</b> {e.text}</span>
+            <time dateTime={e.at}>{stamp(e.at, now)}</time>
+          </Row>
+        );
+      }) : <p className="aw-empty">{board ? "Nothing yet. When Dots or Muse log a reply, write a draft or save a conversation, it shows here." : "…"}</p>}
+    </div>
+      </>
+    ),
+  };
 
   return (
     <div className="rv-page aw-page">
       {header}
       <main className="aw-main">
         <div className="aw-top">
-          <div className="aw-title"><h1>Agent workflow</h1><p aria-live="polite">{lede}</p></div>
+          <div className="aw-title"><h1>Agents</h1><p aria-live="polite">{lede}</p></div>
           <div className="aw-agents">
             {known.slice(0, 4).map((a) => {
-              const seen = agents.find((x) => x.agent === a);
+              const seen = agents.find((x) => x.agent === a), sv = savingOf(a);
               return (
                 <div key={a} className="aw-agent">
                   <AgentMark agent={a} size={36} />
                   <div><b>{name(a)}{seen && now.getTime() - Date.parse(seen.lastAt) < 3_600_000 ? <i className="aw-live" aria-label="active in the last hour" /> : null}</b>
-                    <span>{seen ? `Last active ${stamp(seen.lastAt, now)}` : "Not connected yet"}</span></div>
+                    <span>{sv ? <>{sv.callsToday} tool {sv.callsToday === 1 ? "call" : "calls"} today · <span className={sv.reminded ? "aw-warn" : ""}>{sv.reminded ? `nothing saved in ${2} h: reminded` : `${sv.savedToday} saved`}</span></> : seen ? `Last active ${stamp(seen.lastAt, now)}` : "Not connected yet"}</span></div>
                 </div>
               );
             })}
@@ -330,7 +626,13 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
         </div>
         {error ? <p className="aw-error" role="alert">{error}</p> : null}
 
-        <div className="aw-grid">
+        <div className="aw-bento">
+          {WIDGETS.map((w) => <section key={w.id} className={`aw-w is-${w.size}${w.id === "activity" ? " aw-activity" : ""}`} aria-label={w.title}>{widget[w.id]}</section>)}
+        </div>
+      </main>
+
+      {turnOpen ? (
+        <Popup label="Your turn" className="aw-pop-turn" onClose={() => { setTurnOpen(false); setEditing(null); }}>
           <section className="aw-center" aria-label="Drafts waiting for you">
             <div className="aw-center-head">
               <div>
@@ -342,7 +644,7 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
                     </button>
                   ))}
                 </div>
-                <span>{board ? `${pages > 1 ? `page ${at + 1} of ${pages}` : ""}` : "Loading…"}</span>
+                <span>{pages > 1 ? `page ${at + 1} of ${pages}` : "Nothing goes out until you approve, and then only what you approved."}</span>
               </div>
               <div className="aw-center-actions">
                 {pages > 1 ? <span className="aw-dots" aria-hidden="true">{Array.from({ length: pages }, (_, i) => <i key={i} className={i === at ? "is-on" : ""} />)}</span> : null}
@@ -350,79 +652,29 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
                 {pages > 1 ? <button type="button" className={openHere.length ? "aw-ghost" : "aw-next"} onClick={() => { setPage((at + 1) % pages); setEditing(null); }}>{nextOpen ? `Next ${nextOpen} →` : "Next page →"}</button> : null}
               </div>
             </div>
-            {board == null ? <div className="aw-cards">{Array.from({ length: PER_PAGE }, (_, i) => <div key={i} className="aw-card is-loading" aria-hidden="true" />)}</div>
-              : shown.length ? (
-                <div className="aw-cards">
-                  {shown.map((d) => (
-                    <DraftCard key={d.id} d={d} now={now} busy={busy.has(d.id)} editing={editing === d.id} edit={edits[d.id]}
-                      gmail={board.gmail} sendBy={senderOf(d)} onSendBy={(s) => setSenders((all) => ({ ...all, [d.id]: s }))} onHistory={() => setHistoryId(d.person.id)}
-                      onEdit={() => { setEdits((e) => (e[d.id] ? e : { ...e, [d.id]: { text: d.text, subject: d.subject ?? "" } })); setEditing((x) => (x === d.id ? null : d.id)); }}
-                      onType={(e) => setEdits((all) => ({ ...all, [d.id]: e }))} onDecide={(a) => void run(d, a)} />
-                  ))}
-                  {Array.from({ length: PER_PAGE - shown.length }, (_, i) => <div key={`gap${i}`} className="aw-card is-gap" aria-hidden="true" />)}
-                </div>
-              ) : (
-                <div className="aw-done">
-                  <div className="aw-done-check" aria-hidden="true">✓</div>
-                  <b>All caught up</b>
-                  <p>When Dots or Muse write a first message, a reply or a follow-up, it shows up here and on your phone. Nothing is sent until you approve it.</p>
-                  <div className="aw-done-marks"><AgentMark agent="dots" size={40} /><AgentMark agent="muse" size={40} /></div>
-                </div>
-              )}
+            {shown.length ? (
+              <div className="aw-cards">
+                {shown.map((d) => (
+                  <DraftCard key={d.id} d={d} now={now} busy={busy.has(d.id)} editing={editing === d.id} edit={edits[d.id]}
+                    gmail={board?.gmail} sendBy={senderOf(d)} onSendBy={(s) => setSenders((all) => ({ ...all, [d.id]: s }))} onHistory={() => setHistoryId(d.person.id)}
+                    onEdit={() => { setEdits((e) => (e[d.id] ? e : { ...e, [d.id]: { text: d.text, subject: d.subject ?? "" } })); setEditing((x) => (x === d.id ? null : d.id)); }}
+                    onType={(e) => setEdits((all) => ({ ...all, [d.id]: e }))} onDecide={(a) => void run(d, a)} />
+                ))}
+                {Array.from({ length: PER_PAGE - shown.length }, (_, i) => <div key={`gap${i}`} className="aw-card is-gap" aria-hidden="true" />)}
+              </div>
+            ) : (
+              <div className="aw-done">
+                <div className="aw-done-check" aria-hidden="true">✓</div>
+                <b>All caught up</b>
+                <p>When Dots or Muse write a first message, a reply or a follow-up, it shows up here and on your phone. Nothing is sent until you approve it.</p>
+                <div className="aw-done-marks"><AgentMark agent="dots" size={40} /><AgentMark agent="muse" size={40} /></div>
+              </div>
+            )}
           </section>
-
-          <aside className="aw-side">
-            <section className="aw-panel aw-waiting" aria-label="Waiting on them">
-              <div className="aw-panel-head"><h2>Waiting on them</h2><span>agents check for you</span></div>
-              {board?.waiting.length ? board.waiting.map((w) => {
-                const pct = Math.min(100, Math.round((w.elapsedHours / w.hours) * 100));
-                const label = w.channel === "gmail" ? `day ${Math.min(7, Math.floor(w.elapsedHours / 24) + 1)} of 7` : `${Math.round(w.elapsedHours)} of ${w.hours} h`;
-                return (
-                  <button type="button" key={w.person.id + w.sentAt} className="aw-wait" onClick={() => setHistoryId(w.person.id)} title={`Everything with ${w.person.name}`}>
-                    <Avatar person={w.person} size={32} />
-                    <div>
-                      <div className="aw-wait-top"><b>{w.person.name}</b><span>{label}</span></div>
-                      <div className="aw-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${w.person.name}: ${label}`}><i style={{ width: `${pct}%`, background: pct > 80 ? "#fbbf24" : agentColor(w.agent) }} /></div>
-                      <span className="aw-wait-sub">Sent {stamp(w.sentAt, now)} by {name(w.agent)} on {CHANNEL[w.channel]}</span>
-                    </div>
-                  </button>
-                );
-              }) : <p className="aw-empty">{board ? "Nobody yet. After a message goes out, its person waits here until they reply." : "…"}</p>}
-            </section>
-
-            <section className="aw-panel aw-activity" aria-label="Activity">
-              <div className="aw-panel-head">
-                <h2>Activity</h2>
-                {filters.length > 2 ? (
-                  <div className="aw-filter" role="group" aria-label="Show activity by">
-                    {filters.map((f) => <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>{f === "all" ? "All" : name(f)}</button>)}
-                  </div>
-                ) : null}
-              </div>
-              <div className="aw-feed">
-                {groups.length ? groups.map((g) => (
-                  <div key={g.day}>
-                    <h3>{g.day}</h3>
-                    {g.items.map((e) => {
-                      // A person's row opens everything with them; a row with only a draft goes to its card.
-                      const go = e.person ? () => setHistoryId(e.person!.id) : e.draftId ? () => openDraft(e.draftId) : null;
-                      const Row = go ? "button" : "div";
-                      return (
-                        <Row key={e.id} className="aw-event" {...(go ? { type: "button" as const, onClick: go } : {})}>
-                          {e.person ? <Avatar person={e.person} size={34} agent={e.agent} /> : <AgentMark agent={e.agent} size={34} />}
-                          <span className="aw-event-text"><b style={{ color: agentColor(e.agent) }}>{name(e.agent)}</b> {e.text}</span>
-                          <time dateTime={e.at}>{stamp(e.at, now)}</time>
-                        </Row>
-                      );
-                    })}
-                  </div>
-                )) : <p className="aw-empty">{board ? "Nothing yet. When Dots or Muse log a reply or write a draft, it shows here." : "…"}</p>}
-              </div>
-            </section>
-          </aside>
-        </div>
-      </main>
-      {historyId ? <HistoryDialog key={historyId} id={historyId} onClose={() => setHistoryId(null)} onShowDraft={(id) => { setHistoryId(null); setKind("all"); openDraft(id); }} /> : null}
+        </Popup>
+      ) : null}
+      {convId ? <ConversationDialog key={convId} id={convId} now={now} busy={busy} onClose={() => setConvId(null)} onPick={setConvId} onPerson={(pid) => { setConvId(null); setHistoryId(pid); }} onDraft={draftFromConversation} /> : null}
+      {historyId ? <HistoryDialog key={historyId} id={historyId} onClose={() => setHistoryId(null)} onShowDraft={(id) => { setHistoryId(null); openDraft(id); }} onOpenConversation={(id) => { setHistoryId(null); setConvId(id); }} /> : null}
     </div>
   );
 }

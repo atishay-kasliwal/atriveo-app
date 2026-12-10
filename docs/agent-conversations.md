@@ -93,7 +93,10 @@ agent_conversations {
 
 Indexes: `{scope, key}` (unique), `{lastAt}`, `{agents, updatedAt}`, `{links.people.id}`, `{links.jobs.url}`.
 
+## On the Agents page
+
+The Conversations widget, the conversation reader, a person's saved conversations and the per-agent "saved today" line are described in [agent-workflow.md](agent-workflow.md#the-page).
+
 ## Not yet
 
-- **Phase 2:** a Conversations view on the Agents page (list, search, read word for word), and conversations in a person's history pop-up, with a "worked N times, saved M conversations" line per agent.
 - **Phase 3:** a Save conversation form on Dots's /agent page. Dots can already call the tool through `/integrations/agent/web/call`.

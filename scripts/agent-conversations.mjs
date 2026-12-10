@@ -357,3 +357,122 @@ export async function ensureConversationIndexes(db) {
     c.createIndex({ "links.jobs.url": 1 }),
   ]);
 }
+
+// ─── What the Agents page shows (the console, behind the dashboard token) ───
+
+const cardInitials = (name) => String(name || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("") || "?";
+/** The same person card the Agents page uses for drafts (agent-workflow.mjs personCard). */
+const pageCard = (p, id) => (p ? { id: String(p._id), name: p.name, role: [p.role, p.company].filter(Boolean).join(" · "), initials: cardInitials(p.name), photoId: p.photoId ?? null, color: p.color ?? null }
+  : { id: String(id), name: "Someone removed", role: "", initials: "?", photoId: null, color: null });
+
+async function cardsFor(db, ids) {
+  const want = uniq(ids.map(String));
+  if (!want.length) return new Map();
+  const found = await db.collection("network_people").find({ _id: { $in: want } }, { projection: { name: 1, role: 1, company: 1, photoId: 1, color: 1 } }).toArray();
+  const byId = new Map(found.map((p) => [String(p._id), p]));
+  return new Map(want.map((id) => [id, pageCard(byId.get(id), id)]));
+}
+
+const rowOut = (d, cards) => {
+  const people = (d.links?.people ?? []).map((p) => cards.get(p.id)).filter(Boolean);
+  return {
+    id: d._id, agents: d.agents ?? [], with: d.with, channel: d.channel, title: d.title, summary: d.summary,
+    messageCount: d.messageCount ?? 0, startedAt: d.startedAt ?? null, lastAt: d.lastAt ?? d.updatedAt, people: people.slice(0, 4),
+    companies: (d.links?.companies ?? []).map((c) => c.name).slice(0, 4),
+  };
+};
+
+/** New York midnight today, as an ISO time (the page's "today"). */
+function nyMidnight(now) {
+  const ny = new Date(now.toLocaleString("en-US", { timeZone: "America/New_York" }));
+  const midnight = new Date(ny); midnight.setHours(0, 0, 0, 0);
+  return new Date(now.getTime() - (ny.getTime() - midnight.getTime())).toISOString();
+}
+
+/**
+ * The Agents page's conversation parts: the latest conversations, how many this week, the people the agents dealt with
+ * this week, and per agent today's tool calls and saved conversations (with `reminded` when it works without saving).
+ */
+export async function conversationSummary(db, { now = new Date() } = {}) {
+  const weekAgo = new Date(now.getTime() - 7 * 86_400_000).toISOString(), today = nyMidnight(now);
+  const remindSince = new Date(now.getTime() - REMIND_AFTER_HOURS * 3_600_000).toISOString();
+  const coll = db.collection(CONVERSATIONS);
+  const [recent, week, savedToday, lastSaves, calls, drafts] = await Promise.all([
+    coll.find({}, { projection: { messages: 0 } }).sort({ lastAt: -1 }).limit(12).toArray(),
+    coll.find({ updatedAt: { $gte: weekAgo } }, { projection: { "links.people": 1 } }).toArray(),
+    coll.aggregate([{ $match: { updatedAt: { $gte: today } } }, { $unwind: "$agents" }, { $group: { _id: "$agents", n: { $sum: 1 } } }]).toArray(),
+    coll.aggregate([{ $unwind: "$agents" }, { $group: { _id: "$agents", at: { $max: "$updatedAt" } } }]).toArray(),
+    db.collection("agent_calls").aggregate([{ $match: { at: { $gte: today } } }, { $group: { _id: "$agent", n: { $sum: 1 }, lastAt: { $max: "$at" } } }]).toArray().catch(() => []),
+    db.collection("agent_drafts").find({ createdAt: { $gte: weekAgo } }, { projection: { personId: 1 } }).toArray(),
+  ]);
+  const tally = new Map();
+  const bump = (id, k) => { if (!id) return; const t = tally.get(String(id)) ?? { conversations: 0, drafts: 0 }; t[k]++; tally.set(String(id), t); };
+  for (const c of week) for (const p of c.links?.people ?? []) bump(p.id, "conversations");
+  for (const d of drafts) bump(d.personId, "drafts");
+  const topIds = [...tally.entries()].sort((a, b) => (b[1].conversations + b[1].drafts) - (a[1].conversations + a[1].drafts)).slice(0, 12).map(([id]) => id);
+  const cards = await cardsFor(db, [...topIds, ...recent.flatMap((d) => (d.links?.people ?? []).map((p) => p.id))]);
+  const saved = new Map(savedToday.map((s) => [s._id, s.n])), last = new Map(lastSaves.map((s) => [s._id, s.at]));
+  const agents = uniq([...calls.map((c) => c._id), ...saved.keys()]);
+  return {
+    conversations: { week: week.length, recent: recent.map((d) => rowOut(d, cards)) },
+    peopleWeek: topIds.map((id) => ({ person: cards.get(id), ...tally.get(id) })).filter((x) => x.person && x.person.name !== "Someone removed"),
+    saving: agents.map((a) => {
+      const c = calls.find((x) => x._id === a);
+      const lastSave = last.get(a) ?? null;
+      return { agent: a, callsToday: c?.n ?? 0, savedToday: saved.get(a) ?? 0, lastSaveAt: lastSave, reminded: Boolean(c && c.lastAt >= remindSince && (!lastSave || lastSave < remindSince)) };
+    }),
+  };
+}
+
+/** The Conversations list: newest first, filtered by words, kind, agent or person. */
+export async function listConversations(db, { q, with: w, agent, person } = {}) {
+  const query = {};
+  if (w === "user" || w === "others") query.with = w;
+  if (agent) query.agents = norm(agent);
+  if (person) query["links.people.id"] = String(person);
+  const words = clean(q, 200);
+  if (words.length >= 2) { const re = new RegExp(escapeRe(words), "i"); query.$or = [{ title: re }, { summary: re }, { "messages.text": re }, { "links.companies.name": re }]; }
+  const docs = await db.collection(CONVERSATIONS).find(query, { projection: { messages: 0 } }).sort({ lastAt: -1 }).limit(80).toArray();
+  const cards = await cardsFor(db, docs.flatMap((d) => (d.links?.people ?? []).map((p) => p.id)));
+  return { conversations: docs.map((d) => rowOut(d, cards)) };
+}
+
+/** One conversation for the pop-up: every message, and everything it is linked to, resolved for display. */
+export async function conversationDetail(db, id, { generalResumes = {}, pastedCollection = null } = {}) {
+  const d = await db.collection(CONVERSATIONS).findOne({ _id: String(id ?? "") });
+  if (!d) return null;
+  const peopleIds = (d.links?.people ?? []).map((p) => p.id);
+  const draftIds = (d.links?.drafts ?? []).map((x) => x.id);
+  const [cards, drafts, also] = await Promise.all([
+    cardsFor(db, peopleIds),
+    draftIds.length ? db.collection("agent_drafts").find({ _id: { $in: draftIds } }).toArray() : [],
+    peopleIds.length ? db.collection(CONVERSATIONS).find({ _id: { $ne: d._id }, "links.people.id": { $in: peopleIds } }, { projection: { messages: 0 } }).sort({ lastAt: -1 }).limit(6).toArray() : [],
+  ]);
+  const customs = (d.links?.resumes ?? []).filter((r) => r.custom_id).map((r) => r.custom_id);
+  const built = customs.length && pastedCollection ? await db.collection(pastedCollection).find({ _id: { $in: customs } }, { projection: { title: 1, company: 1 } }).toArray() : [];
+  const resumes = (d.links?.resumes ?? []).map((r) => (r.track
+    ? { label: `${generalResumes[r.track]?.title ?? r.track} resume` }
+    : { label: (() => { const b = built.find((x) => x._id === r.custom_id); return b ? `Resume for ${b.title} · ${b.company}` : "Resume built for a job"; })() }));
+  const alsoCards = await cardsFor(db, also.flatMap((x) => (x.links?.people ?? []).map((p) => p.id)));
+  return {
+    conversation: {
+      ...rowOut(d, cards),
+      messages: (d.messages ?? []).slice(-500).map((m, i) => ({ i, from: m.from, role: m.role, agent: m.agent ?? null, text: m.text, at: m.at ?? null })),
+      earlier: Math.max(0, (d.messages ?? []).length - 500),
+      links: {
+        people: peopleIds.map((pid) => cards.get(pid)).filter(Boolean),
+        jobs: (d.links?.jobs ?? []).map((j) => ({ url: j.url, title: j.title, company: j.company })),
+        companies: (d.links?.companies ?? []).map((c) => c.name),
+        resumes,
+        drafts: drafts.map((x) => ({ id: x._id, agent: x.agent, status: x.status, channel: x.channel, why: x.why, text: x.finalText ?? x.text, subject: x.finalSubject ?? x.subject ?? null, createdAt: x.createdAt, person: cards.get(String(x.personId)) ?? null })),
+      },
+      also: also.map((x) => rowOut(x, alsoCards)),
+    },
+  };
+}
+
+/** The conversations about one person, for their history pop-up. */
+export async function conversationsAbout(db, personId) {
+  const docs = await db.collection(CONVERSATIONS).find({ "links.people.id": String(personId) }, { projection: { messages: 0 } }).sort({ lastAt: -1 }).limit(20).toArray();
+  return docs.map((d) => rowOut(d, new Map()));
+}
