@@ -196,8 +196,9 @@ tracks:
         accolite: [AC-212, AC-190, AC-191, AC-183:swe]
       projects:
         atriveo: [AC-214, AC-057:swe-security]
-        # 2026-11-26 (Atishay): the NVIDIA company project (OPEN-SOURCE.yaml company_projects).
-        open-source: [AC-258, AC-321]
+        # 2026-12-09 (Atishay): Apache Airflow first, then both NVIDIA bullets (3 bullets, so the heading lists the projects;
+        # the NVIDIA company line prints only when both printed bullets are NVIDIA's). Was the NVIDIA company project.
+        open-source: [AC-324, AC-258, AC-321]
       project_stacks:
         atriveo: [React, TypeScript, Node.js, MongoDB, FastAPI, PostgreSQL]
     # C++ postings (2026-10-09): InsureRaft, Atishay's C++ and NuRaft project, replaces the insurance microservices
