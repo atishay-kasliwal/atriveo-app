@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { dayGroup, decide, listConversations, loadBoard, loadConversation, loadHistory, stamp, type WfBoard, type WfConvRow, type WfConversation, type WfDraft, type WfHistory, type WfPerson } from "./agentWorkflow";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { dayGroup, decide, decidePicks, listConversations, loadBoard, loadConversation, loadHistory, stamp, type WfBoard, type WfConvRow, type WfConversation, type WfDraft, type WfHistory, type WfPerson, type WfPickItem, type WfPickList, type WfPicks } from "./agentWorkflow";
 import { imageUrl, PALETTE } from "./network";
 import "./agent-workflow.css";
 
-// Agents (docs/agent-workflow.md, docs/agent-conversations.md): one screen of widgets (your turn, conversations, waiting on
-// them, people this week, activity), and everything opens in a pop-up: the drafts four side by side, a conversation word
-// for word with what it is linked to, a person's whole history. Nothing is sent until you approve, and only what you approved.
+// Agents (docs/agent-workflow.md, docs/agent-conversations.md): one screen of widgets (your turn, today's picks, activity,
+// conversations, waiting on them, people this week), and everything opens in a pop-up: the drafts four side by side, the
+// agent's picks for today, a conversation word for word with what it is linked to, a person's whole history. Nothing is
+// sent and nothing changes on Today until you approve, and then only what you approved.
 const PER_PAGE = 4;
 const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
 const count = (n: number) => WORDS[n] ?? String(n);
@@ -395,17 +396,80 @@ function ConversationDialog({ id, now, onClose, onPick, onPerson, onDraft, busy 
 }
 
 /**
- * The widgets on the Agents page, in order. To add one later (today's jobs, loops, the resume bank): add its id here
- * with a title and a size, and its inside to `widget` in the page. Sizes on the 12-column grid: wide 7, half 5, third 4,
- * full 12. Rows share the screen's height; past three rows the widgets scroll inside the page instead of squeezing.
+ * Today's picks: the agent's list for today, each job with its reason. Untick a job to leave it out; Approve puts the picks
+ * first on Today and hides the skips there (never discards them). "Not today" says no to the whole list. Undo works today.
  */
-type WidgetId = "turn" | "conversations" | "waiting" | "people" | "activity";
-const WIDGETS: { id: WidgetId; title: string; size: "wide" | "half" | "third" | "full" }[] = [
-  { id: "turn", title: "Your turn", size: "wide" },
-  { id: "conversations", title: "Conversations", size: "half" },
-  { id: "waiting", title: "Waiting on them", size: "third" },
-  { id: "people", title: "People this week", size: "third" },
-  { id: "activity", title: "Activity", size: "third" },
+function PicksDialog({ picks, now, busy, onClose, onDecide }: {
+  picks: WfPicks; now: Date; busy: boolean; onClose: () => void; onDecide: (list: WfPickList, action: "approve" | "skip" | "undo", drop: string[]) => void;
+}) {
+  const list = picks.pending ?? picks.approved.at(-1) ?? null;
+  const [drop, setDrop] = useState<Set<string>>(() => new Set());
+  const open = list?.status === "pending";
+  const toggle = (id: string) => setDrop((d) => { const n = new Set(d); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const kept = (items: WfPickItem[]) => items.filter((x) => (open ? !drop.has(x.id) : !x.removed)).length;
+  const row = (x: WfPickItem, i: number | null, skip: boolean) => {
+    const on = open ? !drop.has(x.id) : !x.removed;
+    const applied = picks.today.find((t) => t.id === x.id)?.applied;
+    return (
+      <li key={x.id} className={`aw-pick ${on ? "" : "is-off"} ${skip ? "is-skip" : ""}`}>
+        {open ? <input type="checkbox" checked={on} onChange={() => toggle(x.id)} aria-label={`${skip ? "Hide" : "Pick"} ${x.company}, ${x.title}`} /> : <span className="aw-pick-mark" aria-hidden="true">{applied ? "✓" : on ? "•" : "–"}</span>}
+        {i != null ? <span className="aw-pick-n">{i + 1}</span> : null}
+        <span className="aw-pick-main">
+          <span className="aw-pick-top"><b>{x.company}</b><span>{x.title}</span>{x.stage ? <span className="aw-chip">{x.stage}</span> : null}{applied ? <span className="aw-chip is-done">Applied</span> : null}{!open && x.removed ? <span className="aw-chip">You left it out</span> : null}</span>
+          <span className="aw-pick-why">{x.why}</span>
+          <span className="aw-pick-meta">{[x.location, x.score != null ? `fit ${x.score}` : ""].filter(Boolean).join(" · ")}{x.url ? <> · <a href={x.url} target="_blank" rel="noreferrer">posting ↗</a></> : null}</span>
+        </span>
+      </li>
+    );
+  };
+  return (
+    <Popup label="Today's picks" className="aw-pop-picks" onClose={onClose}>
+      <div className="aw-picks">
+        <div className="aw-picks-head">
+          <div>
+            <h2>Today's picks</h2>
+            {list ? <p><AgentMark agent={list.agent} size={18} /> {name(list.agent)} picked {list.picks.length} for {day(list.createdAt)}{list.skips.length ? ` and suggests skipping ${list.skips.length}` : ""} · {stamp(list.createdAt, now)} · your goal is {picks.goal}</p> : <p>No picks yet.</p>}
+            {list?.note ? <p className="aw-picks-note">“{list.note}”</p> : null}
+          </div>
+          {list ? (
+            <div className="aw-center-actions">
+              {open ? <>
+                <button type="button" className="aw-ghost" disabled={busy} onClick={() => onDecide(list, "skip", [])}>Not today</button>
+                <button type="button" className="aw-approve" disabled={busy || kept(list.picks) === 0} onClick={() => onDecide(list, "approve", [...drop])}>Approve {kept(list.picks)} {kept(list.picks) === 1 ? "pick" : "picks"}</button>
+              </> : <>
+                <span className="aw-picks-state">{list.status === "approved" ? (list.approvedVia === "chat" ? `Approved in ${name(list.agent)}'s chat${list.userWords ? `: “${list.userWords}”` : ""}` : "Approved") : "You said no to this list"} · {list.decidedAt ? stamp(list.decidedAt, now) : ""}</span>
+                <button type="button" className="aw-ghost" disabled={busy || list.day !== picks.day} onClick={() => onDecide(list, "undo", [])}>Undo</button>
+              </>}
+            </div>
+          ) : null}
+        </div>
+        {list ? (
+          <div className="aw-picks-body">
+            <section aria-label="Picks"><h3>Apply today <span className="aw-w-count">{kept(list.picks)} of {list.picks.length}</span></h3><ol className="aw-pick-list">{list.picks.map((x, i) => row(x, i, false))}</ol></section>
+            {list.skips.length ? <section aria-label="Suggested skips"><h3>Hide on Today <span className="aw-w-count">{kept(list.skips)} of {list.skips.length}</span></h3><p className="aw-picks-hint">Approved skips only move behind “Skipped by {name(list.agent)}” on Today. Nothing is discarded.</p><ul className="aw-pick-list">{list.skips.map((x) => row(x, null, true))}</ul></section> : null}
+          </div>
+        ) : (
+          <div className="aw-done"><div className="aw-done-check" aria-hidden="true">✓</div><b>Nothing picked yet</b><p>Ask Dots or Muse to pick today's jobs. You approve the list here or in their chat, then the picks come first on Today.</p></div>
+        )}
+      </div>
+    </Popup>
+  );
+}
+
+/**
+ * The widgets on the Agents page, in order. To add one later (today's jobs, loops, the resume bank): add its id here
+ * with a title, its width in columns of the 12-column grid (`cols`) and `tall` to span two rows, and its inside to `widget`
+ * in the page. A row should add up to 12. Rows share the screen's height; past what fits, the widgets scroll inside the
+ * page instead of squeezing. Below 1180 px wide every widget is half the width, below 900 px the full width.
+ */
+type WidgetId = "turn" | "picks" | "activity" | "conversations" | "waiting" | "people";
+const WIDGETS: { id: WidgetId; title: string; cols: number; tall?: boolean }[] = [
+  { id: "turn", title: "Your turn", cols: 6 },
+  { id: "picks", title: "Today's picks", cols: 3 },
+  { id: "activity", title: "Activity", cols: 3, tall: true },
+  { id: "conversations", title: "Conversations", cols: 3 },
+  { id: "waiting", title: "Waiting on them", cols: 3 },
+  { id: "people", title: "People this week", cols: 3 },
 ];
 
 export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
@@ -422,6 +486,7 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
   const [historyId, setHistoryId] = useState<string | null>(null);
   const [convId, setConvId] = useState<string | null>(null);
   const [turnOpen, setTurnOpen] = useState(false);
+  const [picksOpen, setPicksOpen] = useState(false);
   const [convKind, setConvKind] = useState<ConvKind>("all");
   const [now, setNow] = useState(() => new Date());
   const first = useRef(true);
@@ -450,7 +515,7 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
   const shown = cards.slice(at * PER_PAGE, at * PER_PAGE + PER_PAGE);
   const pendingAll = (board?.drafts ?? []).filter((d) => d.status === "pending");
   const kindCount = { all: pendingAll.length, first: pendingAll.filter((d) => d.kind === "first").length, reply: pendingAll.filter((d) => d.kind === "reply").length };
-  // Email goes out from Atriveo when Gmail is connected, unless you pick the agent on the card.
+  // An approved email is sent by the agent (Dec 10), unless the card says Atriveo sends it from your Gmail.
   const senderOf = (d: WfDraft) => senders[d.id] ?? (d.channel === "gmail" && board?.gmail.connected ? d.sendBy : "agent");
   const openHere = shown.filter((d) => d.status === "pending");
   const nextOpen = cards.slice((at + 1) * PER_PAGE).concat(cards.slice(0, at * PER_PAGE)).filter((d) => d.status === "pending").length;
@@ -471,6 +536,15 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
     finally { setBusy((s) => { const n = new Set(s); n.delete(d.id); return n; }); }
   };
   const approveAll = async () => { for (const d of openHere) await run(d, "approve"); };
+  const runPicks = async (list: WfPickList, action: "approve" | "skip" | "undo", drop: string[]) => {
+    setBusy((s) => new Set(s).add(list.id));
+    try { await decidePicks(list.id, action, drop); setError(""); if (action !== "undo") setPicksOpen(false); }
+    catch (err) { setError(err instanceof Error ? err.message : "That didn't save."); }
+    finally { setBusy((s) => { const n = new Set(s); n.delete(list.id); return n; }); void load(); }
+  };
+  const picks = board?.picks;
+  const pickedToday = picks?.today ?? [];
+  const appliedToday = pickedToday.filter((p) => p.applied).length;
 
   /** The Your turn pop-up, opened at this draft's card. */
   const openDraft = (id: string | null) => {
@@ -521,6 +595,29 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
       )) : (
         <div className="aw-w-done"><span className="aw-done-check" aria-hidden="true">✓</span><b>All caught up</b><p>New drafts from Dots and Muse show up here and on your phone. Nothing is sent until you approve it.</p></div>
       )}
+    </div>
+      </>
+    ),
+    picks: (
+      <>
+    <div className="aw-w-head">
+      <h2>Today's picks {picks?.pending ? <span className="aw-w-count is-wait">{picks.pending.picks.length} waiting</span> : pickedToday.length ? <span className="aw-w-count">{appliedToday} of {pickedToday.length} applied</span> : null}</h2>
+      <button type="button" className={picks?.pending ? "aw-next" : "aw-ghost"} disabled={!picks?.pending && !picks?.approved.length} onClick={() => setPicksOpen(true)}>{picks?.pending ? "Review" : "Open"}</button>
+    </div>
+    <div className="aw-w-body">
+      {board == null ? <p className="aw-empty">Loading…</p> : picks?.pending ? <>
+        <p className="aw-w-line"><AgentMark agent={picks.pending.agent} size={16} /> {name(picks.pending.agent)} picked {picks.pending.picks.length}{picks.pending.skips.length ? ` · ${picks.pending.skips.length} to skip` : ""} · {stamp(picks.pending.createdAt, now)}</p>
+        {picks.pending.picks.map((x) => (
+          <button key={x.id} type="button" className="aw-row aw-pick-row" onClick={() => setPicksOpen(true)}>
+            <span className="aw-row-main"><span className="aw-row-top"><b>{x.company}</b><span className="aw-pick-title">{x.title}</span></span><span className="aw-row-text">{x.why}</span></span>
+          </button>
+        ))}
+      </> : pickedToday.length ? pickedToday.map((x) => (
+        <button key={x.id} type="button" className={`aw-row aw-pick-row ${x.applied ? "is-applied" : ""}`} onClick={() => setPicksOpen(true)}>
+          <span className="aw-pick-tick" aria-label={x.applied ? "Applied" : "Not applied yet"}>{x.applied ? "✓" : ""}</span>
+          <span className="aw-row-main"><span className="aw-row-top"><b>{x.company}</b><span className="aw-pick-title">{x.title}</span></span><span className="aw-row-text">{x.why}</span></span>
+        </button>
+      )) : <p className="aw-empty">Nothing picked today. Ask Dots or Muse to pick today's jobs; you approve the list here or in their chat, then the picks come first on Today.</p>}
     </div>
       </>
     ),
@@ -627,7 +724,7 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
         {error ? <p className="aw-error" role="alert">{error}</p> : null}
 
         <div className="aw-bento">
-          {WIDGETS.map((w) => <section key={w.id} className={`aw-w is-${w.size}${w.id === "activity" ? " aw-activity" : ""}`} aria-label={w.title}>{widget[w.id]}</section>)}
+          {WIDGETS.map((w) => <section key={w.id} className={`aw-w${w.tall ? " is-tall" : ""}${w.id === "activity" ? " aw-activity" : ""}`} style={{ "--cols": w.cols } as CSSProperties} aria-label={w.title}>{widget[w.id]}</section>)}
         </div>
       </main>
 
@@ -673,6 +770,7 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
           </section>
         </Popup>
       ) : null}
+      {picksOpen && picks ? <PicksDialog key={picks.pending?.id ?? picks.approved.at(-1)?.id ?? "none"} picks={picks} now={now} busy={busy.size > 0} onClose={() => setPicksOpen(false)} onDecide={(l, a, d) => void runPicks(l, a, d)} /> : null}
       {convId ? <ConversationDialog key={convId} id={convId} now={now} busy={busy} onClose={() => setConvId(null)} onPick={setConvId} onPerson={(pid) => { setConvId(null); setHistoryId(pid); }} onDraft={draftFromConversation} /> : null}
       {historyId ? <HistoryDialog key={historyId} id={historyId} onClose={() => setHistoryId(null)} onShowDraft={(id) => { setHistoryId(null); openDraft(id); }} onOpenConversation={(id) => { setHistoryId(null); setConvId(id); }} /> : null}
     </div>

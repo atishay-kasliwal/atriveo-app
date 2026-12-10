@@ -1,12 +1,15 @@
 # Agent workflow
 
-Dots and Muse read your Gmail and LinkedIn themselves and write first messages, replies and follow-ups. Atriveo keeps the record, and **nothing is sent until you approve it**: on this page, or in the agent's own chat. Then exactly what you approved goes out, including any edit you made: the agent sends it, or, for an email, Atriveo sends it from your Gmail.
+Dots and Muse read your Gmail and LinkedIn themselves and write first messages, replies and follow-ups. Atriveo keeps the record, and **nothing is sent until you approve it**: on this page, or in the agent's own chat. Then exactly what you approved goes out, including any edit you made. The agent sends it. For an email you can choose Atriveo instead, which sends it from your Gmail.
+
+Agents also **pick today's jobs** for you (see [Today's picks](#todays-picks)). You approve the list; you still apply yourself.
 
 - Page: **apply.atriveo.com/agent-workflow** (the **Agents** tab)
 - Code:
   - [scripts/agent-workflow.mjs](../scripts/agent-workflow.mjs): the tools, the page's data, the phone push and Atriveo's Gmail sender
+  - [scripts/agent-picks.mjs](../scripts/agent-picks.mjs): today's picks (tools, the Picks widget's data, what Today shows)
   - [src/apply/AgentWorkflowPage.tsx](../src/apply/AgentWorkflowPage.tsx): the page
-  - [functions/agent/[[path]].ts](../functions/agent/%5B%5Bpath%5D%5D.ts): the agents' own page (People & messages, First messages)
+  - [functions/agent/[[path]].ts](../functions/agent/%5B%5Bpath%5D%5D.ts): the agents' own page (People & messages, First messages, Today's jobs)
 - How agents connect: [agent-access.md](agent-access.md) (the MCP door, ChatGPT sign-in, the /agent page)
 
 ## What happens, step by step
@@ -40,7 +43,7 @@ Example: you applied to Backend Engineer at Northwind Labs on Wed, Dec 9.
 5. You approve it on this page or in Dots's chat, as with replies.
 6. **Who sends it:**
    - LinkedIn: always the agent.
-   - Email: Atriveo, from your Gmail (the send-only connection Network's "Write email" uses), or the agent. A first email defaults to Atriveo when Gmail is connected. The job's own resume can only be sent by Atriveo.
+   - Email: **the agent, by default** (since Dec 10). Atriveo can send it from your Gmail instead (the send-only connection Network's "Write email" uses), when the agent asks for it (`send_by: atriveo`) or you pick it on the card. The job's own resume (`job_resume`) can only be sent by Atriveo.
    - Atriveo waits **60 seconds** after Approve, so **Undo** still works, then sends it. The agent is told "Atriveo sends it, do nothing", and `mark_sent` refuses it, so it never goes out twice.
 
 Rules Atriveo enforces (not just tells the agent):
@@ -59,6 +62,7 @@ The `first_messages` prompt gives agents these steps in order.
 The page is a set of **widgets**. Each widget is a short summary; clicking it opens a **pop-up** with the whole thing. Esc, the × or a click outside closes a pop-up.
 
 - **Header:** each agent with its picture, whether it is active, and "14 tool calls today · 3 saved" (conversations saved today). If an agent worked but saved nothing for 2 hours, the line turns amber ("nothing saved in 2 h: reminded"). One line under the title says how many messages wait for you and how many conversations were saved this week.
+- **Today's picks:** the agent's list for today. While it waits: the jobs with the agent's reason and **Review**. Once approved: each pick with a tick when you applied, and "2 of 5 applied". See [Today's picks](#todays-picks).
 - **Your turn** (wide): one row per waiting draft (photo, channel, why, the text, "Dots drafted · Thu, Dec 10 · 2:12 PM"). A row, or **Review side by side**, opens the Your turn pop-up at that card.
 - **Conversations:** the latest saved conversations, filterable All / With you / Gmail & LinkedIn. **Search all**, or a row, opens the conversation reader (see below).
 - **Waiting on them:** people who got a message and haven't replied yet, with a bar for how much of the wait has passed.
@@ -101,7 +105,7 @@ Clicking a person anywhere opens a pop-up with everything: messages both ways, n
 ### Rules
 
 - **Every time shown carries its date**, e.g. "Wed, Dec 9 · 10:44 AM" (New York time).
-- The page itself never scrolls; widgets and pop-ups scroll inside. Below 1180 px the widgets go two across, below 900 px one under another (then the page scrolls, as on the phone).
+- The page itself never scrolls; widgets and pop-ups scroll inside. Below 1180 px the widgets go two across (each spans 6 of 12 columns), below 900 px one under another (then the page scrolls, as on the phone).
 - Flat colours, no gradients.
 
 ### Adding a widget
@@ -110,17 +114,41 @@ The widgets are a list in `src/apply/AgentWorkflowPage.tsx`:
 
 ```ts
 const WIDGETS = [
-  { id: "turn", title: "Your turn", size: "wide" },
-  { id: "conversations", title: "Conversations", size: "half" },
+  { id: "turn", cols: 6 },
+  { id: "picks", cols: 3 },
+  { id: "activity", cols: 3, tall: true },
+  { id: "conversations", cols: 3 },
   ...
 ];
 ```
 
-To add one (say, today's jobs):
-1. Add its id to `WidgetId` and a line to `WIDGETS`. `size` is `wide` (7 of 12 columns), `half` (5), `third` (4) or `full` (all 12); a row should add up to 12; the order of the list is the order on the page.
+To add one (say, loops):
+1. Add its id to `WidgetId` and a line to `WIDGETS`. `cols` is how many of the 12 columns it spans (a row should add up to 12); `tall: true` makes it two rows high, and the boxes beside it fill in. The order of the list is the order on the page.
 2. Add its body to the `widget` record in the page: a header (`aw-w-head`) and a list that scrolls inside.
 3. If it needs data, add it to `workflowBoard` in `scripts/agent-workflow.mjs` (the page loads it in one call) and to `WfBoard` in `src/apply/agentWorkflow.ts`.
 4. If clicking it should open more, use the `Popup` component.
+
+## Today's picks
+
+Dots or Muse picks which of today's jobs to apply to. You approve the list, then apply yourself. **Agents never apply.**
+
+1. The agent calls `list_todays_jobs`. It returns exactly what Today shows, in Today's order:
+   - jobs ready to submit, to approve, to fill, and On LinkedIn
+   - not jobs you already applied to or dismissed
+   - each with fit, resume ready or not, Resume match (or `resume_match_stale` when the saved score is for an older PDF), where, when posted, and Easy Apply
+   - the daily goal (`app_settings` `{_id: "agent_workflow", dailyPicks}`, default 15) and how many it picked today
+2. It calls `pick_todays_jobs` with up to 40 picks, each with a short reason ("Backend, fit 88, resume ready, NYC"), and optionally jobs it thinks you should skip, each with a reason. Every id must be on Today. A new list replaces one still waiting from earlier that day.
+3. You approve it in one of two places:
+   - **The Agents page:** the Today's picks box → **Review**. Untick any job you don't want, then **Approve N picks**, or **Not today**. **Undo** works for the rest of the day, unless a newer list is waiting.
+   - **The agent's own chat:** the agent shows you the same list. When you say yes (or "yes, but not Wayne"), it calls `record_picks_approval` with your words exactly and the jobs you left out. The box shows "Approved in chat" with your words.
+4. **On Today:**
+   - approved picks come first (after "Later"), in the agent's order, tagged "Picked by Muse" with the reason under the title
+   - approved skips are hidden behind **Skipped by agents N** at the bottom. Nothing is dismissed or deleted; click it to see them, tagged "Muse suggested skipping"
+5. The box ticks each pick off as you apply: "3 of 5 applied".
+
+Picks are per day, New York time. Tomorrow starts empty.
+
+On the /agent page, Dots uses **Today's jobs** (/agent/jobs): today's jobs with **Pick** / **Skip** and a reason for each, and **Your list today** with **The user approved it in my chat**.
 
 ## Tools (MCP door and /agent page)
 
@@ -131,22 +159,31 @@ To add one (say, today's jobs):
 | `log_event` | Network history and Activity | `reply_received`, `message_sent` (something you sent yourself), `invite_sent` (a connection request without a note), `connection_accepted`, `no_reply_yet`, `note`. The same event logged again within 3 days is kept once. |
 | `list_follow_ups_due` | No | Network's reminders (they replied, follow-up due, gone quiet, outreach check-ins), with any draft already written. |
 | `list_first_messages_due` | No | Jobs you applied to in the last 7 days (people known there, how many written to this week, whether the job's resume is built) and new Network people nobody has written to. |
-| `ask_approval` | Adds a draft | The message, `why`, the channel, `form` (invite, message, email), optionally their last message, a subject (Gmail) and a resume (`track`, `custom_id` or `job_resume`). For a first message, `first_message: true` and `job_url`. `send_by` (email only): `atriveo` or `agent`. A newer draft for the same person replaces the older one; the same text again returns the draft already waiting. |
+| `ask_approval` | Adds a draft | The message, `why`, the channel, `form` (invite, message, email), optionally their last message, a subject (Gmail) and a resume (`track`, `custom_id` or `job_resume`). For a first message, `first_message: true` and `job_url`. `send_by` (email only): `agent` (default) or `atriveo`. A newer draft for the same person replaces the older one; the same text again returns the draft already waiting. |
 | `record_chat_approval` | Draft → approved (in chat) | You approved it in the agent's own chat. `user_words` is your reply word for word, and `text` / `subject` carry a change you asked for there; `send_by` picks who sends an email. Only the agent's own pending drafts. The page shows "Approved in chat" with your words, and you can still undo it there until it is sent. Your words never go into the call log. |
 | `check_approval` | No | One draft's status, or all of the agent's approved drafts not yet sent that the agent sends (not the ones Atriveo sends). Returns the text **you** approved and `send_by`. |
 | `mark_sent` | Draft → sent; Network history | Only for an approved draft the agent sends, and only if `sent_text` matches the approved text (spacing aside). |
 
-An agent sees only its own drafts. The `follow_up_conversations` and `first_messages` prompts give agents the steps in order.
+Picking today's jobs:
+
+| Tool | Changes anything? | What it does |
+|---|---|---|
+| `list_todays_jobs` | No | Today's jobs in Today's order. `track?` (swe, ai, ds, da, fde), `query?` (company or title), `limit` (1–150, default 60). |
+| `pick_todays_jobs` | Adds a pick list | `picks` (1–40, each `job_id` and `why`), `skips?` (up to 60), `note?`. Every id must be on Today, once. Replaces this agent's earlier list still waiting today. |
+| `check_picks` | No | The agent's list: waiting, approved (with what you left out) or skipped. |
+| `record_picks_approval` | List → approved (in chat) | `pick_list_id`, `user_words` (your reply word for word), `drop?` (job ids you left out). Only the agent's own waiting list. Your words never go into the call log. |
+
+An agent sees only its own drafts and lists. The `follow_up_conversations` and `first_messages` prompts give agents the steps in order.
 
 ### Errors
 
 | `error` | When | What the agent does |
 |---|---|---|
-| `bad_request` | A wrong argument, a reply without text, a subject on LinkedIn, a date in the future | Fix it and call again |
+| `bad_request` | A wrong argument, a reply without text, a subject on LinkedIn, a date in the future, a pick that isn't on Today | Fix it and call again |
 | `not_found` | No such person, or not this agent's draft | Find the person / use its own draft id |
 | `missing` | The resume to attach isn't on the server | Send nothing, tell the user |
 | `not_approved` | `mark_sent` on a draft that isn't approved | Send nothing; tell the user at once if it already sent it |
-| `not_pending` | `record_chat_approval` on a draft that was skipped, replaced or sent | Do what `next` says |
+| `not_pending` | `record_chat_approval` (or `record_picks_approval`) on a draft or list that was skipped, replaced or sent | Do what `next` says |
 | `text_mismatch` | What was sent isn't what you approved | Send nothing more; tell the user exactly what it sent |
 | `already_in_touch` | `first_message` for someone you already wrote with | Use the follow-up flow |
 | `company_limit` | 20 people at that company already got a first message this week | Skip the company until next week; tell the user |
@@ -181,6 +218,12 @@ On https://apply.atriveo.com/agent, Dots uses **People & messages**:
    status: pending | approved | skipped | sent | replaced, createdAt, decidedAt, finalText?, finalSubject?, edited?, sentAt?,
    sendAfter?, sendClaim?, sendError?, sentBy?, messageId?, uncertain?}
   ```
+- Mongo `agent_picks`:
+  ```
+  {_id: "pk_…", day: "2026-12-10", agent, status: pending | approved | skipped | replaced, note,
+   picks: [{id, kind, company, title, location, track, score, url, why}], skips: [same],
+   createdAt, decidedAt?, approvedVia?: page | chat, userWords?, dropped?: [ids]}
+  ```
 - Mongo `agent_events` (Activity): `{_id: "ev_…", at, agent ("you" for your taps), kind, personId, channel, draftId?, text}`.
 - Network: replies, sent messages and notes go into `network_people.history`, so Network, follow-up reminders and "last contact" see them.
 - A note no longer hides a reply that is still waiting for an answer: the reply reminder looks at the last reply or message, not at notes.
@@ -200,11 +243,14 @@ Each new draft is pushed once to the Atriveo app on your phone: "Dots drafted a 
 - `GET /agent-workflow/person?id=`: one person's whole history (the pop-up), with their conversations.
 - `GET /agent-workflow/conversations?q=&with=&agent=&person=`: up to 80 conversations, newest first. `with` is `user` or `others`.
 - `GET /agent-workflow/conversation?id=`: one conversation word for word (last 500 messages) with its links. A deleted one answers 400 "That conversation is gone. Reload the page."
+- `GET /agent-workflow`: also carries `picks` (`goal`, `day`, `pending`, `approved`, `today` with `applied` per job).
+- `GET /agent-workflow/picks`: today's approved picks and skips for Today (`{day, picks: [{id, agent, why}], skips}`).
+- `POST /agent-workflow/picks`: `{id, action: approve | skip | undo, drop?}`.
 - `POST /agent-workflow/decide`: `{id, action: approve | skip | undo, text?, subject?, sendBy?}`. A sent draft can't be undone, nor one Atriveo is sending right now. A replaced draft can't be approved.
 
 ## Not yet
 
-- Picking today's jobs, loops and the resume bank (the other agent tasks).
+- Loops and the resume bank (the other agent tasks), next.
 - A real run with Dots, and Atriveo sending from Gmail on Oracle, are not checked yet.
 
 ## Tests
@@ -220,4 +266,5 @@ Each new draft is pushed once to the Atriveo app on your phone: "Dots drafted a 
   - first messages: who to write to, invite notes, the per-company limit, a first email Atriveo sends after the undo window
   - Atriveo sending: Gmail not connected, refused, unconfirmed
   - the history pop-up
-- `tests/agent/web.test.mjs`: People & messages and First messages on the /agent page, with dates shown.
+- `tests/agent/picks.test.mjs`: today's picks: what the list holds, picking, replacing, approving on the page (with jobs left out) and in chat, undo, skips on Today, the applied count, and wrong ids.
+- `tests/agent/web.test.mjs`: People & messages, First messages and Today's jobs on the /agent page, with dates shown.

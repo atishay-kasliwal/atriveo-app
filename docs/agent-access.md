@@ -137,7 +137,9 @@ Each tool's `inputSchema` is both what agents see and what the server checks (`v
 | `build_resume_from_jd` | Adds one resume under Resumes → Your resumes | `jd` (300–30,000 characters), `company`, `title`, `location?` | `{custom_id, company, title, location, reused}` |
 | `get_resume_pdf` | No | exactly one of `track` or `custom_id`; `include_file?` (default true) | `{filename, bytes, sha256, resume, url, urlExpiresAt}` plus the PDF as an embedded resource |
 
-First messages, follow-ups and replies have nine more tools: `find_person`, `add_person`, `log_event`, `list_follow_ups_due`, `list_first_messages_due`, `ask_approval`, `check_approval`, `record_chat_approval` and `mark_sent`. Nothing is sent before the user approves it, on the Agent workflow page or in the agent's own chat. An approved email can be sent by Atriveo from the user's Gmail. See [agent-workflow.md](agent-workflow.md).
+First messages, follow-ups and replies have nine more tools: `find_person`, `add_person`, `log_event`, `list_follow_ups_due`, `list_first_messages_due`, `ask_approval`, `check_approval`, `record_chat_approval` and `mark_sent`. Nothing is sent before the user approves it, on the Agent workflow page or in the agent's own chat. The agent sends an approved email itself, unless it asks Atriveo to send it from the user's Gmail. See [agent-workflow.md](agent-workflow.md).
+
+Picking today's jobs has four more: `list_todays_jobs`, `pick_todays_jobs`, `check_picks` and `record_picks_approval`. The user approves the list, on the Agents page or in the agent's chat, and applies; agents never apply. See [agent-workflow.md](agent-workflow.md#todays-picks).
 
 Every conversation the agents have (their chat with the user, and each Gmail or LinkedIn thread) is saved word for word with a summary through two more tools, `save_conversation` and `find_conversations`. See [agent-conversations.md](agent-conversations.md).
 
@@ -211,7 +213,7 @@ Merge to `main`, then deploy the dashboard from a clean `origin/main` as usual. 
 1. Make the keys (`setup-agent-key.mjs`). Put `AGENT_KEYS`, `AGENT_LINK_SECRET` and `AGENT_PUBLIC_URL` in dashboard.env.
 2. Restart the dashboard.
 3. For ChatGPT: add `AGENT_OAUTH=on` to dashboard.env and restart. The website needs no new settings: the Allow / Deny page uses its existing `TAILOR_ORIGIN` and `TAILOR_TOKEN`. Check that `/.well-known/oauth-authorization-server` answers.
-4. Check from outside that `POST /integrations/agent/mcp` with no key returns 401. Then, with a key, `tools/list` returns the 15 tools.
+4. Check from outside that `POST /integrations/agent/mcp` with no key returns 401. Then, with a key, `tools/list` returns the 19 tools (server 1.4.0).
 
 ## Next
 

@@ -1,6 +1,6 @@
 // Agent workflow (docs/agent-workflow.md): Dots and Muse read Gmail and LinkedIn themselves, write first messages, replies
 // and follow-ups, and Atriveo keeps the record. Nothing goes out until the user approves it, on the Agent workflow page or
-// in the agent's own chat. An approved email is sent by the agent, or by Atriveo from the user's Gmail.
+// in the agent's own chat. An approved email is sent by the agent (the default), or by Atriveo from the user's Gmail when asked.
 //
 //   Agents (MCP door and the /agent page): find_person, add_person, log_event, list_follow_ups_due, list_first_messages_due,
 //                                          ask_approval, check_approval, record_chat_approval, mark_sent
@@ -9,6 +9,8 @@
 //                                          GET  /agent-workflow/conversations   the saved conversations (?q=&with=&agent=&person=)
 //                                          GET  /agent-workflow/conversation    one conversation, word for word, with its links
 //                                          POST /agent-workflow/decide    approve | skip | undo (one draft)
+//                                          GET  /agent-workflow/picks     today's approved picks and skips (Today's order)
+//                                          POST /agent-workflow/picks     approve | skip | undo (a list of picks: scripts/agent-picks.mjs)
 //   Phone:                                 tickAgentDrafts() pushes each new draft once (push-events.mjs)
 //   Gmail:                                 startAgentSender() sends approved emails Atriveo sends, after a 60 s undo window
 //
@@ -24,6 +26,7 @@ import { listReminders } from "./network-reminders.mjs";
 import { sameCompany } from "./network-jobs.mjs";
 import { loadAppliedRows } from "./applied-history.mjs";
 import { conversationDetail, conversationsAbout, conversationSummary, listConversations } from "./agent-conversations.mjs";
+import { decidePicks, picksBoard, todaysPicks } from "./agent-picks.mjs";
 
 export const DRAFTS = "agent_drafts";
 export const EVENTS = "agent_events";
@@ -138,7 +141,7 @@ export const WORKFLOW_TOOLS = [
         first_message: { type: "boolean", description: "true for a first message to someone nobody has written to yet. Atriveo refuses it if they were already in touch (then it is a follow-up)." },
         job_url: str(1000, { description: "The job this message is about: its posting link (job_url from list_first_messages_due)." }),
         job_resume: { type: "boolean", description: "Attach the resume Atriveo built for job_url. Email only; Atriveo sends it from the user's Gmail." },
-        send_by: { type: "string", enum: ["atriveo", "agent"], description: "Email only: who sends it once approved. atriveo = Atriveo, from the user's Gmail, as a new email (not inside an existing thread). agent = you. Default: atriveo for a first email when Gmail is connected, otherwise you. The user can change it." },
+        send_by: { type: "string", enum: ["atriveo", "agent"], description: "Email only: who sends it once approved. atriveo = Atriveo, from the user's Gmail, as a new email (not inside an existing thread). agent = you. Default: you (agent). The user can change it." },
       },
       required: ["person_id", "channel", "text", "why"],
       additionalProperties: false,
@@ -538,12 +541,13 @@ async function run(db, name, args, ctx, deps, now) {
     const attach = await resolveAttach(db, args, deps, job);
     let sendBy = "agent";
     if (args.channel === "gmail") {
-      const st = attach?.job_url || args.send_by === "atriveo" || (!args.send_by && kind === "first") ? await mailStatus(db, deps) : null;
+      // The agent sends approved emails (Dec 10); Atriveo sends only when asked, or for the resume it built for the job.
+      const st = attach?.job_url || args.send_by === "atriveo" ? await mailStatus(db, deps) : null;
       if (attach?.job_url) {
         if (args.send_by === "agent") fail("bad_request", "Only Atriveo can send the resume it built for a job.", "Leave send_by out, or attach a resume you built (custom_id) and send it yourself.");
         if (!st.connected) fail("gmail_not_connected", "The user's Gmail isn't connected to Atriveo, so Atriveo can't send the job's resume.", "Attach a resume built with build_resume_from_jd (custom_id) instead, and send it yourself after approval.");
         sendBy = "atriveo";
-      } else if (args.send_by === "atriveo" || (!args.send_by && kind === "first" && st?.connected)) sendBy = "atriveo";
+      } else if (args.send_by === "atriveo") sendBy = "atriveo";
       if (sendBy === "atriveo" && (!p.email || !subject)) {
         if (args.send_by === "atriveo" || attach?.job_url) fail("bad_request", !p.email ? `Atriveo needs ${p.name}'s email address to send it.` : "Atriveo needs a subject to send it.", "Add what is missing and call again.");
         sendBy = "agent";
@@ -649,10 +653,11 @@ export async function workflowBoard(db, { now = new Date(), deps = {} } = {}) {
   ]);
   const ids = [...new Set([...drafts, ...sent, ...events].map((x) => x.personId).filter(Boolean))];
   const people = new Map((await db.collection("network_people").find({ _id: { $in: ids } }).toArray()).map((p) => [p._id, p]));
-  const [{ inviteNoteLimit }, gmail, firsts, convo] = await Promise.all([
+  const [{ inviteNoteLimit }, gmail, firsts, convo, picks] = await Promise.all([
     workflowSettings(db), mailStatus(db, deps),
     db.collection(DRAFTS).find({ kind: "first", status: { $in: ["pending", "approved", "sent"] }, createdAt: { $gte: weekAgo }, company: { $type: "string" } }, { projection: { company: 1, personId: 1 } }).toArray(),
     conversationSummary(db, { now }),
+    picksBoard(db, { now }),
   ]);
   const weekAt = (company) => new Set(firsts.filter((f) => sameCompany(f.company, company)).map((f) => f.personId)).size;
 
@@ -682,6 +687,7 @@ export async function workflowBoard(db, { now = new Date(), deps = {} } = {}) {
     agents: calls.map((c) => ({ agent: c._id, lastAt: c.lastAt, calls: c.calls })).sort((a, b) => b.lastAt.localeCompare(a.lastAt)),
     gmail: { connected: gmail.connected, from: gmail.from },
     ...convo,
+    ...picks,
   };
 }
 
@@ -827,7 +833,7 @@ export async function ensureWorkflowIndexes(db) {
 
 /** GET /agent-workflow and POST /agent-workflow/decide (the console, behind the dashboard token). */
 export async function handleAgentWorkflow(req, res, url, opts = {}) {
-  if (!["/agent-workflow", "/agent-workflow/decide", "/agent-workflow/person", "/agent-workflow/conversations", "/agent-workflow/conversation"].includes(url.pathname)) return false;
+  if (!["/agent-workflow", "/agent-workflow/decide", "/agent-workflow/person", "/agent-workflow/conversations", "/agent-workflow/conversation", "/agent-workflow/picks"].includes(url.pathname)) return false;
   const send = (code, body) => { res.writeHead(code, { "Content-Type": "application/json", "Cache-Control": "no-store" }); res.end(JSON.stringify(body)); };
   try {
     if (!opts.withDb) throw new NetworkError("MONGO_URI not configured");
@@ -853,12 +859,16 @@ export async function handleAgentWorkflow(req, res, url, opts = {}) {
       send(200, { ok: true, ...out });
       return true;
     }
-    if (req.method === "POST" && url.pathname === "/agent-workflow/decide") {
+    if (req.method === "GET" && url.pathname === "/agent-workflow/picks") {
+      send(200, { ok: true, ...(await opts.withDb((db) => todaysPicks(db))) });
+      return true;
+    }
+    if (req.method === "POST" && (url.pathname === "/agent-workflow/decide" || url.pathname === "/agent-workflow/picks")) {
       let raw = "";
       for await (const c of req) { raw += c; if (raw.length > 60_000) { send(413, { ok: false, error: "Too large" }); return true; } }
       let body;
       try { body = JSON.parse(raw || "{}"); } catch { send(400, { ok: false, error: "Bad JSON" }); return true; }
-      const out = await opts.withDb((db) => decideDraft(db, body, new Date(), opts));
+      const out = await opts.withDb((db) => url.pathname === "/agent-workflow/picks" ? decidePicks(db, body, new Date(), NetworkError) : decideDraft(db, body, new Date(), opts));
       send(200, { ok: true, ...out });
       return true;
     }
