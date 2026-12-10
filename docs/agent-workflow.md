@@ -169,6 +169,7 @@ On https://apply.atriveo.com/agent, Dots uses **People & messages**:
   - their last contacts
   - **Log what happened**, with the date and time as shown in Gmail or LinkedIn, e.g. `2026-12-09 10:44 AM` in New York time
   - **Draft a message for the user to approve**
+- **Conversations** (/agent/conversations): save every conversation word for word; see [agent-conversations.md](agent-conversations.md#on-the-agent-page-dots). A person's page and a draft's page link to the form with that person (and draft) filled in.
 - **A draft's page:** its status. "Waiting for the user. Do not send it." stays until you decide. While it waits, Dots can press **The user approved it in my chat**, with your words exactly and the final text.
 
 ## Data

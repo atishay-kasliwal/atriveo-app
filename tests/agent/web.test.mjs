@@ -308,3 +308,71 @@ test('First messages on the page: the jobs applied to this week, a person opened
   const doc = await db.collection('agent_drafts').findOne({ personId: id });
   assert.deepEqual([doc.kind, doc.form, doc.channel, doc.company, doc.job.title], ['first', 'invite', 'linkedin', 'Northwind Labs', 'Backend Engineer']);
 });
+
+test('Conversations on the page: paste word for word, saved with dates and links, saving again adds only new ones, search, bad pastes refused', async (t) => {
+  const { open, signIn, cookieFrom, db } = await setup(t);
+  const cookie = cookieFrom(await signIn());
+  const empty = await (await open('/agent/conversations', { cookie })).text();
+  assert.match(empty, /aria-current="page">Conversations/);
+  assert.match(empty, /Nothing saved yet/);
+  assert.match(empty, /<strong>dots<\/strong> for you/, 'the guide names the agent');
+  const token = /name="token" value="([^"]+)"/.exec(empty)[1];
+  assert.match(await (await open('/agent/people', { cookie })).text(), /save each conversation<\/strong> word for word/);
+
+  const added = await open('/agent/people/add', { cookie, method: 'POST', form: { token, name: 'Priya Raman', role: 'Senior Recruiter', company: 'Northwind Labs', linkedin: 'https://www.linkedin.com/in/priya-raman-test/' } });
+  const id = added.headers.get('location').split('/').pop();
+  assert.ok((await (await open(`/agent/person/${id}`, { cookie })).text()).includes(`/agent/conversations?person=${id}#save`), 'the person page links to the form');
+  const form = await (await open(`/agent/conversations?person=${id}`, { cookie })).text();
+  assert.match(form, /id="about">About <strong>Priya Raman<\/strong> \(Northwind Labs\)/);
+  assert.match(form, new RegExp(`name="person_id" value="${id}"`));
+  assert.match(form, /<option value="linkedin" selected>/, 'she is on LinkedIn');
+
+  // A forged form, a paste that isn't messages, and an empty message are refused, and say how to fix it.
+  assert.equal((await open('/agent/conversations/save', { cookie, method: 'POST', form: { token: 'nope', kind: 'chat', summary: 's', messages: '[] user: hi' } })).status, 403);
+  const bad = await (await open('/agent/conversations/save', { cookie, method: 'POST', form: { token, kind: 'chat', title: 'x', summary: 's', messages: 'hello there\n[] user: hi' } })).text();
+  assert.match(bad, /Couldn&#39;t read the messages/); assert.match(bad, /Line 1 doesn&#39;t start a message/); assert.match(bad, /fix it and press the button again/);
+  assert.match(await (await open('/agent/conversations/save', { cookie, method: 'POST', form: { token, kind: 'chat', title: 'x', summary: 's', messages: '[] user: hi\n[] Priya Raman:   ' } })).text(), /The message from Priya Raman on line 2 is empty/);
+  assert.equal(await db.collection('agent_conversations').countDocuments(), 0);
+
+  const key = 'https://www.linkedin.com/messaging/thread/abc-test/';
+  const messages = '[2026-12-09 5:12 PM] Priya Raman: Hi Atishay! Could you send me your resume?\nAlso, are you free this week?\n\n[2026-12-09 6:00 PM] user: Hi Priya, attached!\n[] dots: Logged it.';
+  const first = { token, kind: 'linkedin', conversation_key: key, title: 'Priya Raman (Northwind Labs) asks for a resume', summary: 'Priya asked for a resume; the user sent the SWE one.', messages, person_id: id, companies: 'Northwind Labs, Globex', track: 'software-engineer', custom_id: 'abcdef0123' };
+  const saved = await open('/agent/conversations/save', { cookie, method: 'POST', form: first });
+  assert.equal(saved.status, 200);
+  const page = await saved.text();
+  assert.match(page, /id="saved-note"[^>]*>Saved: 3 messages\./);
+  assert.match(page, /Saved, but:.*abcdef0123: no such resume/s, 'a link it could not make is shown');
+  assert.match(page, /Wed, Dec 9, 2026, 5:12 PM/, 'each message with its date');
+  assert.match(page, /Could you send me your resume\?\nAlso, are you free this week\?<\/pre>/, 'a message goes on over lines');
+  assert.match(page, /<strong>The user<\/strong>/);
+  assert.ok(page.includes(`href="/agent/person/${id}">Priya Raman</a>`));
+  for (const chip of ['Northwind Labs', 'Globex', 'Software Engineer resume']) assert.ok(page.includes(`<span class="chip">${chip}</span>`), chip);
+
+  const doc = await db.collection('agent_conversations').findOne({});
+  assert.deepEqual([doc.scope, doc.key, doc.with, doc.channel, doc.agents], ['thread', key, 'others', 'linkedin', ['dots']]);
+  assert.deepEqual(doc.messages.map((m) => [m.from, m.role, m.at ?? null]), [['Priya Raman', 'them', '2026-12-09T22:12:00.000Z'], ['user', 'user', '2026-12-09T23:00:00.000Z'], ['dots', 'agent', null]]);
+  assert.equal(doc.messages[0].text, 'Hi Atishay! Could you send me your resume?\nAlso, are you free this week?');
+  assert.ok(doc.links.people.some((p) => p.id === id));
+
+  // The whole thread again with one more message, by its link: only the new one is added, to the same record.
+  const again = await (await open('/agent/conversations/save', { cookie, method: 'POST', form: { ...first, custom_id: '', messages: `${messages}\n[2026-12-10 9:15 AM] Priya Raman: Tuesday 2 PM works.` } })).text();
+  assert.match(again, /Added 1 new message, 3 already saved\./);
+  // From its page (conversation_id): nothing new.
+  const cv = doc._id;
+  const fromPage = await (await open(`/agent/conversation/${cv}`, { cookie })).text();
+  assert.ok(fromPage.includes(`name="conversation_id" value="${cv}"`)); assert.match(fromPage, /name="kind" value="linkedin"/);
+  assert.match(await (await open('/agent/conversations/save', { cookie, method: 'POST', form: { token, conversation_id: cv, kind: 'linkedin', summary: 'Tuesday 2 PM is set.', messages: '[2026-12-10 9:15 AM] Priya Raman: Tuesday 2 PM works.' } })).text(), /Nothing new: every message was already saved/);
+  const after = await db.collection('agent_conversations').find({}).toArray();
+  assert.deepEqual([after.length, after[0].messageCount, after[0].summary], [1, 4, 'Tuesday 2 PM is set.']);
+
+  // The user's chat with this agent is its own record.
+  await open('/agent/conversations/save', { cookie, method: 'POST', form: { token, kind: 'chat', title: 'Reply to Priya', summary: 'The user approved the reply.', messages: '[2026-12-10 9:20 AM] user: yes send it' } });
+  assert.equal((await db.collection('agent_conversations').findOne({ with: 'user' })).scope, 'chat:dots');
+
+  // Search, and the list about one person.
+  const found = await (await open('/agent/conversations?q=tuesday', { cookie })).text();
+  assert.ok(found.includes(`/agent/conversation/${cv}`)); assert.match(found, /Matching “tuesday”/); assert.doesNotMatch(found, /Reply to Priya/);
+  assert.ok((await (await open(`/agent/conversations?person=${id}`, { cookie })).text()).includes(`/agent/conversation/${cv}`));
+  assert.match(await (await open('/agent/conversations?q=nothing-like-this', { cookie })).text(), /Nothing saved matches/);
+  assert.equal((await open('/agent/conversation/cv_0000000000000000', { cookie })).status, 404);
+});

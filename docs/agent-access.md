@@ -86,6 +86,7 @@ Some agents can't connect to an MCP server at all. Dots (a ChatGPT Plus "Dot") i
   - **Resumes already built**, searchable by company and title.
   - **Build a resume for a job description**: the whole text, company, exact title. **Build** opens a page that checks back every 5 seconds until the PDF is ready to download, or shows why it failed.
 - **People & messages** (/agent/people): find or add a person, log what happened, draft a message for the user to approve, and send only what is under *Approved, ready to send* ([agent-workflow.md](agent-workflow.md#agents-in-a-browser-dots)).
+- **Conversations** (/agent/conversations): save a conversation word for word with a summary, add to one saved before, search them, and read one ([agent-conversations.md](agent-conversations.md#on-the-agent-page-dots)).
 - **Builds run in the background.** A build can take longer than one web request may last (Cloudflare cuts off at about 100 s), so the page starts the build and checks the job (Mongo `agent_web_jobs`, kept a day).
 - **Same tools as the MCP door:** the same checks, the same call log (under the agent's name) and the same build queue. On a refusal the page says to stop. A form mistake, like a too-short description, says to fix it and build again.
 - **Cancelling:** sessions are listed and cancelled with `agent-oauth-admin.mjs` (`revoke dots`). The agent's browser goes back to the sign-in page at once.

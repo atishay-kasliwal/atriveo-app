@@ -45,13 +45,14 @@ const ICON = {
   search: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>',
   spark: '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5 13.9 9a1.6 1.6 0 0 0 1.1 1.1l6.5 1.9-6.5 1.9a1.6 1.6 0 0 0-1.1 1.1L12 21.5 10.1 15A1.6 1.6 0 0 0 9 13.9L2.5 12 9 10.1A1.6 1.6 0 0 0 10.1 9Z"/></svg>',
 };
-type Section = "resumes" | "people" | "first";
+type Section = "resumes" | "people" | "first" | "conversations";
 function topBar(agent?: string, app = false, section: Section = "resumes") {
   const who = agent ? `<div class="who"><span class="pill"><i></i>${esc(agent)}</span><form method="post" action="/agent/signout"><button type="submit" class="ghost sm">Sign this agent out</button></form></div>` : "";
-  const name = app ? `<h1>${section === "people" ? "People &amp; messages" : section === "first" ? "First messages" : "Atriveo resumes"}</h1>` : "<b>Atriveo</b>";
-  // The parts of the desk: resumes, people & messages, first messages (docs/agent-workflow.md).
+  const name = app ? `<h1>${section === "people" ? "People &amp; messages" : section === "first" ? "First messages" : section === "conversations" ? "Conversations" : "Atriveo resumes"}</h1>` : "<b>Atriveo</b>";
+  // The parts of the desk: resumes, people & messages, first messages, conversations (docs/agent-workflow.md,
+  // docs/agent-conversations.md).
   const cur = (x: Section) => (section === x ? ' aria-current="page"' : "");
-  const sw = agent ? `<nav class="sw" aria-label="Desk"><a href="/agent"${cur("resumes")}>Resumes</a><a href="/agent/people"${cur("people")}>People &amp; messages</a><a href="/agent/first"${cur("first")}>First messages</a></nav>` : "";
+  const sw = agent ? `<nav class="sw" aria-label="Desk"><a href="/agent"${cur("resumes")}>Resumes</a><a href="/agent/people"${cur("people")}>People &amp; messages</a><a href="/agent/first"${cur("first")}>First messages</a><a href="/agent/conversations"${cur("conversations")}>Conversations</a></nav>` : "";
   return `<header class="top"><a class="brand" href="/agent"><span class="mark">A</span>${name}<small>Agent desk</small></a>${sw}${who}</header>`;
 }
 function html(title: string, body: string, { status = 200, refresh, cookie, agent, app, section }: { status?: number; refresh?: number; cookie?: string; agent?: string; app?: boolean; section?: Section } = {}) {
@@ -143,6 +144,8 @@ li .stop{padding:4px 9px;font-size:12px}
 .sw a[aria-current]{background:var(--raise);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line2)}
 .desk.three{grid-template-columns:minmax(260px,.9fr) 1.1fr 1.3fr}
 .desk.first{grid-template-columns:minmax(260px,.9fr) 1.5fr 1fr}
+.desk.convs{grid-template-columns:minmax(250px,.8fr) 1.35fr 1fr}
+.desk.conv{grid-template-columns:minmax(260px,.9fr) 1.4fr 1fr}
 .list li.job{flex-direction:column;align-items:stretch}
 .list.inner{margin:8px 0 0}.list.inner li{background:var(--field)}
 .list .link{display:block;overflow-wrap:anywhere;white-space:normal}
@@ -154,7 +157,7 @@ li .stop{padding:4px 9px;font-size:12px}
 h3.sub{margin:20px 0 0;font-size:13px;font-weight:600;color:var(--fg2)}
 /* Narrow screens: one panel at a time, picked with the tabs (no script: the links target the panels). */
 @media (max-width:1100px){
-.desk{grid-template-columns:1fr;padding:10px 10px 0}
+.desk,.desk.three,.desk.first,.desk.convs,.desk.conv{grid-template-columns:1fr;padding:10px 10px 0}
 .desk>.panel{display:none}
 .desk>.panel:target,.desk:not(:has(.panel:target))>#general{display:flex}
 .tabs{flex:none;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
@@ -167,6 +170,16 @@ h3.sub{margin:20px 0 0;font-size:13px;font-weight:600;color:var(--fg2)}
 .shell:has(.panel:target) .tabs a[href="#general"]{color:var(--muted);background:var(--panel);box-shadow:inset 0 0 0 1px var(--edge)}
 .shell:has(#guide:target) .tabs a[href="#guide"],.shell:has(#general:target) .tabs a[href="#general"],.shell:has(#custom:target) .tabs a[href="#custom"],.shell:has(#build:target) .tabs a[href="#build"]{color:var(--fg);background:var(--raise);box-shadow:inset 0 0 0 1px var(--line2)}
 }
+.rules code,.example{font:12px/1.5 var(--mono);color:var(--fg);overflow-wrap:anywhere}
+.rules code{padding:1px 5px;border-radius:5px;background:var(--field);box-shadow:inset 0 0 0 1px var(--line2)}
+.example{display:block;margin:6px 0 0;padding:8px 10px;border-radius:8px;background:var(--field);box-shadow:inset 0 0 0 1px var(--line2);white-space:pre-wrap}
+.cm{margin:0 0 14px}.cm-head{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;font-size:13px}.cm .msg{margin:6px 0 0}.cm.user .msg{background:var(--raise)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+.chip{display:inline-flex;align-items:center;min-height:26px;padding:2px 10px;border-radius:999px;background:var(--raise);box-shadow:inset 0 0 0 1px var(--edge);font-size:12px;color:var(--fg2);text-decoration:none;overflow-wrap:anywhere}
+a.chip:hover{color:var(--fg);box-shadow:inset 0 0 0 1px var(--line2)}
+.sumtext{white-space:pre-wrap;margin:10px 0 0;color:var(--fg2);font-size:13px}
+textarea.short{flex:none;min-height:80px}
+@media (max-width:720px){.top{flex-wrap:wrap;height:auto;min-height:56px;padding-top:8px;padding-bottom:8px;row-gap:8px}.sw{order:3;width:100%;overflow-x:auto;scrollbar-width:none}.sw a{white-space:nowrap}}
 @media (max-width:520px){.top{padding:0 12px}.who .ghost{padding:0 9px}.two{grid-template-columns:1fr}}
 </style>
 <body><main class="shell">${topBar(agent, app, section)}${app ? body : `<div class="solo">${body}</div>`}</main></body></html>`, { status, headers });
@@ -177,6 +190,7 @@ const RULES = `<ol class="rules">
 <li><strong>They sent a job description:</strong> first look in <em>Resumes already built</em> for the same company and role. If none, paste the <strong>whole</strong> job description (never a summary) with the company and the exact role title under <em>Build a resume for a job description</em>, press <em>Build</em>, wait on the next page (it refreshes by itself, usually under a minute), then download it.</li>
 <li><strong>If anything shows an error in red:</strong> do not send any resume, not even a general one. Tell the user what it said and stop.</li>
 <li>Never invent a company or role title. Never change a resume's words.</li>
+<li>At the end, save the conversation word for word on <a href="/agent/conversations">Conversations</a>.</li>
 </ol>`;
 
 function signInPage(note = "") {
@@ -283,6 +297,7 @@ const MESSAGE_RULES = `<ol class="rules">
 <li>Send only what is under <em>Approved, ready to send</em>, with exactly that text (the user may have edited it), then press <strong>I sent exactly this</strong>.</li>
 <li>Skipped means do not send. <strong>If anything shows an error in red:</strong> send nothing and tell the user.</li>
 <li><strong>First messages</strong> (recruiters, hiring managers, referrals after the user applies): use the <a href="/agent/first">First messages</a> page. Never mention Atriveo in any message.</li>
+<li><strong>At the end, save each conversation</strong> word for word on <a href="/agent/conversations">Conversations</a>: your chat with the user, and every thread you read or wrote in.</li>
 </ol>`;
 
 function draftBlock(d: DraftOut, token: string, name = "") {
@@ -347,6 +362,7 @@ async function personPage(env: Env, s: Session, id: string, note = "", url?: URL
 <div class="pb">${note}
 ${p.pending_draft ? `<p class="pick">A draft for ${esc(p.name)} is waiting for the user: <a href="/agent/draft/${esc(p.pending_draft)}">see it</a>. A new one replaces it.</p>` : ""}
 <h3 class="sub">Last contacts</h3>${history ? `<ul class="list">${history}</ul>` : '<p class="empty">Nothing yet.</p>'}
+<p class="gap"><a class="button sm ghost" id="save-conv" href="/agent/conversations?person=${esc(encodeURIComponent(id))}#save">Save a conversation with ${esc(p.name)}</a></p>
 <p class="gap"><a class="back" href="/agent/people">← People &amp; messages</a></p></div></section>
 
 <section class="panel" id="log"><div class="ph"><span class="num">1</span><div><h2>Log what happened</h2><p>So Atriveo keeps the whole story.</p></div></div>
@@ -393,6 +409,7 @@ ${d.channel === "gmail" ? `<div class="field"><label for="c-subject">Email subje
   const box = d.status === "approved" && !atriveo ? draftBlock(d, token, name) : `<div class="${d.status === "pending" ? "pick" : d.status === "sent" || atriveo ? "ok" : "stop"}" id="status"><strong>${esc(atriveo ? ATRIVEO_SENDS : STATUS_TEXT[d.status] || d.status)}</strong></div>
 ${d.subject ? `<p class="muted" style="margin:12px 0 0">Subject: <strong>${esc(d.subject)}</strong></p>` : ""}<pre class="msg">${esc(d.text)}</pre>${chatForm}`;
   return html("Draft · Atriveo", `<div class="center" style="max-width:560px"><h1>Draft for ${esc(name || "someone")}</h1><p class="lead">${formName(d)}${d.kind === "first" ? " · first message" : ""}${d.job ? ` · ${esc(d.job.title)} at ${esc(d.job.company)}` : ""} · <span class="when">written ${esc(when(d.created_at))}</span></p><div class="card">${box}</div>
+<p><a class="button sm ghost" id="save-conv" href="/agent/conversations?person=${esc(encodeURIComponent(d.person_id))}&amp;draft=${esc(d.draft_id)}#save">Save the conversation about this draft</a></p>
 <a class="back" href="/agent/person/${esc(d.person_id)}">← Back to ${esc(name || "the person")}</a></div>`, { agent: s.agent, section: "people" });
 }
 
@@ -413,12 +430,150 @@ ${j.people_you_know_there.length ? `<ul class="list inner">${j.people_you_know_t
 <li>LinkedIn invite notes have at most ${esc(data?.invite_note_limit ?? 200)} characters. If you send an invite without a note, log "invite sent" and write after they accept.</li>
 <li>Ask the user in your chat, as always. If Atriveo sends the email (the user's Gmail), do not send it yourself.</li>
 <li>At most ${jobs[0]?.limit ?? 20} people per company per week. A red error means: send nothing and tell the user.</li>
+<li>At the end, save your chat with the user on <a href="/agent/conversations">Conversations</a>.</li>
 </ol><p class="whoami">Signed in as agent <strong>${esc(s.agent)}</strong>.</p></div></aside>
 <section class="panel" id="jobs"><div class="ph"><span class="num">${jobs.length}</span><div><h2>Jobs the user applied to this week</h2><p>Newest first.</p></div></div>
 <div class="pb">${failed(r) ? stopBox(sc(r)) : jobRows ? `<ul class="list">${jobRows}</ul>` : '<p class="empty">No applications in the last 7 days.</p>'}</div></section>
 <section class="panel" id="new"><div class="ph"><span class="num">${fresh.length}</span><div><h2>People nobody has written to yet</h2><p>Added to the Network in the last 2 weeks.</p></div></div>
 <div class="pb">${fresh.length ? `<ul class="list">${fresh.map((k) => person(k)).join("")}</ul>` : '<p class="empty">Nobody right now.</p>'}</div></section>
 </div>`, { agent: s.agent, app: true, section: "first" });
+}
+
+// ─── Conversations (scripts/agent-conversations.mjs, docs/agent-conversations.md) ─
+
+interface ConvLinksOut { people: { person_id: string; name: string | null }[]; jobs: { job_url: string; title: string | null; company: string | null }[]; companies: string[]; resumes: { track?: string; custom_id?: string }[]; draft_ids: string[] }
+interface ConvMessageOut { from: string; role: string; text: string; at: string | null }
+interface ConvOut { conversation_id: string; agents: string[]; with: string; channel: string; title: string; summary: string; message_count: number; started_at: string | null; last_message_at: string | null; links: ConvLinksOut; earlier_messages?: number; messages?: ConvMessageOut[] }
+interface SavedOut { conversation_id: string; created: boolean; added_messages: number; skipped_messages: number; ignored?: Record<string, string>[]; warnings?: string[] }
+// "What it is" picks with and channel together.
+const CONV_KINDS: [string, string][] = [["chat", "My chat with the user"], ["gmail", "A Gmail thread"], ["linkedin", "A LinkedIn conversation"], ["other", "Somewhere else"]];
+const convKind = (c: ConvOut) => (c.with === "user" ? "Chat with the user" : c.channel === "gmail" ? "Gmail thread" : c.channel === "linkedin" ? "LinkedIn conversation" : "Conversation");
+const MAX_SAVE = 500; // messages in one save (the tool's limit); the rest goes in a second save
+const MAX_PASTE = 600_000; // characters pasted at once: the dashboard server takes 1 MB of JSON
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+function convRules(agent: string) {
+  return `<ol class="rules">
+<li><strong>Save every conversation</strong> at the end of each task: your chat with the user, and every Gmail or LinkedIn thread you read or wrote in.</li>
+<li>Paste the messages <strong>word for word</strong>, oldest first. Each message starts on a new line with the time in brackets and who said it:<span class="example">[2026-12-09 10:44 AM] Priya Raman: Could you send me your resume?
+[2026-12-09 11:02 AM] ${esc(agent)}: Sure, here it is.
+[] user: yes send it</span>The time is New York time, as Gmail, LinkedIn or your chat shows it. Leave the brackets empty if there is none. A message can go on over several lines.</li>
+<li>Who said it: <strong>user</strong> for the user, <strong>${esc(agent)}</strong> for you, otherwise the person's full name.</li>
+<li>Write a short summary yourself: what it was about, what was decided, what happens next. Never shorten the messages.</li>
+<li>Saving the same conversation again is safe: with the same link, or from its page, only new messages are added. So paste the whole conversation each time.</li>
+<li>Before writing to someone, search here for what was already said, by you or the other agent.</li>
+<li>If anything shows an error in red, tell the user.</li>
+</ol>`;
+}
+
+const MSG_HEAD = /^\[([^\]\n]{0,40})\][ \t]*([^:\n]{1,120}):[ \t]?(.*)$/;
+/** Pasted "[2026-12-09 10:44 AM] Priya Raman: text" lines as messages; a line without that start goes on with the message above. */
+function readMessages(raw: string): { messages: { from: string; text: string; at?: string }[]; problem?: string } {
+  const out: { from: string; at: string; lines: string[]; line: number }[] = [];
+  const lines = raw.replace(/\r\n?/g, "\n").split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const m = MSG_HEAD.exec(lines[i]);
+    if (m) { out.push({ at: m[1].trim(), from: m[2].trim(), lines: [m[3]], line: i + 1 }); continue; }
+    if (out.length) out[out.length - 1].lines.push(lines[i]);
+    else if (lines[i].trim()) return { messages: [], problem: `Line ${i + 1} doesn't start a message. Each message starts like this: [2026-12-09 10:44 AM] Priya Raman: Could you send me your resume?` };
+  }
+  if (!out.length) return { messages: [], problem: "Paste the messages, each starting like this: [2026-12-09 10:44 AM] Priya Raman: Could you send me your resume?" };
+  if (out.length > MAX_SAVE) return { messages: [], problem: `That is ${out.length} messages; save at most ${MAX_SAVE} at a time. Save the first ${MAX_SAVE}, then the rest from the conversation's page.` };
+  const messages = [];
+  for (const m of out) {
+    const text = m.lines.join("\n").trim();
+    if (!m.from) return { messages: [], problem: `The message on line ${m.line} doesn't say who said it.` };
+    if (!text) return { messages: [], problem: `The message from ${m.from} on line ${m.line} is empty.` };
+    messages.push({ from: m.from, text, ...(m.at ? { at: readWhen(m.at) } : {}) });
+  }
+  return { messages };
+}
+
+const convRow = (c: ConvOut) => `<li><span class="meta"><strong>${esc(c.title || "Untitled")}</strong><span>${esc(convKind(c))} · ${esc(c.agents.join(", "))} · ${plural(c.message_count, "message")}${c.last_message_at ? ` · <span class="when">${esc(when(c.last_message_at))}</span>` : ""}</span></span><a class="button sm ghost" href="/agent/conversation/${esc(c.conversation_id)}">Open</a></li>`;
+
+/** The links and resume fields both save forms share. */
+const aboutFields = (prefix: string) => `<div class="two" style="margin-top:12px"><div class="field"><label for="${prefix}-job">A job it is about (posting link)</label><input type="text" id="${prefix}-job" name="job_url" maxlength="1000"></div>
+<div class="field"><label for="${prefix}-companies">Companies (comma between them)</label><input type="text" id="${prefix}-companies" name="companies" maxlength="600"></div></div>
+<div class="two" style="margin-top:12px"><div class="field"><label for="${prefix}-track">A general resume that came up</label><select id="${prefix}-track" name="track">${options([["", "None"], ...TRACK_OPTIONS.slice(1)])}</select></div>
+<div class="field"><label for="${prefix}-custom">…or one built for a job (its id)</label><input type="text" id="${prefix}-custom" name="custom_id" maxlength="10"></div></div>`;
+
+async function conversationsPage(env: Env, s: Session, url: URL) {
+  const q = (url.searchParams.get("q") || "").trim().slice(0, 200);
+  const personId = /^[A-Za-z0-9_-]{1,64}$/.test(url.searchParams.get("person") || "") ? String(url.searchParams.get("person")) : "";
+  const draftId = /^dr_[a-f0-9]{16}$/.test(url.searchParams.get("draft") || "") ? String(url.searchParams.get("draft")) : "";
+  const [list, found] = await Promise.all([
+    call(env, s, "find_conversations", q.length >= 2 ? { query: q } : personId ? { person_id: personId } : {}),
+    personId ? call(env, s, "find_person", { query: personId }) : Promise.resolve(null),
+  ]);
+  const who = peopleOf(found).find((p) => p.person_id === personId);
+  const token = await formToken(env, s);
+  const convs = ((list && !failed(list) && sc(list)?.conversations) || []) as ConvOut[];
+  const kind = who ? (who.linkedin ? "linkedin" : who.email ? "gmail" : "chat") : "chat";
+  const heading = q.length >= 2 ? `Matching “${esc(q)}”` : who ? `About ${esc(who.name)}` : "Saved lately";
+  return html("Conversations · Atriveo", `<div class="desk convs stack">
+<aside class="panel guide" id="guide"><div class="ph"><div><h2>Keep every conversation</h2><p>Word for word, so the user and the other agent can read what was said.</p></div></div>
+<div class="pb">${convRules(s.agent)}<p class="whoami">Signed in as agent <strong>${esc(s.agent)}</strong>. What you save here is saved under that name.</p></div></aside>
+
+<section class="panel" id="save"><div class="ph"><div><h2>Save a conversation</h2><p>New, or more of one you saved before (same link).</p></div></div>
+<form method="post" action="/agent/conversations/save" class="pb fill"><input type="hidden" name="token" value="${esc(token)}">
+${who ? `<input type="hidden" name="person_id" value="${esc(who.person_id)}"><p class="pick" style="margin:0 0 12px" id="about">About <strong>${esc(who.name)}</strong>${who.company ? ` (${esc(who.company)})` : ""}${draftId ? " and the draft you opened" : ""}</p>` : ""}${draftId && who ? `<input type="hidden" name="draft_id" value="${esc(draftId)}">` : ""}
+<div class="two"><div class="field"><label for="v-kind">What it is</label><select id="v-kind" name="kind">${options(CONV_KINDS, kind)}</select></div>
+<div class="field"><label for="v-key">Its link (the Gmail thread, LinkedIn chat or your chat)</label><input type="text" id="v-key" name="conversation_key" maxlength="500"></div></div>
+<div class="field" style="margin-top:12px"><label for="v-title">Title</label><input type="text" id="v-title" name="title" maxlength="160" placeholder="${who ? `${esc(who.name)}${who.company ? ` (${esc(who.company)})` : ""} asks for a resume` : "Priya Raman (Northwind Labs) asks for a resume"}"></div>
+<div class="field fillfield"><label for="v-messages">The messages, word for word, oldest first</label><textarea id="v-messages" name="messages" required maxlength="${MAX_PASTE}" placeholder="[2026-12-09 10:44 AM] Priya Raman: Could you send me your resume?"></textarea></div>
+<div class="field"><label for="v-summary">Summary: what it was about, what was decided, what happens next</label><textarea class="short" id="v-summary" name="summary" required maxlength="2000"></textarea></div>
+${aboutFields("v")}
+<button type="submit" class="wide">Save the conversation</button></form></section>
+
+<section class="panel" id="saved"><div class="ph"><span class="num">${convs.length}</span><div><h2>${heading}</h2><p>Yours and the other agent's, newest first.</p></div></div>
+<div class="pb"><form method="get" action="/agent/conversations#saved" class="bar"><div class="field"><label for="v-q">A name, company or words in it</label><input type="text" id="v-q" name="q" value="${esc(q)}" maxlength="200"></div><button type="submit">${ICON.search}Search</button></form>
+${failed(list) ? `<div class="gap">${stopBox(sc(list))}</div>` : convs.length ? `<ul class="list">${convs.map(convRow).join("")}</ul>` : `<p class="empty" id="no-convs">${q.length >= 2 || who ? "Nothing saved matches." : "Nothing saved yet."}</p>`}</div></section>
+</div>`, { agent: s.agent, app: true, section: "conversations" });
+}
+
+async function conversationPage(env: Env, s: Session, id: string, note = "") {
+  const r = await call(env, s, "find_conversations", { conversation_id: id });
+  if (failed(r)) return html("No such conversation · Atriveo", `<div class="center"><h1>No such conversation</h1>${stopBox(sc(r))}<p class="gap"><a class="back" href="/agent/conversations">← Conversations</a></p></div>`, { status: 404, agent: s.agent, section: "conversations" });
+  const c = sc(r) as unknown as ConvOut;
+  const token = await formToken(env, s);
+  const l = c.links;
+  const chips = [
+    ...l.people.map((p) => `<a class="chip" href="/agent/person/${esc(p.person_id)}">${esc(p.name || "Someone removed")}</a>`),
+    ...l.jobs.map((j) => `<a class="chip" href="${esc(j.job_url)}" rel="noreferrer">${esc(j.title ? `${j.title}${j.company ? ` · ${j.company}` : ""}` : j.job_url)}</a>`),
+    ...l.companies.map((x) => `<span class="chip">${esc(x)}</span>`),
+    ...l.resumes.map((x) => `<span class="chip">${esc(x.track ? `${TRACK_OPTIONS.find(([v]) => v === x.track)?.[1] ?? x.track} resume` : `Resume ${x.custom_id}`)}</span>`),
+    ...l.draft_ids.map((d) => `<a class="chip" href="/agent/draft/${esc(d)}">Draft</a>`),
+  ].join("");
+  const speaker = (m: ConvMessageOut) => (m.role === "user" ? "The user" : m.from);
+  const messages = (c.messages ?? []).map((m) => `<div class="cm ${esc(m.role)}"><div class="cm-head"><strong>${esc(speaker(m))}</strong>${m.at ? `<span class="when">${esc(when(m.at))}</span>` : ""}</div><pre class="msg">${esc(m.text)}</pre></div>`).join("");
+  return html(`${c.title} · Atriveo`, `<div class="desk conv stack">
+<section class="panel" id="about"><div class="ph"><div><h2>${esc(c.title || "Untitled")}</h2><p>${esc(convKind(c))} · saved by ${esc(c.agents.join(", "))}</p></div></div>
+<div class="pb">${note}
+<p class="muted" style="margin:0">${plural(c.message_count, "message")}${c.started_at ? ` · started <span class="when">${esc(when(c.started_at))}</span>` : ""}${c.last_message_at ? ` · last <span class="when">${esc(when(c.last_message_at))}</span>` : ""}</p>
+<h3 class="sub">Summary</h3><p class="sumtext">${esc(c.summary)}</p>
+<h3 class="sub">Linked to</h3>${chips ? `<div class="chips">${chips}</div>` : '<p class="empty">Nothing yet. Add a job, a company or a resume when you save again.</p>'}
+<p class="gap"><a class="back" href="/agent/conversations">← Conversations</a></p></div></section>
+
+<section class="panel" id="messages"><div class="ph"><span class="num">${c.message_count}</span><div><h2>Word for word</h2><p>Oldest first.${c.earlier_messages ? ` ${plural(c.earlier_messages, "earlier message")} not shown.` : ""}</p></div></div>
+<div class="pb">${messages || '<p class="empty">No messages.</p>'}</div></section>
+
+<section class="panel" id="more"><div class="ph"><div><h2>Save more of it</h2><p>Paste the whole conversation again: only new messages are added.</p></div></div>
+<form method="post" action="/agent/conversations/save" class="pb fill"><input type="hidden" name="token" value="${esc(token)}"><input type="hidden" name="conversation_id" value="${esc(c.conversation_id)}"><input type="hidden" name="kind" value="${esc(c.with === "user" ? "chat" : c.channel)}">
+<div class="field"><label for="m-title">Title</label><input type="text" id="m-title" name="title" maxlength="160" value="${esc(c.title)}"></div>
+<div class="field fillfield"><label for="m-messages">The messages, word for word, oldest first</label><textarea id="m-messages" name="messages" required maxlength="${MAX_PASTE}" placeholder="[2026-12-10 9:15 AM] Priya Raman: Tuesday works."></textarea></div>
+<div class="field"><label for="m-summary">Summary (replaces the one on the left)</label><textarea class="short" id="m-summary" name="summary" required maxlength="2000">${esc(c.summary)}</textarea></div>
+${aboutFields("m")}
+<button type="submit" class="wide">Save</button></form></section>
+</div>`, { agent: s.agent, app: true, section: "conversations" });
+}
+
+/** What a save did, above the conversation: new and already-saved messages, links it couldn't make, times it couldn't read. */
+function savedNote(r: SavedOut) {
+  const what = r.created ? `Saved: ${plural(r.added_messages, "message")}` : r.added_messages ? `Added ${plural(r.added_messages, "new message")}` : "Nothing new: every message was already saved";
+  const skipped = r.skipped_messages && r.added_messages ? `, ${r.skipped_messages} already saved` : "";
+  const ignored = (r.ignored ?? []).map((x) => { const { why, ...rest } = x; return `<li>${esc(Object.values(rest)[0])}: ${esc(why)}</li>`; }).join("");
+  const warnings = (r.warnings ?? []).map((w) => `<li>${esc(w)}</li>`).join("");
+  return `<p class="ok" id="saved-note" style="margin:0 0 12px">${what}${skipped}. The summary is updated.</p>${ignored || warnings ? `<div class="pick" style="margin:0 0 12px">Saved, but:<ul style="margin:4px 0 0;padding-left:18px">${ignored}${warnings}</ul></div>` : ""}`;
 }
 
 /** "2026-12-09 10:44 AM" (New York) or any ISO time, as ISO; empty stays empty. */
@@ -443,7 +598,7 @@ async function formArgs(request: Request, env: Env, s: Session, keys: string[]) 
   return args;
 }
 const badForm = (s: Session) => html("Bad request", `<div class="center"><h1>This form isn't valid</h1><p class="lead"><a href="/agent/people">Open People &amp; messages again</a></p></div>`, { status: 403, agent: s.agent, section: "people" });
-const resultPage = (s: Session, title: string, r: Called, back: string) => html(`${title} · Atriveo`, `<div class="center"><h1>${esc(title)}</h1>${failed(r) ? stopBox(sc(r)) : ""}<p class="gap"><a class="back" href="${esc(back)}">← Back</a></p></div>`, { agent: s.agent, section: "people" });
+const resultPage = (s: Session, title: string, r: Called, back: string, section: Section = "people") => html(`${title} · Atriveo`, `<div class="center"><h1>${esc(title)}</h1>${failed(r) ? stopBox(sc(r)) : ""}<p class="gap"><a class="back" href="${esc(back)}">← Back</a></p></div>`, { agent: s.agent, section });
 const see = (location: string) => new Response(null, { status: 303, headers: { Location: location, "Cache-Control": "no-store" } });
 
 // ─── Routes ─────────────────────────────────────────────────────────────────
@@ -469,6 +624,9 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
 
     if (path === "/agent/people" && request.method === "GET") return await peoplePage(env, s, url);
     if (path === "/agent/first" && request.method === "GET") return await firstPage(env, s);
+    if (path === "/agent/conversations" && request.method === "GET") return await conversationsPage(env, s, url);
+    const convMatch = /^\/agent\/conversation\/(cv_[a-f0-9]{16})$/.exec(path);
+    if (convMatch && request.method === "GET") return await conversationPage(env, s, convMatch[1]);
     const personMatch = /^\/agent\/person\/([A-Za-z0-9_-]{1,64})$/.exec(path);
     if (personMatch && request.method === "GET") return await personPage(env, s, personMatch[1], "", url);
     const draftMatch = /^\/agent\/draft\/(dr_[a-f0-9]{16})$/.exec(path);
@@ -504,6 +662,27 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
       const r = await call(env, s, "record_chat_approval", args);
       if (failed(r)) return resultPage(s, "Couldn't record the approval", r, `/agent/draft/${args.draft_id || ""}`);
       return see(`/agent/draft/${args.draft_id}`);
+    }
+    if (path === "/agent/conversations/save" && request.method === "POST") {
+      const raw = await formArgs(request, env, s, ["kind", "conversation_id", "conversation_key", "title", "summary", "messages", "person_id", "draft_id", "job_url", "companies", "track", "custom_id"]);
+      if (!raw) return badForm(s);
+      const back = raw.conversation_id ? `/agent/conversation/${raw.conversation_id}#more` : "/agent/conversations#save";
+      const read = readMessages(raw.messages || "");
+      if (read.problem) return resultPage(s, "Couldn't read the messages", { body: { result: { isError: true, structuredContent: { error: "bad_request", message: read.problem } } } }, back, "conversations");
+      const kind = raw.kind || "chat";
+      const companies = (raw.companies || "").split(/[,\n]/).map((x) => x.trim()).filter(Boolean).slice(0, 20);
+      const args: Record<string, unknown> = {
+        with: kind === "chat" ? "user" : "others", channel: kind, summary: raw.summary || "", messages: read.messages,
+        ...(raw.conversation_id ? { conversation_id: raw.conversation_id } : {}), ...(raw.conversation_key ? { conversation_key: raw.conversation_key } : {}), ...(raw.title ? { title: raw.title } : {}),
+        ...(raw.person_id ? { person_ids: [raw.person_id] } : {}), ...(raw.draft_id ? { draft_ids: [raw.draft_id] } : {}), ...(raw.job_url ? { job_urls: [raw.job_url] } : {}),
+        ...(companies.length ? { companies } : {}), ...(raw.track ? { tracks: [raw.track] } : {}), ...(raw.custom_id ? { custom_ids: [raw.custom_id] } : {}),
+      };
+      const r = await call(env, s, "save_conversation", args);
+      // Too large for the server (413) comes without a tool result, but with a message that says what to do.
+      if (!r.body.result && r.body.message) return resultPage(s, "Couldn't save it", { body: { result: { isError: true, structuredContent: { error: "bad_request", message: r.body.message } } } }, back, "conversations");
+      if (failed(r)) return resultPage(s, "Couldn't save it", r, back, "conversations");
+      const saved = sc(r) as unknown as SavedOut;
+      return await conversationPage(env, s, saved.conversation_id, savedNote(saved));
     }
     if (path === "/agent/sent" && request.method === "POST") {
       const args = await formArgs(request, env, s, ["draft_id", "sent_text"]);
