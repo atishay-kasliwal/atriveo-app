@@ -1,7 +1,7 @@
 /* Agents: one screen of widgets (WIDGETS in AgentWorkflowPage.tsx); everything opens in a pop-up. The page itself never
    scrolls; each widget, card, list and feed scrolls inside itself (nothing is cut off). Flat, no gradients, the app's tokens. */
 .rv-page.aw-page { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; background: var(--background); color: var(--foreground); }
-.aw-main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; width: min(1600px, 100%); margin: 0 auto; padding: 16px 24px 18px; box-sizing: border-box; }
+.aw-main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; width: 100%; margin: 0; padding: 16px 24px 18px; box-sizing: border-box; }
 
 .aw-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .aw-title h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; line-height: 1.15; }

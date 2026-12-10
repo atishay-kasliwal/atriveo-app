@@ -107,7 +107,7 @@ Clicking a person anywhere opens a pop-up with everything: messages both ways, n
 ### Rules
 
 - **Every time shown carries its date**, e.g. "Wed, Dec 9 · 10:44 AM" (New York time).
-- The page itself never scrolls; widgets and pop-ups scroll inside. Below 1180 px the widgets go two across (each spans 6 of 12 columns), below 900 px one under another (then the page scrolls, as on the phone).
+- The page uses the full width of the screen (24 px from each edge, like the header). It never scrolls; widgets and pop-ups scroll inside. Below 1180 px the widgets go two across (each spans 6 of 12 columns), below 900 px one under another (then the page scrolls, as on the phone).
 - Flat colours, no gradients.
 
 ### Adding a widget
