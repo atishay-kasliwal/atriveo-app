@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { MongoClient } from 'mongodb';
-import { staleBullets, staleFiles, rebuildStaleJobs } from '../../scripts/rebuild-stale-bullets.mjs';
+import { staleBullets, staleFiles, rebuildStaleJobs, stalePipeline } from '../../scripts/rebuild-stale-bullets.mjs';
 
 // After a bank change, the resumes that still print an old bullet (scripts/rebuild-stale-bullets.mjs). A made-up bank,
 // temporary folders and an in-memory Mongo; nothing is queued for real.
@@ -49,9 +49,22 @@ test('job resumes: stale ones are queued, applied and edited ones are only liste
     assert.deepEqual(queued, ['https://jobs.test/b']);
     assert.deepEqual([r.applied.map((x) => x.company), r.edited.map((x) => x.company)], [['c'], ['d']]);
     assert.equal(r.by_bullet['AC-3 retired'], 2);
+    queued.length = 0;
+    r = await rebuildStaleJobs(db, { bank, enqueue, pipelineVersion: '2.7.0' });
+    assert.deepEqual([r.stale, r.queued, queued.length], [4, 0, 0], 'selection changes remain report only');
+    r = await rebuildStaleJobs(db, { bank, enqueue, apply: true, pipelineVersion: '2.7.0' });
+    assert.deepEqual(queued.sort(), ['https://jobs.test/a', 'https://jobs.test/b']);
+    assert.deepEqual([r.applied.length, r.edited.length], [1, 1], 'selection rebuilds also protect applied jobs and edits');
 
     const master = path.join(root, 'general', 'Software Engineer'); fs.mkdirSync(master, { recursive: true });
     fs.writeFileSync(path.join(master, 'composition.json'), JSON.stringify(comp([{ ac_id: 'AC-2', text: 'Repaired 3 paths with 29 tests.' }])));
     assert.deepEqual(staleFiles(root, bank).map((x) => [x.kind, x.name, x.stale[0].why]), [['general', 'Software Engineer', 'reworded']]);
   } finally { await client.close(); await mongod.stop(); fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('a selection-rule version change is reportable even when all bullet wording is current', () => {
+  assert.deepEqual(stalePipeline({ pipeline_version: '2.6.1' }), []);
+  assert.deepEqual(stalePipeline({ pipeline_version: '2.7.0' }, '2.7.0'), []);
+  assert.equal(stalePipeline({ pipeline_version: '2.6.1' }, '2.7.0')[0].role, 'rules');
+  assert.match(stalePipeline({}, '2.7.0')[0].why, /unknown/);
 });

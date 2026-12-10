@@ -414,10 +414,9 @@ export function fillOnePage(compact, { bank, jd = "", track = null, render, meas
  */
 export function fillResumePage({ compact, skills, headerTitle, location, jd, track, general = false, measure = compileAndMeasure, bank = null }) {
   const full = bank || loadBank();
-  // A master resume's pinned bullets may come from another track's tested set (withPinnedEntries).
-  const trackBank = general
-    ? withPinnedEntries(bankForTrack(full, track || null), full, trackPins(track, undefined, { jd, general }))
-    : bankForTrack(full, track || null);
+  // Every build uses the approved set, including cross-track analytics bullets.
+  const pins = trackPins(track, undefined, { jd, general });
+  const trackBank = withPinnedEntries(bankForTrack(full, track || null), full, pins);
   const pool = track ? loadTracks().tracks?.[track]?.projects : null;
   // A project heading is its name and tools on one line; past about 82 characters (on a 7.5in line) the template shrinks the whole heading,
   // so a tools line made from the bullets keeps only as many tools as fit.
@@ -435,10 +434,10 @@ export function fillResumePage({ compact, skills, headerTitle, location, jd, tra
     return { ...p, stack: tools };
   }) });
   const render = (c) => assembleAcResume(fitTools(c), { headerTitle, skillsLines: skills, bank: trackBank, location });
-  const pinned = Object.keys(trackPins(track, undefined, { jd, general })?.projects || {});
+  const pinned = Object.keys(pins?.projects || {});
   const projects = enforceProjects(compact, trackBank, { jd, track, pool, pinned });
-  // A general (master) resume prints exactly its pinned projects; a job's resume may swap in a better-fitting one.
-  const chosen = chooseProjects(projects.compact, trackBank, { jd, track, keep: general ? pinned : [] });
+  // Page filling cannot replace the approved projects with a posting-based alternative.
+  const chosen = chooseProjects(projects.compact, trackBank, { jd, track, keep: pins?.name === "general" || general ? pinned : [] });
   const deduped = dropRepeatedFigures(chosen.compact);
   const third = addThirdOpenSource(deduped.compact, trackBank, { jd, track });
   const filled = fillOnePage(third.compact, { bank: trackBank, jd, track, render, measure });

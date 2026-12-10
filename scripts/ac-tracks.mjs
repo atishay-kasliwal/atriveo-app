@@ -47,13 +47,13 @@ export function bankForTrack(bank, track) {
  * A track's pinned bullet set for a posting (TRACKS.yaml tracks.<id>.pinned), or null. With a title and JD, the first
  * of `pinned_variants` whose rule matches wins: `when.min_signals` distinct `when.signals` words in the title + JD.
  * The chosen set carries its `name` ("default" for `pinned`).
- * A track's general (master) resume, built by scripts/general-resumes.mjs, uses `general_pinned` when the track has
- * one: its fields replace the default set's (e.g. only `projects`), and no variant applies.
+ * The approved selection (`general_pinned`, a legacy name) applies to every build.
+ * Its fields replace the default set and take priority over posting variants. Skills still tailor.
  */
-export function trackPins(track, doc = loadTracks(), { title = "", jd = "", general = false } = {}) {
+export function trackPins(track, doc = loadTracks(), { title = "", jd = "" } = {}) {
   const t = track ? doc.tracks?.[track] : null;
-  // A track without a tested set for job resumes (data analytics) may still pin its master resume.
-  if (general && t?.general_pinned) return { name: "general", ...(t.pinned || {}), ...t.general_pinned };
+  // Atishay, 2026-12-09: the approved master rules apply to every build.
+  if (t?.general_pinned) return { name: "general", ...(t.pinned || {}), ...t.general_pinned };
   if (!t?.pinned) return null;
   // Markdown-escaped JDs write "C\\+\\+": unescape before matching signals.
   const text = `${title}\n${jd}`.replace(/\\([+&#.*-])/g, "$1").toLowerCase();
@@ -66,8 +66,7 @@ export function trackPins(track, doc = loadTracks(), { title = "", jd = "", gene
 
 /**
  * A track's bank plus the entries a pinned set names that the track's tags leave out, with the pinned wordings. A
- * master-only set (general_pinned) may borrow another track's tested bullets (the data analytics master prints the data
- * science analytics set) without opening them to that track's job resumes.
+ * shared approved set may borrow another track's tested bullets (data analytics uses the data science analytics set).
  */
 export function withPinnedEntries(trackBank, fullBank, pins) {
   if (!pins) return trackBank;
