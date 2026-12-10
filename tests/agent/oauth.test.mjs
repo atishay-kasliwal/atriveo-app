@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import { SignJWT } from 'jose';
 import { MongoClient } from 'mongodb';
-import { handleAgentMcp, parseAgentKeys } from '../../scripts/agent-mcp.mjs';
+import { TOOLS, handleAgentMcp, parseAgentKeys } from '../../scripts/agent-mcp.mjs';
 import { agentForAccessToken, clearClientDocumentCache, handleAgentOAuth, makeConfig, oauthConfigFromEnv, redirectAllowed, revokeGrants } from '../../scripts/agent-oauth.mjs';
 
 // ChatGPT's sign-in, end to end: the dashboard server's OAuth routes and the agents' door on one test server, and the
@@ -154,7 +154,7 @@ test('ChatGPT end to end: authorize → sign in → Allow → code → tokens �
   assert.deepEqual([t1.token_type, t1.expires_in, t1.scope], ['Bearer', 3600, 'resumes']);
   const list = await mcp(t1.access_token);
   assert.equal(list.status, 200);
-  assert.equal((await list.json()).result.tools.length, 4);
+  assert.equal((await list.json()).result.tools.length, TOOLS.length);
   const grant = await db.collection('agent_oauth_tokens').findOne({});
   assert.deepEqual([grant.agent, grant.email, grant.clientId], ['chatgpt', ME, CHATGPT_ID]);
   assert.equal(JSON.stringify(grant).includes(t1.access_token), false, 'only hashes are stored');

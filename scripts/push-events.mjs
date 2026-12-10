@@ -68,6 +68,8 @@ export async function pollPushEvents(db, userId, { now = new Date(), send = send
   await tickLucky(db, { now, deliver: (id, notification) => deliverEvent(db, userId, id, notification, { now, send }) }).catch(() => {});
   // Open source: on Sundays, once, what the weekly check found for you to decide (scripts/open-source.mjs).
   await import('./open-source.mjs').then(({ tickOpenSourceWeek }) => tickOpenSourceWeek(db, { now, deliver: (id, notification) => deliverEvent(db, userId, id, notification, { now, send }) })).catch(() => {});
+  // Agent workflow: each new draft from Dots or Muse, once, so you can approve it from the phone (scripts/agent-workflow.mjs).
+  await import('./agent-workflow.mjs').then(({ tickAgentDrafts }) => tickAgentDrafts(db, { now, deliver: (id, notification) => deliverEvent(db, userId, id, notification, { now, send }) })).catch(() => {});
   // Loops: reminders for confirmed intentions that are still open (scripts/loops.mjs).
   await ensureLoopsIndexes(db).catch(() => {});
   await tickLoopReminders(db, userId, { now, send }).catch(() => {});

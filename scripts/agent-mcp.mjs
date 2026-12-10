@@ -1,16 +1,19 @@
 // The agents' door into Atriveo (docs/agent-access.md): Muse, Dots, ChatGPT and your personal agent call tools here
 // over MCP (Streamable HTTP, JSON responses, no sessions) at POST /integrations/agent/mcp. Each agent has its own key
-// (AGENT_KEYS="name:<sha256 of the key>,..."); a key never opens any dashboard route. Version 1 has the two resume
-// flows: reply with a general resume, and reply with a resume built for a job description. Every tool call is logged
+// (AGENT_KEYS="name:<sha256 of the key>,..."); a key never opens any dashboard route. Tools: the two resume
+// flows (reply with a general resume, or one built for a job description), and follow-ups and replies that wait for
+// the user's approval (scripts/agent-workflow.mjs). Every tool call is logged
 // in Mongo agent_calls (no job description text, no file).
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { AgentToolError } from "./agent-errors.mjs";
+import { runWorkflowTool, WORKFLOW_FLOWS, WORKFLOW_TOOL_NAMES, WORKFLOW_TOOLS } from "./agent-workflow.mjs";
 
 export const MCP_PATH = "/integrations/agent/mcp";
 export const FILE_PREFIX = "/integrations/agent/file/";
 export const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
-export const SERVER_VERSION = "1.0.0";
+export const SERVER_VERSION = "1.1.0";
 const PDF = "Atishay Kasliwal.pdf";
 const MAX_BODY = 200_000;
 const LINK_TTL_MS = 15 * 60 * 1000;
@@ -80,9 +83,7 @@ export function readFileLink({ secret, token, now = Date.now() }) {
 // ─── Tools ──────────────────────────────────────────────────────────────────
 
 /** A refusal the agent must act on: shown as a tool error with what to do next. */
-export class AgentToolError extends Error {
-  constructor(code, message, next) { super(message); this.code = code; this.next = next; }
-}
+export { AgentToolError };
 const STOP = "Do not send a resume. Tell the user what happened and wait.";
 
 const str = (max, extra = {}) => ({ type: "string", maxLength: max, ...extra });
@@ -133,6 +134,8 @@ export const TOOLS = [
     },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
+  // Follow-ups and replies: Dots and Muse keep the record and ask before anything is sent (scripts/agent-workflow.mjs).
+  ...WORKFLOW_TOOLS,
 ];
 // ChatGPT reads each tool's sign-in requirement from _meta.securitySchemes.
 for (const t of TOOLS) t._meta = { securitySchemes: [{ type: "oauth2", scopes: ["resumes"] }] };
@@ -167,6 +170,7 @@ const lower = (s) => String(s || "").trim().toLowerCase();
 
 /** Runs one tool. deps: { outRoot, generalResumes, pastedCollection, startPasted, listPasted, BuilderError, withDb, buildCap, linkSecret, publicUrl }. */
 export async function runTool(name, args, ctx, deps) {
+  if (WORKFLOW_TOOL_NAMES.has(name)) return runWorkflowTool(name, args, ctx, deps);
   const { outRoot, generalResumes } = deps;
   const generalFile = (track) => path.join(outRoot, "general", generalResumes[track].folder, PDF);
 
@@ -276,11 +280,13 @@ export const FLOWS = {
       "If build_resume_from_jd or get_resume_pdf returns an error: do not send any resume (not a general one either). Tell the user the reason and stop.",
     ],
   },
+  ...WORKFLOW_FLOWS,
 };
 const flowText = (f) => `${f.title}\nWhen: ${f.description}\n\n${f.steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}`;
 
 export const INSTRUCTIONS = [
-  "Atriveo holds the user's resumes. Use it when you reply to a recruiter or anyone else who needs the user's resume.",
+  "Atriveo holds the user's resumes and the record of the people the user talks to about jobs. Use it when you reply to a recruiter or anyone else who needs the user's resume, and to keep every conversation's record.",
+  "Never send a message for the user before the user approves it: ask_approval, then the user approves on Atriveo or in your chat (record_chat_approval with the user's own words), then check_approval. Send only the exact approved text, then mark_sent.",
   "Never change the words on a resume, never delete a resume, and never put another email on it.",
   "When a tool returns an error, follow its `next` field exactly.",
   "",
@@ -301,6 +307,8 @@ async function logCall(deps, entry) {
 function argSummary(name, args) {
   const a = { ...args };
   if (typeof a.jd === "string") { a.jdChars = a.jd.length; delete a.jd; }
+  // Messages stay in the drafts and Network, not in the call log.
+  for (const k of ["text", "sent_text", "their_message", "user_words"]) if (typeof a[k] === "string") { a[`${k}Chars`] = a[k].length; delete a[k]; }
   return a;
 }
 

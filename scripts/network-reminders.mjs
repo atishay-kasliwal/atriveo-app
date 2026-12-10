@@ -22,7 +22,8 @@ export function reminders({ people: all, sources, work = [] }, { today, snoozed 
   const out = [], t = dayNum(today);
   for (const p of people) {
     if (p.archived) continue;
-    const hist = p.history ?? [], last = hist[hist.length - 1];
+    // A note (yours, or "Added from LinkedIn") answers nobody: a reply is still waiting after one.
+    const hist = p.history ?? [], last = hist.filter((h) => h.type !== "note").pop();
     const lastMine = hist.filter((h) => CONTACT.has(h.type)).pop();
     if (last?.type === "reply" && (!lastMine || lastMine.at < last.at) && t - dayNum(last.at) >= REPLY_AFTER_DAYS) {
       const d = Math.round(t - dayNum(last.at));

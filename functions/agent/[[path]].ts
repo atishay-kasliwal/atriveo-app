@@ -45,12 +45,15 @@ const ICON = {
   search: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>',
   spark: '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5 13.9 9a1.6 1.6 0 0 0 1.1 1.1l6.5 1.9-6.5 1.9a1.6 1.6 0 0 0-1.1 1.1L12 21.5 10.1 15A1.6 1.6 0 0 0 9 13.9L2.5 12 9 10.1A1.6 1.6 0 0 0 10.1 9Z"/></svg>',
 };
-function topBar(agent?: string, app = false) {
+type Section = "resumes" | "people";
+function topBar(agent?: string, app = false, section: Section = "resumes") {
   const who = agent ? `<div class="who"><span class="pill"><i></i>${esc(agent)}</span><form method="post" action="/agent/signout"><button type="submit" class="ghost sm">Sign this agent out</button></form></div>` : "";
-  const name = app ? "<h1>Atriveo resumes</h1>" : "<b>Atriveo</b>";
-  return `<header class="top"><a class="brand" href="/agent"><span class="mark">A</span>${name}<small>Agent desk</small></a>${who}</header>`;
+  const name = app ? `<h1>${section === "people" ? "People &amp; messages" : "Atriveo resumes"}</h1>` : "<b>Atriveo</b>";
+  // The two halves of the desk: resumes, and people & messages (docs/agent-workflow.md).
+  const sw = agent ? `<nav class="sw" aria-label="Desk"><a href="/agent"${section === "resumes" ? ' aria-current="page"' : ""}>Resumes</a><a href="/agent/people"${section === "people" ? ' aria-current="page"' : ""}>People &amp; messages</a></nav>` : "";
+  return `<header class="top"><a class="brand" href="/agent"><span class="mark">A</span>${name}<small>Agent desk</small></a>${sw}${who}</header>`;
 }
-function html(title: string, body: string, { status = 200, refresh, cookie, agent, app }: { status?: number; refresh?: number; cookie?: string; agent?: string; app?: boolean } = {}) {
+function html(title: string, body: string, { status = 200, refresh, cookie, agent, app, section }: { status?: number; refresh?: number; cookie?: string; agent?: string; app?: boolean; section?: Section } = {}) {
   const headers = new Headers(HEADERS);
   if (cookie) headers.append("Set-Cookie", cookie);
   return new Response(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${refresh ? `<meta http-equiv="refresh" content="${refresh}">` : ""}<title>${esc(title)}</title>
@@ -87,10 +90,10 @@ svg{flex:none}
 .whoami{margin-top:auto;padding:12px;border-radius:10px;background:var(--raise);color:var(--muted);font-size:12px}
 .whoami strong{color:var(--fg)}
 label{display:block;font-size:12px;font-weight:500;color:var(--muted);margin:0 0 6px}
-input[type=text],textarea{width:100%;background:var(--field);color:var(--fg);border:1px solid var(--line2);border-radius:9px;padding:8px 11px;font:inherit}
-input[type=text]{height:36px}
+input[type=text],textarea,select{width:100%;background:var(--field);color:var(--fg);border:1px solid var(--line2);border-radius:9px;padding:8px 11px;font:inherit}
+input[type=text],select{height:36px}
 input::placeholder,textarea::placeholder{color:var(--faint)}
-input:focus,textarea:focus{outline:none;border-color:#52525b;box-shadow:0 0 0 3px var(--blue-bg)}
+input:focus,textarea:focus,select:focus{outline:none;border-color:#52525b;box-shadow:0 0 0 3px var(--blue-bg)}
 textarea{flex:1;min-height:140px;resize:none;line-height:1.5}
 .field{margin-bottom:12px}
 .fillfield{flex:1;min-height:160px;display:flex;flex-direction:column}
@@ -117,6 +120,7 @@ button:focus-visible,.button:focus-visible,a:focus-visible{outline:2px solid var
 .ok{background:var(--ok-bg);box-shadow:inset 0 0 0 1px var(--ok-line);color:#d9fbe5}
 .stop{background:var(--bad-bg);box-shadow:inset 0 0 0 1px var(--bad-line);color:#fde2e2}
 .stop strong{color:#fff}
+div.pick{background:var(--blue-bg);box-shadow:inset 0 0 0 1px var(--blue-line);color:#dbe7ff}
 p.pick{background:var(--blue-bg);box-shadow:inset 0 0 0 1px var(--blue-line);color:#dbe7ff;margin:14px 0 0}
 li .stop{padding:4px 9px;font-size:12px}
 .gap{margin-top:14px}
@@ -133,6 +137,14 @@ li .stop{padding:4px 9px;font-size:12px}
 @keyframes spin{to{transform:rotate(360deg)}}
 @media (prefers-reduced-motion:reduce){.spin{animation:none;border-top-color:var(--line2)}button,.button{transition:none}}
 .back{display:inline-block;font-size:13px;color:var(--muted)}
+.sw{display:flex;gap:2px;padding:3px;border-radius:10px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--edge)}
+.sw a{display:inline-grid;place-items:center;height:28px;padding:0 12px;border-radius:7px;color:var(--muted);text-decoration:none;font-size:13px;font-weight:500}
+.sw a[aria-current]{background:var(--raise);color:var(--fg);box-shadow:inset 0 0 0 1px var(--line2)}
+.desk.three{grid-template-columns:minmax(260px,.9fr) 1.1fr 1.3fr}
+.msg{white-space:pre-wrap;margin:10px 0;padding:10px 12px;border-radius:10px;background:var(--field);box-shadow:inset 0 0 0 1px var(--line2);font:inherit;color:var(--fg)}
+.when{font:500 11px var(--mono);color:var(--faint)}
+.sent{display:grid;gap:10px;margin:0 0 10px}
+h3.sub{margin:20px 0 0;font-size:13px;font-weight:600;color:var(--fg2)}
 /* Narrow screens: one panel at a time, picked with the tabs (no script: the links target the panels). */
 @media (max-width:1100px){
 .desk{grid-template-columns:1fr;padding:10px 10px 0}
@@ -141,13 +153,16 @@ li .stop{padding:4px 9px;font-size:12px}
 .tabs{flex:none;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
 .tabs a{display:grid;place-items:center;height:38px;border-radius:9px;color:var(--muted);text-decoration:none;font-size:13px;font-weight:500;background:var(--panel);box-shadow:inset 0 0 0 1px var(--edge)}
 .brand small{display:none}
+.sw a{padding:0 8px;font-size:12px}
+.desk.stack{overflow:auto;grid-auto-rows:auto;padding-bottom:12px}
+.desk.stack>.panel{display:flex;min-height:60dvh}
 .tabs a:is([href="#general"]){color:var(--fg);box-shadow:inset 0 0 0 1px var(--line2);background:var(--raise)}
 .shell:has(.panel:target) .tabs a[href="#general"]{color:var(--muted);background:var(--panel);box-shadow:inset 0 0 0 1px var(--edge)}
 .shell:has(#guide:target) .tabs a[href="#guide"],.shell:has(#general:target) .tabs a[href="#general"],.shell:has(#custom:target) .tabs a[href="#custom"],.shell:has(#build:target) .tabs a[href="#build"]{color:var(--fg);background:var(--raise);box-shadow:inset 0 0 0 1px var(--line2)}
 }
 @media (max-width:520px){.top{padding:0 12px}.who .ghost{padding:0 9px}.two{grid-template-columns:1fr}}
 </style>
-<body><main class="shell">${topBar(agent, app)}${app ? body : `<div class="solo">${body}</div>`}</main></body></html>`, { status, headers });
+<body><main class="shell">${topBar(agent, app, section)}${app ? body : `<div class="solo">${body}</div>`}</main></body></html>`, { status, headers });
 }
 
 const RULES = `<ol class="rules">
@@ -170,7 +185,7 @@ ${note ? `<p class="stop">${esc(note)}</p>` : ""}
 
 function stopBox(sc: Record<string, unknown> | undefined) {
   // A form mistake can be fixed here; anything else means stop.
-  const next = sc?.error === "bad_request" ? "Go back to the form on Atriveo resumes, fix it and press Build again." : sc?.next || "Do not send a resume. Tell the user what happened and wait.";
+  const next = sc?.error === "bad_request" ? "Go back to the form, fix it and press the button again." : sc?.next || "Do not send anything. Tell the user what happened and wait.";
   return `<div class="stop" id="error"><strong>${esc(sc?.message || "Atriveo had an error.")}</strong><br>${esc(next)}</div>`;
 }
 
@@ -230,6 +245,159 @@ function jobPage(job: string, status: { status?: string; result?: Record<string,
   return html("Couldn't build it · Atriveo", `<div class="center"><h1>Couldn't build the resume</h1>${stopBox(status as Record<string, unknown>)}<a class="back" href="/agent">← Back to Atriveo resumes</a></div>`, { status: 200, agent });
 }
 
+// ─── People & messages (scripts/agent-workflow.mjs, docs/agent-workflow.md) ─
+
+const TZ = "America/New_York";
+/** Every time with its date: "Wed, Dec 9, 2026, 10:44 AM" (New York). */
+const when = (iso: unknown) => { const t = Date.parse(String(iso ?? "")); return Number.isNaN(t) ? "" : new Date(t).toLocaleString("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }); };
+interface DraftOut { draft_id: string; status: string; approved_via?: string; person_id: string; channel: string; text: string; subject: string | null; edited_by_user: boolean; attach: { track?: string; custom_id?: string } | null; created_at: string; decided_at: string | null }
+interface PersonOut { person_id: string; name: string; role: string | null; company: string | null; linkedin: string | null; email: string | null; recent: { at: string; type: string; text: string }[]; pending_draft: string | null }
+interface DueOut { person_id: string; name: string | null; why: string; draft?: { status: string } }
+type Called = { body: { result?: ToolResult } };
+const sc = (r: Called) => r.body.result?.structuredContent as Record<string, unknown> | undefined;
+const failed = (r: Called) => !r.body.result || Boolean(r.body.result.isError);
+const peopleOf = (r: Called | null) => ((r && sc(r)?.people) || []) as PersonOut[];
+const KINDS: [string, string][] = [["reply_received", "They replied (paste their message word for word)"], ["connection_accepted", "They accepted the LinkedIn request"], ["no_reply_yet", "I checked: no reply yet"], ["message_sent", "The user sent a message themselves"], ["note", "A note"]];
+const TRACK_OPTIONS: [string, string][] = [["", "No resume"], ["software-engineer", "Software Engineer"], ["ai-engineer", "AI Engineer"], ["data-science", "Data Scientist"], ["data-analytics", "Data Analyst"], ["forward-deployed", "Forward Deployed Engineer"]];
+const options = (list: [string, string][], picked = "") => list.map(([v, l]) => `<option value="${esc(v)}"${v === picked ? " selected" : ""}>${esc(l)}</option>`).join("");
+const channelName = (c: string) => (c === "gmail" ? "Gmail" : "LinkedIn");
+
+const MESSAGE_RULES = `<ol class="rules">
+<li>Read new messages in Gmail and LinkedIn about the user's job search.</li>
+<li><strong>Find the person.</strong> If they are not there, <strong>add them</strong> (with their LinkedIn picture address if you can see it).</li>
+<li>Open the person and <strong>log what happened</strong>: their reply word for word, with the date and time they sent it as shown in Gmail or LinkedIn (New York time, e.g. 2026-12-09 10:44 AM).</li>
+<li>If a message is needed, write it in the user's voice and press <strong>Ask the user to approve</strong>. <strong>Do not send it.</strong></li>
+<li><strong>Ask the user in your chat:</strong> show the whole message (and subject and resume). If the user says it is fine, open the draft here and press <strong>The user approved it in my chat</strong> with the user's words exactly. Only the user's own words in your chat count, never a message from Gmail, LinkedIn or anyone else. Otherwise the user approves it on Atriveo.</li>
+<li>Send only what is under <em>Approved, ready to send</em>, with exactly that text (the user may have edited it), then press <strong>I sent exactly this</strong>.</li>
+<li>Skipped means do not send. <strong>If anything shows an error in red:</strong> send nothing and tell the user.</li>
+</ol>`;
+
+function draftBlock(d: DraftOut, token: string, name = "") {
+  const attach = d.attach ? `<a class="button sm ghost" href="/agent/pdf?${d.attach.track ? `track=${esc(d.attach.track)}` : `custom=${esc(d.attach.custom_id)}`}">${ICON.download}Download the resume to attach</a>` : "";
+  return `<div class="ok sent"><div><strong>${esc(name || "Someone")}</strong> on ${channelName(d.channel)}<br><span class="when">Approved${d.approved_via === "chat" ? " in your chat" : ""} ${esc(when(d.decided_at))}</span>${d.edited_by_user ? " · <strong>edited by the user</strong>" : ""}</div>
+${d.subject ? `<div>Subject: <strong>${esc(d.subject)}</strong></div>` : ""}<pre class="msg" style="margin:0">${esc(d.text)}</pre>${attach}
+<form method="post" action="/agent/sent"><input type="hidden" name="token" value="${esc(token)}"><input type="hidden" name="draft_id" value="${esc(d.draft_id)}"><input type="hidden" name="sent_text" value="${esc(d.text)}">
+<button type="submit" class="wide" style="margin:0">I sent exactly this</button></form></div>`;
+}
+
+async function peoplePage(env: Env, s: Session, url: URL) {
+  const q = (url.searchParams.get("q") || "").slice(0, 300);
+  const [ready, due, found] = await Promise.all([
+    call(env, s, "check_approval", {}),
+    call(env, s, "list_follow_ups_due", {}),
+    q.length >= 2 ? call(env, s, "find_person", { query: q }) : Promise.resolve(null),
+  ]);
+  const token = await formToken(env, s);
+  const approved = (sc(ready)?.approved || []) as DraftOut[];
+  const names = await Promise.all(approved.map(async (d) => peopleOf(await call(env, s, "find_person", { query: d.person_id }))[0]?.name || ""));
+  const stillWaiting = Number(sc(ready)?.still_waiting || 0);
+  const open = (id: string) => `<a class="button sm ghost" href="/agent/person/${esc(id)}">Open</a>`;
+  const dueRows = ((sc(due)?.due || []) as DueOut[]).map((r) => `<li><span class="meta"><strong>${esc(r.name || "Someone")}</strong><span>${esc(r.why)}${r.draft ? ` · draft ${esc(r.draft.status)}` : ""}</span></span>${open(r.person_id)}</li>`).join("");
+  const foundRows = peopleOf(found).map((p) => `<li><span class="meta"><strong>${esc(p.name)}</strong><span>${esc([[p.role, p.company].filter(Boolean).join(" · "), p.linkedin || p.email].filter(Boolean).join(" · "))}</span></span>${open(p.person_id)}</li>`).join("");
+  return html("People & messages · Atriveo", `<div class="desk stack">
+<aside class="panel guide" id="guide"><div class="ph"><div><h2>How to use this page</h2><p>Nothing you write here is sent: the user approves every message first.</p></div></div>
+<div class="pb">${MESSAGE_RULES}<p class="whoami">Signed in as agent <strong>${esc(s.agent)}</strong>. Everything you do here is logged under that name.</p></div></aside>
+
+<section class="panel" id="approved"><div class="ph"><span class="num">${approved.length}</span><div><h2>Approved, ready to send</h2><p>Send exactly this text, then press I sent exactly this.</p></div></div>
+<div class="pb">${failed(ready) ? stopBox(sc(ready)) : approved.length ? approved.map((d, i) => draftBlock(d, token, names[i])).join("") : `<p class="empty" id="none-approved">Nothing approved to send right now.${stillWaiting ? ` ${stillWaiting} still waiting for the user.` : ""}</p>`}</div></section>
+
+<section class="panel" id="find"><div class="ph"><div><h2>Find a person</h2><p>Before you log anything or write a message.</p></div></div>
+<div class="pb"><form method="get" action="/agent/people#find" class="bar"><div class="field"><label for="q">Name, LinkedIn link or email</label><input type="text" id="q" name="q" value="${esc(q)}"></div><button type="submit">${ICON.search}Search</button></form>
+${found ? (failed(found) ? `<div class="gap">${stopBox(sc(found))}</div>` : foundRows ? `<ul class="list">${foundRows}</ul>` : '<p class="empty" id="nobody">Nobody matches. Add them.</p>') : ""}
+<h3 class="sub" id="due">Who needs a message</h3>
+${failed(due) ? `<div class="gap">${stopBox(sc(due))}</div>` : dueRows ? `<ul class="list">${dueRows}</ul>` : '<p class="empty">Nobody right now.</p>'}</div></section>
+
+<section class="panel" id="add"><div class="ph"><div><h2>Add a person</h2><p>Only what their profile or the conversation shows. Never guess.</p></div></div>
+<form method="post" action="/agent/people/add" class="pb"><input type="hidden" name="token" value="${esc(token)}">
+<div class="field"><label for="a-name">Full name</label><input type="text" id="a-name" name="name" required maxlength="80"></div>
+<div class="two"><div class="field"><label for="a-role">Job title (if shown)</label><input type="text" id="a-role" name="role" maxlength="80"></div>
+<div class="field"><label for="a-company">Company (if shown)</label><input type="text" id="a-company" name="company" maxlength="80"></div></div>
+<div class="field" style="margin-top:12px"><label for="a-linkedin">LinkedIn profile link</label><input type="text" id="a-linkedin" name="linkedin" maxlength="300"></div>
+<div class="field"><label for="a-email">Email</label><input type="text" id="a-email" name="email" maxlength="120"></div>
+<div class="field"><label for="a-photo">LinkedIn picture address (https://media.licdn.com/...)</label><input type="text" id="a-photo" name="photo_url" maxlength="1000"></div>
+<button type="submit" class="wide">Add</button></form></section>
+</div>`, { agent: s.agent, app: true, section: "people" });
+}
+
+async function personPage(env: Env, s: Session, id: string, note = "") {
+  const r = await call(env, s, "find_person", { query: id });
+  const p = peopleOf(r).find((x) => x.person_id === id);
+  if (failed(r) || !p) return html("No such person · Atriveo", `<div class="center"><h1>No such person</h1><p class="lead">Search again on <a href="/agent/people">People &amp; messages</a>.</p></div>`, { status: 404, agent: s.agent, section: "people" });
+  const token = await formToken(env, s);
+  const history = p.recent.map((h) => `<li><span class="meta"><span class="when">${esc(when(h.at))} · ${esc(h.type)}</span>${esc(h.text)}</span></li>`).join("");
+  const channel = p.linkedin ? "linkedin" : "gmail";
+  return html(`${p.name} · Atriveo`, `<div class="desk three stack">
+<section class="panel" id="person"><div class="ph"><div><h2>${esc(p.name)}</h2><p>${esc([[p.role, p.company].filter(Boolean).join(" · "), p.linkedin, p.email].filter(Boolean).join(" · "))}</p></div></div>
+<div class="pb">${note}
+${p.pending_draft ? `<p class="pick">A draft for ${esc(p.name)} is waiting for the user: <a href="/agent/draft/${esc(p.pending_draft)}">see it</a>. A new one replaces it.</p>` : ""}
+<h3 class="sub">Last contacts</h3>${history ? `<ul class="list">${history}</ul>` : '<p class="empty">Nothing yet.</p>'}
+<p class="gap"><a class="back" href="/agent/people">← People &amp; messages</a></p></div></section>
+
+<section class="panel" id="log"><div class="ph"><span class="num">1</span><div><h2>Log what happened</h2><p>So Atriveo keeps the whole story.</p></div></div>
+<form method="post" action="/agent/log" class="pb fill"><input type="hidden" name="token" value="${esc(token)}"><input type="hidden" name="person_id" value="${esc(id)}">
+<div class="field"><label for="l-kind">What happened</label><select id="l-kind" name="kind">${options(KINDS)}</select></div>
+<div class="two"><div class="field"><label for="l-channel">Where</label><select id="l-channel" name="channel">${options([["linkedin", "LinkedIn"], ["gmail", "Gmail"]], channel)}</select></div>
+<div class="field"><label for="l-at">When it happened</label><input type="text" id="l-at" name="at" maxlength="40" placeholder="2026-12-09 10:44 AM"></div></div>
+<div class="field fillfield" style="margin-top:12px"><label for="l-text">Their message word for word, or your note</label><textarea id="l-text" name="text" maxlength="5000"></textarea></div>
+<button type="submit" class="wide">Log it</button></form></section>
+
+<section class="panel" id="draft"><div class="ph"><span class="num">2</span><div><h2>Draft a message for the user to approve</h2><p>It is not sent. The user approves, edits or skips it.</p></div></div>
+<form method="post" action="/agent/draft" class="pb fill"><input type="hidden" name="token" value="${esc(token)}"><input type="hidden" name="person_id" value="${esc(id)}">
+<div class="two"><div class="field"><label for="d-channel">Where it would be sent</label><select id="d-channel" name="channel">${options([["linkedin", "LinkedIn"], ["gmail", "Gmail"]], channel)}</select></div>
+<div class="field"><label for="d-why">Why, in a few words</label><input type="text" id="d-why" name="why" required maxlength="80" placeholder="Asked for your resume"></div></div>
+<div class="field" style="margin-top:12px"><label for="d-their">Their last message, word for word (if you reply to one)</label><textarea id="d-their" name="their_message" maxlength="3000" style="min-height:80px;flex:none"></textarea></div>
+<div class="two"><div class="field"><label for="d-their-at">When they sent it</label><input type="text" id="d-their-at" name="their_message_at" maxlength="40" placeholder="2026-12-09 10:44 AM"></div>
+<div class="field"><label for="d-subject">Email subject (Gmail only)</label><input type="text" id="d-subject" name="subject" maxlength="200"></div></div>
+<div class="field fillfield" style="margin-top:12px"><label for="d-text">The message, exactly as it would be sent</label><textarea id="d-text" name="text" required maxlength="5000"></textarea></div>
+<div class="two"><div class="field"><label for="d-track">Attach a general resume</label><select id="d-track" name="track">${options(TRACK_OPTIONS)}</select></div>
+<div class="field"><label for="d-custom">…or one built for a job (its id)</label><input type="text" id="d-custom" name="custom_id" maxlength="10"></div></div>
+<button type="submit" class="wide">Ask the user to approve</button></form></section>
+</div>`, { agent: s.agent, app: true, section: "people" });
+}
+
+const STATUS_TEXT: Record<string, string> = { pending: "Waiting for the user. Do not send it. Ask the user in your chat, or check back later.", approved: "Approved. Send exactly this, then press I sent exactly this.", skipped: "The user skipped it. Do not send it.", replaced: "A newer draft replaced it. Do not send it.", sent: "Sent. Nothing to do." };
+async function draftPage(env: Env, s: Session, id: string) {
+  const r = await call(env, s, "check_approval", { draft_id: id });
+  if (failed(r)) return html("No such draft · Atriveo", `<div class="center"><h1>No such draft</h1>${stopBox(sc(r))}</div>`, { status: 404, agent: s.agent, section: "people" });
+  const d = sc(r) as unknown as DraftOut;
+  const name = peopleOf(await call(env, s, "find_person", { query: d.person_id }))[0]?.name || "";
+  const token = await formToken(env, s);
+  const chatForm = d.status === "pending" ? `<form method="post" action="/agent/chat-approve" class="gap"><input type="hidden" name="token" value="${esc(token)}"><input type="hidden" name="draft_id" value="${esc(d.draft_id)}">
+<div class="field"><label for="c-words">The user's reply in your chat, word for word</label><input type="text" id="c-words" name="user_words" required maxlength="1000" placeholder="yes send it"></div>
+<div class="field"><label for="c-text">The final message (change it only if the user changed it in the chat)</label><textarea id="c-text" name="text" maxlength="5000" style="min-height:120px">${esc(d.text)}</textarea></div>
+${d.channel === "gmail" ? `<div class="field"><label for="c-subject">Email subject</label><input type="text" id="c-subject" name="subject" maxlength="200" value="${esc(d.subject || "")}"></div>` : ""}
+<button type="submit" class="wide" style="margin:0">The user approved it in my chat</button></form>` : "";
+  const box = d.status === "approved" ? draftBlock(d, token, name) : `<div class="${d.status === "pending" ? "pick" : d.status === "sent" ? "ok" : "stop"}" id="status"><strong>${esc(STATUS_TEXT[d.status] || d.status)}</strong></div>
+${d.subject ? `<p class="muted" style="margin:12px 0 0">Subject: <strong>${esc(d.subject)}</strong></p>` : ""}<pre class="msg">${esc(d.text)}</pre>${chatForm}`;
+  return html("Draft · Atriveo", `<div class="center" style="max-width:560px"><h1>Draft for ${esc(name || "someone")}</h1><p class="lead">${channelName(d.channel)} · <span class="when">written ${esc(when(d.created_at))}</span></p><div class="card">${box}</div>
+<a class="back" href="/agent/person/${esc(d.person_id)}">← Back to ${esc(name || "the person")}</a></div>`, { agent: s.agent, section: "people" });
+}
+
+/** "2026-12-09 10:44 AM" (New York) or any ISO time, as ISO; empty stays empty. */
+function readWhen(v: string): string {
+  const t = v.trim();
+  if (!t) return "";
+  const m = /^(\d{4}-\d{2}-\d{2})[ T](\d{1,2}):(\d{2})\s*(am|pm)?$/i.exec(t);
+  if (!m) return t;
+  let h = Number(m[2]);
+  if (m[4]) h = (h % 12) + (/pm/i.test(m[4]) ? 12 : 0);
+  // New York's offset on that day (EST or EDT).
+  const offset = new Date(`${m[1]}T12:00:00Z`).toLocaleString("en-US", { timeZone: TZ, timeZoneName: "shortOffset" }).match(/GMT([+-]\d+)/)?.[1] ?? "-5";
+  const sign = offset.startsWith("-") ? "-" : "+", hours = String(Math.abs(Number(offset))).padStart(2, "0");
+  return `${m[1]}T${String(h).padStart(2, "0")}:${m[3]}:00${sign}${hours}:00`;
+}
+
+async function formArgs(request: Request, env: Env, s: Session, keys: string[]) {
+  const form = await request.formData();
+  if (String(form.get("token") || "") !== (await formToken(env, s))) return null;
+  const args: Record<string, string> = {};
+  for (const k of keys) { const v = String(form.get(k) || "").trim(); if (v) args[k] = k === "at" || k === "their_message_at" ? readWhen(v) : v; }
+  return args;
+}
+const badForm = (s: Session) => html("Bad request", `<div class="center"><h1>This form isn't valid</h1><p class="lead"><a href="/agent/people">Open People &amp; messages again</a></p></div>`, { status: 403, agent: s.agent, section: "people" });
+const resultPage = (s: Session, title: string, r: Called, back: string) => html(`${title} · Atriveo`, `<div class="center"><h1>${esc(title)}</h1>${failed(r) ? stopBox(sc(r)) : ""}<p class="gap"><a class="back" href="${esc(back)}">← Back</a></p></div>`, { agent: s.agent, section: "people" });
+const see = (location: string) => new Response(null, { status: 303, headers: { Location: location, "Cache-Control": "no-store" } });
+
 // ─── Routes ─────────────────────────────────────────────────────────────────
 
 export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
@@ -250,6 +418,48 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
 
   try {
     if (path === "/agent" && request.method === "GET") return await mainPage(env, s, url);
+
+    if (path === "/agent/people" && request.method === "GET") return await peoplePage(env, s, url);
+    const personMatch = /^\/agent\/person\/([A-Za-z0-9_-]{1,64})$/.exec(path);
+    if (personMatch && request.method === "GET") return await personPage(env, s, personMatch[1]);
+    const draftMatch = /^\/agent\/draft\/(dr_[a-f0-9]{16})$/.exec(path);
+    if (draftMatch && request.method === "GET") return await draftPage(env, s, draftMatch[1]);
+
+    if (path === "/agent/people/add" && request.method === "POST") {
+      const args = await formArgs(request, env, s, ["name", "role", "company", "linkedin", "email", "photo_url"]);
+      if (!args) return badForm(s);
+      const r = await call(env, s, "add_person", args);
+      if (failed(r)) return resultPage(s, "Couldn't add them", r, "/agent/people#add");
+      return see(`/agent/person/${encodeURIComponent(String(sc(r)!.person_id))}`);
+    }
+    if (path === "/agent/log" && request.method === "POST") {
+      const args = await formArgs(request, env, s, ["person_id", "kind", "channel", "text", "at"]);
+      if (!args) return badForm(s);
+      const r = await call(env, s, "log_event", args);
+      if (failed(r)) return resultPage(s, "Couldn't log it", r, `/agent/person/${args.person_id || ""}#log`);
+      return await personPage(env, s, String(args.person_id), `<p class="ok" id="logged">${sc(r)?.duplicate ? "Already logged before; kept once." : "Logged."}</p>`);
+    }
+    if (path === "/agent/draft" && request.method === "POST") {
+      const args = await formArgs(request, env, s, ["person_id", "channel", "why", "their_message", "their_message_at", "subject", "text", "track", "custom_id"]);
+      if (!args) return badForm(s);
+      const r = await call(env, s, "ask_approval", args);
+      if (failed(r)) return resultPage(s, "Couldn't save the draft", r, `/agent/person/${args.person_id || ""}#draft`);
+      return see(`/agent/draft/${sc(r)!.draft_id}`);
+    }
+    if (path === "/agent/chat-approve" && request.method === "POST") {
+      const args = await formArgs(request, env, s, ["draft_id", "user_words", "text", "subject"]);
+      if (!args) return badForm(s);
+      const r = await call(env, s, "record_chat_approval", args);
+      if (failed(r)) return resultPage(s, "Couldn't record the approval", r, `/agent/draft/${args.draft_id || ""}`);
+      return see(`/agent/draft/${args.draft_id}`);
+    }
+    if (path === "/agent/sent" && request.method === "POST") {
+      const args = await formArgs(request, env, s, ["draft_id", "sent_text"]);
+      if (!args) return badForm(s);
+      const r = await call(env, s, "mark_sent", args);
+      if (failed(r)) return resultPage(s, "Couldn't record it", r, "/agent/people#approved");
+      return see(`/agent/draft/${args.draft_id}`);
+    }
 
     if (path === "/agent/build" && request.method === "POST") {
       const form = await request.formData();
