@@ -4,7 +4,7 @@ interface Env extends AdminEnv { JWT_SECRET: string; TAILOR_ORIGIN?: string; TAI
 
 // Loops (docs/loops.md): checks your sign-in cookie, then forwards to the dashboard sidecar with the shared token and your email.
 // The Mac worker never comes through here: it calls the sidecar's /loops/worker/* itself, with only the token.
-const ACTIONS = new Set(['confirm', 'edit', 'done', 'snooze', 'dismiss', 'retry', 'reopen', 'transcript']);
+const ACTIONS = new Set(['confirm', 'edit', 'done', 'snooze', 'dismiss', 'retry', 'reopen', 'transcript', 'not-done']);
 const ID = /^[A-Za-z0-9_-]{8,64}$/;
 export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
   const url = new URL(request.url);

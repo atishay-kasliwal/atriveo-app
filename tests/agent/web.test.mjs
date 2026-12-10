@@ -59,7 +59,7 @@ async function setup(t) {
   };
   const listPasted = async (_db) => ({ ok: true, resumes: (await _db.collection('builder_resumes').find({}, { projection: { jd: 0 } }).sort({ createdAt: -1 }).toArray())
     .map((d) => ({ id: d._id, company: d.company, title: d.title, location: d.location, edited: d.edited, createdAt: d.createdAt, pdfPath: 'x' })) });
-  const deps = { outRoot, generalResumes: GENERAL, pastedCollection: 'builder_resumes', startPasted, listPasted, BuilderError, withDb: (fn) => fn(db), linkSecret: null, publicUrl: null, buildCap: 25, tailorToken: TAILOR_TOKEN };
+  const deps = { outRoot, generalResumes: GENERAL, pastedCollection: 'builder_resumes', startPasted, listPasted, BuilderError, withDb: (fn) => fn(db), linkSecret: null, publicUrl: null, buildCap: 25, tailorToken: TAILOR_TOKEN, loopsUser: ME };
   const server = http.createServer(async (req, res) => {
     if (await handleAgentWeb(req, res, new URL(req.url, 'http://localhost'), deps)) return;
     res.writeHead(401); res.end();
@@ -413,4 +413,42 @@ test("Today's jobs on the page: Dots picks with reasons, the user approves in Do
   const doc = await db.collection('agent_picks').findOne({ _id: id });
   assert.deepEqual([doc.agent, doc.status, doc.approvedVia, doc.userWords, doc.dropped], ['dots', 'approved', 'chat', 'yes, but keep Initech', [idOf(1)]]);
   assert.equal(await db.collection('applications').countDocuments(), 0, 'nothing applied to');
+});
+
+test("Loops on the page: Dots adds what the user said, notes progress, says it looks done, and never finishes it", async (t) => {
+  const { open, signIn, cookieFrom, db } = await setup(t);
+  const cookie = cookieFrom(await signIn());
+  const page = await (await open('/agent/loops', { cookie })).text();
+  assert.match(page, /aria-current="page">Loops/);
+  assert.match(page, /Never finish a loop yourself/);
+  assert.match(page, /No open loops\./);
+  const token = /name="token" value="([^"]+)"/.exec(page)[1];
+
+  assert.equal((await open('/agent/loops/add', { cookie, method: 'POST', form: { token: 'nope', user_words: 'x', summary: 'y', tasks: 'z' } })).status, 403);
+  const added = await open('/agent/loops/add', { cookie, method: 'POST', form: { token, user_words: 'remind me to message Sarah at NVIDIA tomorrow', summary: 'Message Sarah at NVIDIA', tasks: '- Message Sarah about the role\n2) Send her the AI resume\n\n', company: 'NVIDIA', person: 'Sarah' } });
+  assert.equal(added.status, 303); assert.equal(added.headers.get('location'), '/agent/loops#open');
+  const doc = await db.collection('captures').findOne({});
+  assert.deepEqual([doc.userId, doc.status, doc.inputType, doc.addedBy, doc.text, doc.tasks.map((x) => x.title)],
+    [ME, 'NEEDS_REVIEW', 'AGENT', 'dots', 'remind me to message Sarah at NVIDIA tomorrow', ['Message Sarah about the role', 'Send her the AI resume']]);
+  assert.match(await (await open('/agent/loops', { cookie })).text(), /Waiting for the user to confirm[\s\S]*Message Sarah at NVIDIA[\s\S]*added by Dots/);
+
+  // The user confirms it on Atriveo; then Dots notes progress and says one task looks done.
+  await db.collection('captures').updateOne({ _id: doc._id }, { $set: { status: 'ACTIVE', confirmedAt: new Date(), 'reminder.nextAt': new Date(Date.now() + 6 * 3_600_000) } });
+  const open1 = await (await open('/agent/loops', { cookie })).text();
+  assert.match(open1, new RegExp(`id="loop-${doc._id}"`));
+  assert.match(open1, /next reminder <span class="when">/);
+  const noted = await open('/agent/loops/note', { cookie, method: 'POST', form: { token, loop_id: doc._id, note: 'Sent Sarah the message on LinkedIn, Thu Dec 10' } });
+  assert.equal(noted.status, 303); assert.equal(noted.headers.get('location'), `/agent/loops#loop-${doc._id}`);
+  const proposed = await open('/agent/loops/done', { cookie, method: 'POST', form: { token, loop_id: doc._id, task_id: 't1', why: 'The message went out on Dec 10' } });
+  assert.equal(proposed.status, 303);
+  const after = await (await open('/agent/loops', { cookie })).text();
+  assert.match(after, /Last note \(Dots, <span class="when">[^<]+<\/span>\): Sent Sarah the message on LinkedIn, Thu Dec 10/);
+  assert.match(after, /Dots said it looks done\.<\/strong> The message went out on Dec 10 Waiting for the user's Done or Not yet\./);
+  const c = await db.collection('captures').findOne({ _id: doc._id });
+  assert.equal(c.status, 'ACTIVE', 'never finished by the agent');
+  assert.equal(c.tasks[0].done, false);
+  assert.deepEqual([c.proposedDone.agent, c.proposedDone.taskId], ['dots', 't1']);
+
+  const refused = await (await open('/agent/loops/done', { cookie, method: 'POST', form: { token, loop_id: doc._id, why: 'x' } })).text();
+  assert.match(refused, /Couldn&#39;t tell the user/);
 });

@@ -26,7 +26,7 @@ export interface WfDraft {
   sendNote: string | null;
 }
 export interface WfWaiting { person: WfPerson; channel: "linkedin" | "gmail"; agent: string; sentAt: string; hours: number; elapsedHours: number }
-export interface WfEvent { id: string; at: string; agent: string; kind: string; text: string; draftId: string | null; person: WfPerson | null }
+export interface WfEvent { id: string; at: string; agent: string; kind: string; text: string; draftId: string | null; loopId?: string; person: WfPerson | null }
 export interface WfAgent { agent: string; lastAt: string; calls: number }
 /** A saved conversation in a list: an agent's chat with you (with "user") or a Gmail/LinkedIn thread (with "others"). */
 export interface WfConvRow {

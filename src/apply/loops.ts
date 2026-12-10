@@ -1,7 +1,9 @@
 // Loops (docs/loops.md) in the browser: the API calls, and the on-device queue that keeps a capture until the server has it.
 // A thought is never dropped: it is queued in IndexedDB first (text or audio), sent, and removed only when the server confirms.
 
-export interface LoopOpen { id: string; view: { summary: string; company: string | null; position: string | null; person: string | null } | null; firstTask: string | null; waitingSince: string; nextAt: string | null; status: string }
+/** An agent (Dots, Muse) thinks a loop, or one task of it, is done. Only your Done finishes it. */
+export interface LoopProposal { agent: string; why: string; taskId: string | null; at: string }
+export interface LoopOpen { id: string; view: { summary: string; company: string | null; position: string | null; person: string | null } | null; firstTask: string | null; waitingSince: string; nextAt: string | null; status: string; proposedDone?: LoopProposal | null; addedBy?: string | null }
 export interface LoopsSummary { counts: Record<string, number>; worker: { lastSeenAt: string | null }; open: LoopOpen[] }
 
 const BASE = "/api/loops";
@@ -25,12 +27,13 @@ export interface LoopTask { id: string; title: string; description: string | nul
 export interface LoopView { summary: string; company: string | null; position: string | null; person: string | null; intent: string | null; context: string[] }
 export interface LoopLinks { linked: { sourceId?: string; personId?: string; jobUrl?: string; company?: string | null }; candidates: { people: Array<{ id: string; name: string; company: string | null }>; jobs: Array<{ url: string; title: string; company: string }>; companies: Array<{ id: string; name: string }> } }
 export interface Loop {
-  id: string; inputType: "TEXT" | "VOICE"; status: LoopStatus; createdAt: string; updatedAt: string; completedAt: string | null; confirmedAt: string | null;
+  id: string; inputType: "TEXT" | "VOICE" | "AGENT"; status: LoopStatus; createdAt: string; updatedAt: string; completedAt: string | null; confirmedAt: string | null;
   text: string | null; audio: { mime: string; bytes: number; durationMs: number } | null; view: LoopView | null; structured: { action_type: string } | null; edited: boolean;
   links: LoopLinks | null; tasks: LoopTask[]; reminder: { intervalHours: number | null; nextAt: string | null; lastAt: string | null; count: number }; error: { stage: string; message: string } | null; attempts: number;
+  addedBy?: string | null; proposedDone?: LoopProposal | null; lastNote?: { agent: string; text: string; at: string } | null;
 }
 export interface LoopEvent { type: string; at: string; data: Record<string, unknown> }
-export interface LoopQuery { q?: string; status?: string; from?: string; to?: string }
+export interface LoopQuery { q?: string; status?: string; section?: string; from?: string; to?: string }
 export const listLoops = (query: LoopQuery = {}) => request<{ ok: true; captures: Loop[] }>(`?limit=200${Object.entries(query).filter(([, v]) => v).map(([k, v]) => `&${k}=${encodeURIComponent(v as string)}`).join("")}`);
 export interface LoopLinked { person?: { id: string; name: string; company: string | null }; company?: { id: string; name: string }; job?: { url: string; title: string | null; company: string | null } }
 export const getLoop = (id: string) => request<{ ok: true; capture: Loop; events: LoopEvent[]; linked: LoopLinked }>(`/${id}`);
@@ -39,6 +42,8 @@ export const loopConfirm = (id: string, reminderHours: number) => request<{ ok: 
 export const loopDismiss = (id: string) => request(`/${id}/dismiss`, json({}));
 export const loopRetry = (id: string) => request(`/${id}/retry`, json({}));
 export const loopReopen = (id: string) => request(`/${id}/reopen`, json({}));
+/** An agent suggested this loop is done and you said not yet. */
+export const loopNotDone = (id: string) => request(`/${id}/not-done`, json({}));
 export const loopTranscript = (id: string, text: string) => request(`/${id}/transcript`, json({ text }));
 export const audioUrl = (id: string) => `${BASE}/${id}/audio`;
 

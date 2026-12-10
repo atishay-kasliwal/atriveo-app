@@ -45,14 +45,14 @@ const ICON = {
   search: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>',
   spark: '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5 13.9 9a1.6 1.6 0 0 0 1.1 1.1l6.5 1.9-6.5 1.9a1.6 1.6 0 0 0-1.1 1.1L12 21.5 10.1 15A1.6 1.6 0 0 0 9 13.9L2.5 12 9 10.1A1.6 1.6 0 0 0 10.1 9Z"/></svg>',
 };
-type Section = "resumes" | "jobs" | "people" | "first" | "conversations";
+type Section = "resumes" | "jobs" | "loops" | "people" | "first" | "conversations";
 function topBar(agent?: string, app = false, section: Section = "resumes") {
   const who = agent ? `<div class="who"><span class="pill"><i></i>${esc(agent)}</span><form method="post" action="/agent/signout"><button type="submit" class="ghost sm">Sign this agent out</button></form></div>` : "";
-  const name = app ? `<h1>${section === "people" ? "People &amp; messages" : section === "first" ? "First messages" : section === "conversations" ? "Conversations" : section === "jobs" ? "Today&#39;s jobs" : "Atriveo resumes"}</h1>` : "<b>Atriveo</b>";
+  const name = app ? `<h1>${section === "people" ? "People &amp; messages" : section === "first" ? "First messages" : section === "conversations" ? "Conversations" : section === "jobs" ? "Today&#39;s jobs" : section === "loops" ? "Loops" : "Atriveo resumes"}</h1>` : "<b>Atriveo</b>";
   // The parts of the desk: resumes, people & messages, first messages, conversations (docs/agent-workflow.md,
   // docs/agent-conversations.md).
   const cur = (x: Section) => (section === x ? ' aria-current="page"' : "");
-  const sw = agent ? `<nav class="sw" aria-label="Desk"><a href="/agent"${cur("resumes")}>Resumes</a><a href="/agent/jobs"${cur("jobs")}>Today&#39;s jobs</a><a href="/agent/people"${cur("people")}>People &amp; messages</a><a href="/agent/first"${cur("first")}>First messages</a><a href="/agent/conversations"${cur("conversations")}>Conversations</a></nav>` : "";
+  const sw = agent ? `<nav class="sw" aria-label="Desk"><a href="/agent"${cur("resumes")}>Resumes</a><a href="/agent/jobs"${cur("jobs")}>Today&#39;s jobs</a><a href="/agent/loops"${cur("loops")}>Loops</a><a href="/agent/people"${cur("people")}>People &amp; messages</a><a href="/agent/first"${cur("first")}>First messages</a><a href="/agent/conversations"${cur("conversations")}>Conversations</a></nav>` : "";
   return `<header class="top"><a class="brand" href="/agent"><span class="mark">A</span>${name}<small>Agent desk</small></a>${sw}${who}</header>`;
 }
 function html(title: string, body: string, { status = 200, refresh, cookie, agent, app, section }: { status?: number; refresh?: number; cookie?: string; agent?: string; app?: boolean; section?: Section } = {}) {
@@ -146,6 +146,7 @@ li .stop{padding:4px 9px;font-size:12px}
 .desk.first{grid-template-columns:minmax(260px,.9fr) 1.5fr 1fr}
 .desk.convs{grid-template-columns:minmax(250px,.8fr) 1.35fr 1fr}
 .desk.jobs{grid-template-columns:minmax(250px,.75fr) 2fr 1fr}
+.desk.loops{grid-template-columns:minmax(250px,.75fr) 1.6fr 1fr}
 .desk.conv{grid-template-columns:minmax(260px,.9fr) 1.4fr 1fr}
 .list li.job{flex-direction:column;align-items:stretch}
 .list.inner{margin:8px 0 0}.list.inner li{background:var(--field)}
@@ -158,7 +159,7 @@ li .stop{padding:4px 9px;font-size:12px}
 h3.sub{margin:20px 0 0;font-size:13px;font-weight:600;color:var(--fg2)}
 /* Narrow screens: one panel at a time, picked with the tabs (no script: the links target the panels). */
 @media (max-width:1100px){
-.desk,.desk.three,.desk.first,.desk.convs,.desk.conv,.desk.jobs{grid-template-columns:1fr;padding:10px 10px 0}
+.desk,.desk.three,.desk.first,.desk.convs,.desk.conv,.desk.jobs,.desk.loops{grid-template-columns:1fr;padding:10px 10px 0}
 .desk>.panel{display:none}
 .desk>.panel:target,.desk:not(:has(.panel:target))>#general{display:flex}
 .tabs{flex:none;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
@@ -186,6 +187,11 @@ textarea.short{flex:none;min-height:80px}
 .jobs-list .meta{min-width:0;display:grid;gap:1px}.jobs-list .meta span{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
 .jobs-list select,.jobs-list input[type=text]{height:32px;font-size:13px}
 .tick-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px}
+.loop-list{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:8px}
+.loop-list>li{padding:10px 12px;border-radius:10px;background:var(--raise);box-shadow:inset 0 0 0 1px var(--edge);display:grid;gap:6px}
+.loop-list .tasks{margin:0;padding-left:18px;color:var(--muted);font-size:13px}.loop-list .tasks .done{text-decoration:line-through}
+.loop-list details summary{cursor:pointer;color:var(--muted);font-size:13px}
+.loop-list form{display:grid;gap:8px;margin-top:8px}
 @media (max-width:720px){.jobs-list li{grid-template-columns:1fr}}
 @media (max-width:720px){.top{flex-wrap:wrap;height:auto;min-height:56px;padding-top:8px;padding-bottom:8px;row-gap:8px}.sw{order:3;width:100%;overflow-x:auto;scrollbar-width:none}.sw a{white-space:nowrap}}
 @media (max-width:520px){.top{padding:0 12px}.who .ghost{padding:0 9px}.two{grid-template-columns:1fr}}
@@ -507,6 +513,62 @@ ${failed(list) ? `<div class="gap">${stopBox(sc(list))}</div>` : jobs.length ? `
 </div>`, { agent: s.agent, app: true, section: "jobs" });
 }
 
+// ─── Loops (scripts/agent-loops.mjs, docs/agent-workflow.md#loops) ─────────────
+
+interface LoopOut { loop_id: string; status: string; summary: string | null; company: string | null; position: string | null; person: string | null; tasks: { task_id: string; title: string; done: boolean }[]; added_by?: string; created_at: string | null; waiting_since: string | null; next_reminder_at: string | null; last_note: { by: string; text: string; at: string } | null; proposed_done: { by: string; why: string; task_id: string | null; at: string } | null }
+
+function loopsRules(agent: string) {
+  return `<ol class="rules">
+<li>Loops are things <strong>the user</strong> said they would do (message someone, follow up, apply, prepare). Atriveo reminds the user until each is done.</li>
+<li>When the user tells you in your chat something to do later, <strong>add a loop</strong> with the user's words exactly. Only write a company, person or role the user said. It waits for the user to confirm on Atriveo.</li>
+<li>When you did something a loop is about (sent the message, logged their reply), <strong>add a note</strong> with the date.</li>
+<li>When a loop, or one task, looks done, press <strong>Looks done</strong> and say why. <strong>Never finish a loop yourself</strong>: the user taps Done or Not yet.</li>
+<li>Then save your chat on <a href="/agent/conversations">Conversations</a>.</li>
+</ol><p class="whoami">Signed in as agent <strong>${esc(agent)}</strong>.</p>`;
+}
+
+async function loopsPage(env: Env, s: Session, url: URL) {
+  const q = (url.searchParams.get("q") || "").trim().slice(0, 120);
+  const [open, confirm] = await Promise.all([
+    call(env, s, "list_loops", { show: "open", limit: 100, ...(q.length >= 2 ? { query: q } : {}) }),
+    call(env, s, "list_loops", { show: "to_confirm", limit: 30 }),
+  ]);
+  const loops = ((sc(open) as { loops?: LoopOut[] } | undefined)?.loops) ?? [];
+  const waiting = ((sc(confirm) as { loops?: LoopOut[] } | undefined)?.loops) ?? [];
+  const token = await formToken(env, s);
+  const head = (l: LoopOut) => `<strong>${esc(l.summary ?? "A loop")}</strong>${[l.company, l.position, l.person].some(Boolean) ? `<span class="muted">${esc([l.company, l.position, l.person].filter(Boolean).join(" · "))}</span>` : ""}`;
+  const row = (l: LoopOut) => `<li id="loop-${esc(l.loop_id)}">${head(l)}
+<ul class="tasks">${l.tasks.map((t) => `<li${t.done ? ' class="done"' : ""}>${esc(t.title)}</li>`).join("")}</ul>
+<span class="muted">${l.status === "snoozed" ? "Snoozed" : "Open"} since <span class="when">${esc(when(l.waiting_since))}</span>${l.next_reminder_at ? ` · next reminder <span class="when">${esc(when(l.next_reminder_at))}</span>` : ""}${l.added_by ? ` · added by ${esc(l.added_by)}` : ""}</span>
+${l.last_note ? `<span class="muted">Last note (${esc(l.last_note.by)}, <span class="when">${esc(when(l.last_note.at))}</span>): ${esc(l.last_note.text)}</span>` : ""}
+${l.proposed_done ? `<div class="pick"><strong>${esc(l.proposed_done.by)} said it looks done.</strong> ${esc(l.proposed_done.why)} Waiting for the user's Done or Not yet.</div>` : ""}
+<details><summary>Add a note</summary><form method="post" action="/agent/loops/note"><input type="hidden" name="token" value="${esc(token)}"><input type="hidden" name="loop_id" value="${esc(l.loop_id)}">
+<div class="field"><label for="n-${esc(l.loop_id)}">What happened, with the date</label><input type="text" id="n-${esc(l.loop_id)}" name="note" required minlength="3" maxlength="500" placeholder="Sent Sarah the message on LinkedIn, Thu Dec 10"></div><button type="submit">Add the note</button></form></details>
+<details><summary>Looks done</summary><form method="post" action="/agent/loops/done"><input type="hidden" name="token" value="${esc(token)}"><input type="hidden" name="loop_id" value="${esc(l.loop_id)}">
+<div class="field"><label for="t-${esc(l.loop_id)}">Which part</label><select id="t-${esc(l.loop_id)}" name="task_id">${options([["", "The whole loop"], ...l.tasks.filter((t) => !t.done).map((t) => [t.task_id, t.title] as [string, string])])}</select></div>
+<div class="field"><label for="w-${esc(l.loop_id)}">Why it looks done</label><input type="text" id="w-${esc(l.loop_id)}" name="why" required minlength="3" maxlength="300" placeholder="Priya replied on Dec 10"></div>
+<button type="submit">Tell the user it looks done</button></form></details></li>`;
+  return html("Loops · Atriveo", `<div class="desk loops stack">
+<aside class="panel guide" id="guide"><div class="ph"><div><h2>Keep the user's loops</h2><p>What the user said they would do. You note progress; the user finishes them.</p></div></div>
+<div class="pb">${loopsRules(s.agent)}</div></aside>
+
+<section class="panel" id="open"><div class="ph"><span class="num">${loops.length}</span><div><h2>Open loops</h2><p>Longest waiting first.</p></div></div>
+<div class="pb"><form method="get" action="/agent/loops#open" class="bar"><div class="field"><label for="l-q">Company, person or words</label><input type="text" id="l-q" name="q" value="${esc(q)}" maxlength="120"></div><button type="submit">${ICON.search}Show</button></form>
+${failed(open) ? `<div class="gap">${stopBox(sc(open))}</div>` : loops.length ? `<ul class="loop-list">${loops.map(row).join("")}</ul>` : `<p class="empty" id="no-loops">${q.length >= 2 ? "No open loop matches." : "No open loops."}</p>`}
+${waiting.length ? `<h3 class="sub">Waiting for the user to confirm</h3><ul class="list">${waiting.map((l) => `<li>${head(l)}${l.added_by ? ` <span class="muted">· added by ${esc(l.added_by)}</span>` : ""}</li>`).join("")}</ul>` : ""}</div></section>
+
+<section class="panel" id="add"><div class="ph"><div><h2>Add a loop</h2><p>Something the user told you to do later.</p></div></div>
+<div class="pb"><form method="post" action="/agent/loops/add" class="gap"><input type="hidden" name="token" value="${esc(token)}">
+<div class="field"><label for="a-words">The user's words in your chat, exactly</label><textarea id="a-words" name="user_words" required minlength="3" maxlength="12000" rows="3"></textarea></div>
+<div class="field"><label for="a-summary">One sentence: what and who</label><input type="text" id="a-summary" name="summary" required minlength="3" maxlength="300" placeholder="Message Sarah at NVIDIA about the Applied Scientist role"></div>
+<div class="field"><label for="a-tasks">What to do, one per line</label><textarea id="a-tasks" name="tasks" required rows="3" maxlength="1600"></textarea></div>
+<div class="field"><label for="a-company">Company (only if the user said it)</label><input type="text" id="a-company" name="company" maxlength="120"></div>
+<div class="field"><label for="a-position">Role</label><input type="text" id="a-position" name="position" maxlength="160"></div>
+<div class="field"><label for="a-person">Person</label><input type="text" id="a-person" name="person" maxlength="120"></div>
+<button type="submit" class="wide">Add it for the user to confirm</button></form></div></section>
+</div>`, { agent: s.agent, app: true, section: "loops" });
+}
+
 // ─── Conversations (scripts/agent-conversations.mjs, docs/agent-conversations.md) ─
 
 interface ConvLinksOut { people: { person_id: string; name: string | null }[]; jobs: { job_url: string; title: string | null; company: string | null }[]; companies: string[]; resumes: { track?: string; custom_id?: string }[]; draft_ids: string[] }
@@ -693,6 +755,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
     if (path === "/agent/people" && request.method === "GET") return await peoplePage(env, s, url);
     if (path === "/agent/first" && request.method === "GET") return await firstPage(env, s);
     if (path === "/agent/jobs" && request.method === "GET") return await jobsPage(env, s, url);
+    if (path === "/agent/loops" && request.method === "GET") return await loopsPage(env, s, url);
     if (path === "/agent/conversations" && request.method === "GET") return await conversationsPage(env, s, url);
     const convMatch = /^\/agent\/conversation\/(cv_[a-f0-9]{16})$/.exec(path);
     if (convMatch && request.method === "GET") return await conversationPage(env, s, convMatch[1]);
@@ -755,6 +818,21 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
       const r = await call(env, s, "record_picks_approval", { pick_list_id: id, user_words: String(form.get("user_words") || "").trim(), ...(drop.length ? { drop } : {}) });
       if (failed(r)) return resultPage(s, "Couldn't record the approval", r, "/agent/jobs#mine", "jobs");
       return see("/agent/jobs#mine");
+    }
+    if (path === "/agent/loops/add" && request.method === "POST") {
+      const args = await formArgs(request, env, s, ["user_words", "summary", "tasks", "company", "position", "person"]);
+      if (!args) return badForm(s);
+      const tasks = (args.tasks ?? "").split(/\r?\n/).map((t) => t.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").trim()).filter(Boolean).slice(0, 8).map((title) => ({ title }));
+      const r = await call(env, s, "add_loop", { ...args, tasks });
+      if (failed(r)) return resultPage(s, "Couldn't add the loop", r, "/agent/loops#add", "loops");
+      return see("/agent/loops#open");
+    }
+    if ((path === "/agent/loops/note" || path === "/agent/loops/done") && request.method === "POST") {
+      const args = await formArgs(request, env, s, ["loop_id", "note", "task_id", "why"]);
+      if (!args) return badForm(s);
+      const r = await call(env, s, "update_loop", path === "/agent/loops/note" ? { loop_id: args.loop_id, note: args.note } : { loop_id: args.loop_id, propose_done: true, why: args.why, ...(args.task_id ? { task_id: args.task_id } : {}) });
+      if (failed(r)) return resultPage(s, path === "/agent/loops/note" ? "Couldn't add the note" : "Couldn't tell the user", r, "/agent/loops#open", "loops");
+      return see(`/agent/loops#loop-${args.loop_id}`);
     }
     if (path === "/agent/conversations/save" && request.method === "POST") {
       const raw = await formArgs(request, env, s, ["kind", "conversation_id", "conversation_key", "title", "summary", "messages", "person_id", "draft_id", "job_url", "companies", "track", "custom_id"]);
