@@ -42,9 +42,22 @@ export interface WfConversation extends WfConvRow {
 }
 /** Per agent: tool calls and conversations saved today; `reminded` when it works without saving. */
 export interface WfSaving { agent: string; callsToday: number; savedToday: number; lastSaveAt: string | null; reminded: boolean }
+/** One job in a list of picks (scripts/agent-picks.mjs): `id` is Today's card id (an application id or a LinkedIn job link). */
+export interface WfPickItem { id: string; kind: string; stage: string | null; company: string; title: string; location: string | null; track: string | null; score: number | null; url: string | null; why: string; removed: boolean }
+export type WfPickStatus = "pending" | "approved" | "skipped" | "replaced";
+export interface WfPickList {
+  id: string; agent: string; day: string; status: WfPickStatus; note: string | null; createdAt: string; decidedAt: string | null;
+  approvedVia: "page" | "chat" | null; userWords: string | null; picks: WfPickItem[]; skips: WfPickItem[];
+}
+/** Today's picks: the list waiting for you, today's approved lists, and the picks on Today (with which you applied to). */
+export interface WfPicks {
+  goal: number; day: string; pending: WfPickList | null; approved: WfPickList[];
+  today: (WfPickItem & { agent: string; listId: string; applied: boolean })[]; skipped: number;
+}
 export interface WfBoard {
   now: string; drafts: WfDraft[]; waiting: WfWaiting[]; activity: WfEvent[]; agents: WfAgent[]; gmail: { connected: boolean; from: string };
   conversations: { week: number; recent: WfConvRow[] }; peopleWeek: { person: WfPerson; conversations: number; drafts: number }[]; saving: WfSaving[];
+  picks: WfPicks;
 }
 
 export const loadBoard = () => getJson<WfBoard & ApiBody>("/agent-workflow");
@@ -74,6 +87,18 @@ export async function decide(id: string, action: "approve" | "skip" | "undo", ed
   if (!res.ok || json.ok === false) throw new Error(json.error || `HTTP ${res.status}`);
   return json;
 }
+
+/** Approve a list of picks (minus the jobs you unticked), say no to it, or undo today's decision. */
+export async function decidePicks(id: string, action: "approve" | "skip" | "undo", drop: string[] = []): Promise<{ id: string; status: WfPickStatus }> {
+  const { res, json } = await fetchJson<ApiBody & { id: string; status: WfPickStatus }>(`${getTailorServerBase()}/agent-workflow/picks`, {
+    method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, action, drop }),
+  });
+  if (!res.ok || json.ok === false) throw new Error(json.error || `HTTP ${res.status}`);
+  return json;
+}
+/** Today's order: approved picks (first on Today, with their reason) and approved skips (hidden behind a switch). */
+export interface TodayPick { id: string; agent: string; why: string }
+export const loadTodaysPicks = () => getJson<{ day: string; picks: TodayPick[]; skips: TodayPick[] } & ApiBody>("/agent-workflow/picks");
 
 const TZ = "America/New_York";
 /** "Wed, Dec 9 · 10:44 AM": every time on the page carries its date (the year too when it isn't this year). */

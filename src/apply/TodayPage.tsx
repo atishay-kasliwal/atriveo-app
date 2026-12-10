@@ -22,6 +22,7 @@ import { TRACK_LABEL } from "./tracks";
 import { getTailorServerBase } from "../utils/tailorServer";
 import "../styles/applications.css";
 import LoopsDoNow from "./LoopsDoNow";
+import { loadTodaysPicks, type TodayPick } from "./agentWorkflow";
 import "./review-pages.css";
 import "./today.css";
 
@@ -73,6 +74,7 @@ function etaLabel(eta?: ResumeEta): { text: string; title: string } {
 }
 
 /** Postings older than this have no freshness left on the bar. */
+const agentName = (a: string) => a.replace(/^./, (c) => c.toUpperCase());
 
 
 
@@ -118,6 +120,20 @@ export default function TodayPage({ header }: { header?: React.ReactNode }) {
   const [query, setQuery] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
   const goalDay = useAppliedToday();
+  // Today's picks (docs/agent-workflow.md#todays-picks): the jobs Dots or Muse picked and you approved come first, with
+  // their reason; the skips you approved wait behind "Skipped by agents" (never discarded). Read every 5 minutes.
+  const [agentPicks, setAgentPicks] = useState<{ picks: TodayPick[]; skips: TodayPick[] }>({ picks: [], skips: [] });
+  const [showAgentSkips, setShowAgentSkips] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const read = () => { if (document.visibilityState === "visible") loadTodaysPicks().then((r) => { if (live) setAgentPicks({ picks: r.picks ?? [], skips: r.skips ?? [] }); }, () => {}); };
+    read();
+    const t = window.setInterval(read, 300_000);
+    document.addEventListener("visibilitychange", read);
+    return () => { live = false; window.clearInterval(t); document.removeEventListener("visibilitychange", read); };
+  }, []);
+  const pickOf = useMemo(() => new Map(agentPicks.picks.map((p, i) => [p.id, { ...p, rank: i }])), [agentPicks]);
+  const agentSkipOf = useMemo(() => new Map(agentPicks.skips.map((p) => [p.id, p])), [agentPicks]);
   const history = useApplyHistory(84);
   const streak = history ? streakOf(history, goalDay.applied ?? 0) : null;
   const sprint = useSprint(goalDay.applied);
@@ -167,12 +183,13 @@ export default function TodayPage({ header }: { header?: React.ReactNode }) {
       // The resume facts of the cards on screen, loaded with them (the lists come without).
       // The list alone decides the order (resumeReady), so cards don't move as these arrive.
       .map((i) => { const d = detail[i.id]; return d ? { ...i, resumeMatch: d.resumeMatch, readyState: d.readyState, resumeEta: d.resumeEta ?? i.resumeEta } : i; })
-      .filter((i) => done[i.id] !== i.updatedAt && !skipped(i.company))
+      .filter((i) => done[i.id] !== i.updatedAt && !skipped(i.company) && (showAgentSkips || !agentSkipOf.has(i.id)))
       // Easy Apply postings (LinkedIn's own form) come after everything you can fill on a company's site.
       // Ready to apply first: a card whose resume isn't on the server yet waits behind every one that is.
-      .sort((a, b) => Number(later.includes(a.id)) - Number(later.includes(b.id)) || Number(a.resumeReady === false) - Number(b.resumeReady === false) || (order[a.kind] + (a.easyApply ? 0.5 : 0)) - (order[b.kind] + (b.easyApply ? 0.5 : 0))
+      // Your approved picks first, in the agent's order (a pick you put off with Later still goes last).
+      .sort((a, b) => Number(later.includes(a.id)) - Number(later.includes(b.id)) || (pickOf.get(a.id)?.rank ?? 1e6) - (pickOf.get(b.id)?.rank ?? 1e6) || Number(a.resumeReady === false) - Number(b.resumeReady === false) || (order[a.kind] + (a.easyApply ? 0.5 : 0)) - (order[b.kind] + (b.easyApply ? 0.5 : 0))
         || placeRank(b.location, place) - placeRank(a.location, place) || (b.age ?? "").localeCompare(a.age ?? "") || (b.score ?? -1) - (a.score ?? -1));
-  }, [ready.data, queue.data, linkedin.data, detail, done, later, exclusions, place]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready.data, queue.data, linkedin.data, detail, done, later, exclusions, place, pickOf, agentSkipOf, showAgentSkips]); // eslint-disable-line react-hooks/exhaustive-deps
   // Counts on each pill: a track's count follows the chosen kind, and a kind's count follows the chosen track.
   const inTrack = (i: Item, t: TrackFilter) => t === "all" || t === "mixed" || i.track === t;
   const inKind = (i: Item, k: KindFilter) => k === "all" || KIND_OF[i.kind] === k;
@@ -394,9 +411,9 @@ export default function TodayPage({ header }: { header?: React.ReactNode }) {
         className={`is-${stage.tone} ${index === focused ? "is-focused" : ""} ${(item.score ?? 0) >= 80 ? "is-top" : ""}`} ariaLabel={`${item.company}: ${stage.label}`} busy={isBusy}
         selected={selectedIds.includes(item.id)} selectDisabled={queueRunning} onSelect={(checked) => setSelectedIds(ids => checked ? [...ids, item.id] : ids.filter(id => id !== item.id))} onFocus={() => setFocus(index)}
         onSkip={() => skipCompany(item.company)} onApplied={item.kind === "linkedin" ? () => void markApplied(item) : undefined} appliedTitle="Mark applied: you applied yourself, it leaves Today (A)"
-        leadTags={<>{(item.score ?? 0) >= 80 && <span className="td-top" title="80+ match: worth applying first">★ Top match</span>}<span className={`td-stage is-${stage.tone}`}>{stage.label}</span></>}
+        leadTags={<>{pickOf.has(item.id) && <span className="td-picked" title={`${agentName(pickOf.get(item.id)!.agent)} picked it for today, and you approved: ${pickOf.get(item.id)!.why}`}>Picked by {agentName(pickOf.get(item.id)!.agent)}</span>}{agentSkipOf.has(item.id) && <span className="td-picked is-skip" title={agentSkipOf.get(item.id)!.why}>{agentName(agentSkipOf.get(item.id)!.agent)} suggested skipping</span>}{(item.score ?? 0) >= 80 && <span className="td-top" title="80+ match: worth applying first">★ Top match</span>}<span className={`td-stage is-${stage.tone}`}>{stage.label}</span></>}
         tags={<>{item.resumeReady === false && (() => { const e = etaLabel(item.resumeEta); return <span className="td-tag td-notready" title={`${e.title} It moves up once the resume is ready.`}>{e.text}</span>; })()}{item.kind === "linkedin" && item.easyApply && <span className="td-tag" title="Applied on LinkedIn itself (Easy Apply), not a company form">Easy Apply</span>}{tags.map((t) => <span key={t} className={`td-tag ${t === "Strong match" ? "is-strong" : ""}`}>{t}</span>)}</>}
-        notes={<>{item.kind === "approve" && r?.companySubmittedToday && <p className="td-note warn">Already submitted to {item.company} today: this one goes out tomorrow.</p>}{errors[item.id] && <p className="td-error" role="alert">{errors[item.id]}</p>}</>}
+        notes={<>{(pickOf.get(item.id) ?? agentSkipOf.get(item.id)) && <p className="td-pick-why">{(pickOf.get(item.id) ?? agentSkipOf.get(item.id))!.why}</p>}{item.kind === "approve" && r?.companySubmittedToday && <p className="td-note warn">Already submitted to {item.company} today: this one goes out tomorrow.</p>}{errors[item.id] && <p className="td-error" role="alert">{errors[item.id]}</p>}</>}
         primary={<>
           {item.kind === "linkedin" && <a className="td-cta td-cta-linkedin" title={item.easyApply ? "Apply using LinkedIn Easy Apply" : "Open the LinkedIn posting to view application options"} href={item.url} target="_blank" rel="noreferrer" onMouseEnter={() => warmPanel(item)} onFocus={() => warmPanel(item)} onClick={(e) => { if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); void openWithPanel(item); }}>
             <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16"><path fill="currentColor" d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.04-1.85-3.04-1.85 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28zM5.34 7.43a2.06 2.06 0 1 1 0-4.13 2.06 2.06 0 0 1 0 4.13zM7.12 20.45H3.56V9h3.56v11.45z"/></svg>
@@ -511,6 +528,7 @@ export default function TodayPage({ header }: { header?: React.ReactNode }) {
                 : <p className="apps-muted">No companies skipped. Use Skip company on a card (or S), or add one here.</p>}
             </div>}
           </span>
+          {agentSkipOf.size > 0 && <button type="button" className={`td-kind ${showAgentSkips ? "is-on" : ""}`} aria-pressed={showAgentSkips} title="Jobs Dots or Muse suggested skipping and you approved: hidden here, never discarded" onClick={() => setShowAgentSkips((s) => !s)}>Skipped by agents <b>{agentSkipOf.size}</b></button>}
           {(track !== "all" || kind !== "all" || query) && <button type="button" className="apps-link" onClick={() => pick({ track: "all", kind: "all", query: "" })}>Clear filters</button>}
         </div>
       <div className="td-goal" aria-label={`Applied today: ${goalDay.applied ?? "loading"} of ${goal}`}>

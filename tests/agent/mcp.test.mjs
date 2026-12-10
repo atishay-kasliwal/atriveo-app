@@ -124,14 +124,15 @@ test('MCP handshake: protocol version, instructions with both flows, tools and p
 
   const { tools } = await rpc('tools/list');
   assert.deepEqual(tools.map((x) => x.name), ['list_general_resumes', 'list_custom_resumes', 'build_resume_from_jd', 'get_resume_pdf',
-    'find_person', 'add_person', 'log_event', 'list_follow_ups_due', 'list_first_messages_due', 'ask_approval', 'check_approval', 'record_chat_approval', 'mark_sent', 'save_conversation', 'find_conversations']);
+    'find_person', 'add_person', 'log_event', 'list_follow_ups_due', 'list_first_messages_due', 'ask_approval', 'check_approval', 'record_chat_approval', 'mark_sent', 'save_conversation', 'find_conversations',
+    'list_todays_jobs', 'pick_todays_jobs', 'check_picks', 'record_picks_approval']);
   for (const tool of tools) { assert.ok(tool.description.length > 40); assert.equal(tool.inputSchema.type, 'object'); assert.ok(tool.annotations); }
   assert.equal(tools.find((x) => x.name === 'build_resume_from_jd').annotations.readOnlyHint, false);
-  const readOnly = ['list_general_resumes', 'list_custom_resumes', 'get_resume_pdf', 'find_person', 'list_follow_ups_due', 'list_first_messages_due', 'check_approval', 'find_conversations'];
+  const readOnly = ['list_general_resumes', 'list_custom_resumes', 'get_resume_pdf', 'find_person', 'list_follow_ups_due', 'list_first_messages_due', 'check_approval', 'find_conversations', 'list_todays_jobs', 'check_picks'];
   for (const tool of tools) assert.equal(tool.annotations.readOnlyHint, readOnly.includes(tool.name), tool.name);
 
   const { prompts } = await rpc('prompts/list');
-  assert.deepEqual(prompts.map((p) => p.name), ['reply_with_general_resume', 'reply_with_custom_resume', 'follow_up_conversations', 'first_messages', 'save_conversations']);
+  assert.deepEqual(prompts.map((p) => p.name), ['reply_with_general_resume', 'reply_with_custom_resume', 'follow_up_conversations', 'first_messages', 'pick_todays_jobs', 'save_conversations']);
   const guide = await rpc('prompts/get', { name: 'reply_with_custom_resume' });
   assert.match(guide.messages[0].content.text, /do not send any resume \(not a general one either\)/);
 });

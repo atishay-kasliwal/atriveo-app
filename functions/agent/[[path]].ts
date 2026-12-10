@@ -45,14 +45,14 @@ const ICON = {
   search: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>',
   spark: '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5 13.9 9a1.6 1.6 0 0 0 1.1 1.1l6.5 1.9-6.5 1.9a1.6 1.6 0 0 0-1.1 1.1L12 21.5 10.1 15A1.6 1.6 0 0 0 9 13.9L2.5 12 9 10.1A1.6 1.6 0 0 0 10.1 9Z"/></svg>',
 };
-type Section = "resumes" | "people" | "first" | "conversations";
+type Section = "resumes" | "jobs" | "people" | "first" | "conversations";
 function topBar(agent?: string, app = false, section: Section = "resumes") {
   const who = agent ? `<div class="who"><span class="pill"><i></i>${esc(agent)}</span><form method="post" action="/agent/signout"><button type="submit" class="ghost sm">Sign this agent out</button></form></div>` : "";
-  const name = app ? `<h1>${section === "people" ? "People &amp; messages" : section === "first" ? "First messages" : section === "conversations" ? "Conversations" : "Atriveo resumes"}</h1>` : "<b>Atriveo</b>";
+  const name = app ? `<h1>${section === "people" ? "People &amp; messages" : section === "first" ? "First messages" : section === "conversations" ? "Conversations" : section === "jobs" ? "Today&#39;s jobs" : "Atriveo resumes"}</h1>` : "<b>Atriveo</b>";
   // The parts of the desk: resumes, people & messages, first messages, conversations (docs/agent-workflow.md,
   // docs/agent-conversations.md).
   const cur = (x: Section) => (section === x ? ' aria-current="page"' : "");
-  const sw = agent ? `<nav class="sw" aria-label="Desk"><a href="/agent"${cur("resumes")}>Resumes</a><a href="/agent/people"${cur("people")}>People &amp; messages</a><a href="/agent/first"${cur("first")}>First messages</a><a href="/agent/conversations"${cur("conversations")}>Conversations</a></nav>` : "";
+  const sw = agent ? `<nav class="sw" aria-label="Desk"><a href="/agent"${cur("resumes")}>Resumes</a><a href="/agent/jobs"${cur("jobs")}>Today&#39;s jobs</a><a href="/agent/people"${cur("people")}>People &amp; messages</a><a href="/agent/first"${cur("first")}>First messages</a><a href="/agent/conversations"${cur("conversations")}>Conversations</a></nav>` : "";
   return `<header class="top"><a class="brand" href="/agent"><span class="mark">A</span>${name}<small>Agent desk</small></a>${sw}${who}</header>`;
 }
 function html(title: string, body: string, { status = 200, refresh, cookie, agent, app, section }: { status?: number; refresh?: number; cookie?: string; agent?: string; app?: boolean; section?: Section } = {}) {
@@ -145,6 +145,7 @@ li .stop{padding:4px 9px;font-size:12px}
 .desk.three{grid-template-columns:minmax(260px,.9fr) 1.1fr 1.3fr}
 .desk.first{grid-template-columns:minmax(260px,.9fr) 1.5fr 1fr}
 .desk.convs{grid-template-columns:minmax(250px,.8fr) 1.35fr 1fr}
+.desk.jobs{grid-template-columns:minmax(250px,.75fr) 2fr 1fr}
 .desk.conv{grid-template-columns:minmax(260px,.9fr) 1.4fr 1fr}
 .list li.job{flex-direction:column;align-items:stretch}
 .list.inner{margin:8px 0 0}.list.inner li{background:var(--field)}
@@ -157,7 +158,7 @@ li .stop{padding:4px 9px;font-size:12px}
 h3.sub{margin:20px 0 0;font-size:13px;font-weight:600;color:var(--fg2)}
 /* Narrow screens: one panel at a time, picked with the tabs (no script: the links target the panels). */
 @media (max-width:1100px){
-.desk,.desk.three,.desk.first,.desk.convs,.desk.conv{grid-template-columns:1fr;padding:10px 10px 0}
+.desk,.desk.three,.desk.first,.desk.convs,.desk.conv,.desk.jobs{grid-template-columns:1fr;padding:10px 10px 0}
 .desk>.panel{display:none}
 .desk>.panel:target,.desk:not(:has(.panel:target))>#general{display:flex}
 .tabs{flex:none;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
@@ -179,6 +180,13 @@ h3.sub{margin:20px 0 0;font-size:13px;font-weight:600;color:var(--fg2)}
 a.chip:hover{color:var(--fg);box-shadow:inset 0 0 0 1px var(--line2)}
 .sumtext{white-space:pre-wrap;margin:10px 0 0;color:var(--fg2);font-size:13px}
 textarea.short{flex:none;min-height:80px}
+.jobs-list{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:6px}
+.jobs-list li{display:grid;grid-template-columns:minmax(0,1fr) 110px minmax(0,1.1fr);gap:8px;align-items:center;padding:9px 10px;border-radius:10px;background:var(--raise);box-shadow:inset 0 0 0 1px var(--edge)}
+.jobs-list li.taken{opacity:.6}
+.jobs-list .meta{min-width:0;display:grid;gap:1px}.jobs-list .meta span{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.jobs-list select,.jobs-list input[type=text]{height:32px;font-size:13px}
+.tick-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:4px}
+@media (max-width:720px){.jobs-list li{grid-template-columns:1fr}}
 @media (max-width:720px){.top{flex-wrap:wrap;height:auto;min-height:56px;padding-top:8px;padding-bottom:8px;row-gap:8px}.sw{order:3;width:100%;overflow-x:auto;scrollbar-width:none}.sw a{white-space:nowrap}}
 @media (max-width:520px){.top{padding:0 12px}.who .ghost{padding:0 9px}.two{grid-template-columns:1fr}}
 </style>
@@ -386,7 +394,7 @@ ${p.pending_draft ? `<p class="pick">A draft for ${esc(p.name)} is waiting for t
 <div class="field fillfield" style="margin-top:12px"><label for="d-text">The message, exactly as it would be sent</label><textarea id="d-text" name="text" required maxlength="5000"></textarea></div>
 <div class="two"><div class="field"><label for="d-track">Attach a general resume</label><select id="d-track" name="track">${options(TRACK_OPTIONS)}</select></div>
 <div class="field"><label for="d-custom">…or one built for a job (its id)</label><input type="text" id="d-custom" name="custom_id" maxlength="10"></div></div>
-<div class="field" style="margin-top:12px"><label for="d-sendby">Who sends an approved email</label><select id="d-sendby" name="send_by">${options([["", "Let Atriveo decide (Atriveo, from the user's Gmail, for a first email)"], ["atriveo", "Atriveo, from the user's Gmail"], ["agent", "Me (I send it myself)"]])}</select></div>
+<div class="field" style="margin-top:12px"><label for="d-sendby">Who sends an approved email</label><select id="d-sendby" name="send_by">${options([["agent", "Me (I send it myself)"], ["atriveo", "Atriveo, from the user's Gmail"]])}</select></div>
 <button type="submit" class="wide">Ask the user to approve</button></form></section>
 </div>`, { agent: s.agent, app: true, section: "people" });
 }
@@ -437,6 +445,66 @@ ${j.people_you_know_there.length ? `<ul class="list inner">${j.people_you_know_t
 <section class="panel" id="new"><div class="ph"><span class="num">${fresh.length}</span><div><h2>People nobody has written to yet</h2><p>Added to the Network in the last 2 weeks.</p></div></div>
 <div class="pb">${fresh.length ? `<ul class="list">${fresh.map((k) => person(k)).join("")}</ul>` : '<p class="empty">Nobody right now.</p>'}</div></section>
 </div>`, { agent: s.agent, app: true, section: "first" });
+}
+
+// ─── Today's jobs (scripts/agent-picks.mjs, docs/agent-workflow.md#todays-picks) ─
+
+interface TodayJobOut { job_id: string; stage: string; company: string; title: string; location: string | null; fit: number | null; resume_ready: boolean; resume_match: number | null; resume_status: string | null; posted_at: string | null; found_at: string | null; posting_url: string | null; easy_apply: boolean; already?: string }
+interface PickOut { job_id: string; company: string; title: string; why: string; removed_by_user?: boolean }
+interface PickListOut { pick_list_id: string; status: string; approved_via?: string; created_at: string; decided_at: string | null; picks: PickOut[]; skips: PickOut[]; next: string }
+const MAX_ROWS = 150;
+
+function jobsRules(agent: string, goal: number) {
+  return `<ol class="rules">
+<li>Read the jobs on the user's Today page on the right, best first. Each shows its fit, resume match and Resume Ready.</li>
+<li><strong>Pick about ${goal}</strong> worth applying to today: set <em>Pick</em> and write one short reason from what the row shows (fit, resume match, location, how fresh, the role). Prefer jobs whose resume is ready. Never invent facts.</li>
+<li>Only for clear misfits (wrong role, place or level), set <em>Skip</em> with a reason. Skips are only hidden on Today, never discarded.</li>
+<li>Press <strong>Ask the user to approve</strong>. Nothing changes on Today until the user approves.</li>
+<li><strong>Show the user the whole list in your chat.</strong> If the user says yes there, press <strong>The user approved it in my chat</strong> with the user's words exactly, and untick any job the user said no to. Only the user's own words count.</li>
+<li><strong>Never apply to a job yourself.</strong> The user applies from Today. Then save your chat on <a href="/agent/conversations">Conversations</a>.</li>
+</ol><p class="whoami">Signed in as agent <strong>${esc(agent)}</strong>.</p>`;
+}
+
+async function jobsPage(env: Env, s: Session, url: URL, note = "") {
+  const track = TRACK_OPTIONS.some(([v]) => v && v === url.searchParams.get("track")) ? String(url.searchParams.get("track")) : "";
+  const q = (url.searchParams.get("q") || "").trim().slice(0, 120);
+  const [list, mine] = await Promise.all([
+    call(env, s, "list_todays_jobs", { limit: MAX_ROWS, ...(track ? { track } : {}), ...(q.length >= 2 ? { query: q } : {}) }),
+    call(env, s, "check_picks", {}),
+  ]);
+  const data = sc(list) as { goal?: number; total_on_today?: number; matching?: number; picked_today?: number; jobs?: TodayJobOut[]; more?: string } | undefined;
+  const jobs = data?.jobs ?? [], goal = data?.goal ?? 15;
+  const token = await formToken(env, s);
+  const mineList = failed(mine) ? null : (sc(mine) as unknown as PickListOut);
+  const row = (j: TodayJobOut, i: number) => `<li${j.already ? ' class="taken"' : ""}><span class="meta"><strong>${esc(j.company)}</strong><span>${esc(j.title)}</span>
+<span>${esc([j.stage, j.location, j.fit != null ? `fit ${j.fit}` : "", j.resume_match != null ? `resume match ${j.resume_match}` : "", j.resume_status ? `Resume Ready: ${j.resume_status}` : j.resume_ready ? "" : "resume not built yet", j.easy_apply ? "Easy Apply" : ""].filter(Boolean).join(" · "))}${j.posted_at || j.found_at ? ` · <span class="when">${esc(when(j.posted_at || j.found_at))}</span>` : ""}</span>
+${j.posting_url ? `<span><a href="${esc(j.posting_url)}" rel="noreferrer">posting</a></span>` : ""}${j.already ? `<span class="stop" style="display:inline-block;margin-top:4px">${esc(j.already)}</span>` : ""}</span>
+<input type="hidden" name="id_${i}" value="${esc(j.job_id)}"><select name="act_${i}" aria-label="Pick or skip ${esc(j.company)}">${options([["", "—"], ["pick", "Pick"], ["skip", "Skip"]])}</select>
+<input type="text" name="why_${i}" maxlength="160" placeholder="Why, in a few words" aria-label="Why for ${esc(j.company)}"></li>`;
+  const chosen = (items: PickOut[]) => items.map((x) => `<li><strong>${esc(x.company)}</strong> · ${esc(x.title)}<br><span class="muted">${esc(x.why)}</span>${x.removed_by_user ? ' <span class="muted">(the user left it out)</span>' : ""}</li>`).join("");
+  const drops = (items: PickOut[], kind: string) => items.map((x) => `<li><label class="tick"><input type="checkbox" name="keep" value="${esc(x.job_id)}" checked> ${kind}: <strong>${esc(x.company)}</strong> · ${esc(x.title)}</label></li>`).join("");
+  const mineBox = !mineList ? '<p class="empty" id="no-list">No list today yet.</p>' : `<div class="${mineList.status === "approved" ? "ok" : mineList.status === "pending" ? "pick" : "stop"}" id="list-status"><strong>${esc(mineList.status === "pending" ? "Waiting for the user." : mineList.status === "approved" ? `Approved${mineList.approved_via === "chat" ? " in your chat" : " on Atriveo"}.` : mineList.status === "skipped" ? "The user said no to this list." : "A newer list replaced it.")}</strong> ${esc(mineList.next)}</div>
+<p class="muted" style="margin:10px 0 0">Made <span class="when">${esc(when(mineList.created_at))}</span>${mineList.decided_at ? ` · decided <span class="when">${esc(when(mineList.decided_at))}</span>` : ""}</p>
+${mineList.status === "pending" ? `<form method="post" action="/agent/jobs/chat-approve" class="gap"><input type="hidden" name="token" value="${esc(token)}"><input type="hidden" name="pick_list_id" value="${esc(mineList.pick_list_id)}">
+<div class="field"><label for="j-words">The user's reply in your chat, word for word</label><input type="text" id="j-words" name="user_words" required maxlength="1000" placeholder="yes, go"></div>
+<p class="muted" style="margin:0">Untick what the user said no to:</p><ul class="tick-list">${drops(mineList.picks, "Pick")}${drops(mineList.skips, "Skip")}</ul>
+<button type="submit" class="wide">The user approved it in my chat</button></form>` : ""}
+<h3 class="sub">Picks</h3><ul class="list">${chosen(mineList.picks) || '<li class="muted">None</li>'}</ul>${mineList.skips.length ? `<h3 class="sub">Skips</h3><ul class="list">${chosen(mineList.skips)}</ul>` : ""}`;
+  return html("Today's jobs · Atriveo", `<div class="desk jobs stack">
+<aside class="panel guide" id="guide"><div class="ph"><div><h2>Pick today's jobs</h2><p>The user approves the list; then the picks come first on the user's Today. You never apply.</p></div></div>
+<div class="pb">${jobsRules(s.agent, goal)}</div></aside>
+
+<section class="panel" id="jobs"><div class="ph"><span class="num">${jobs.length}</span><div><h2>On Today</h2><p>${data ? `${data.total_on_today} jobs on Today, best first · goal ${goal} · ${data.picked_today} picked today` : "Today's jobs"}</p></div></div>
+<div class="pb">${note}<form method="get" action="/agent/jobs#jobs" class="bar"><div class="field"><label for="j-q">Company or role</label><input type="text" id="j-q" name="q" value="${esc(q)}" maxlength="120"></div>
+<div class="field" style="max-width:220px"><label for="j-track">Track</label><select id="j-track" name="track">${options([["", "All tracks"], ...TRACK_OPTIONS.slice(1)], track)}</select></div><button type="submit">${ICON.search}Show</button></form>
+${failed(list) ? `<div class="gap">${stopBox(sc(list))}</div>` : jobs.length ? `<form method="post" action="/agent/jobs/pick" class="gap"><input type="hidden" name="token" value="${esc(token)}"><input type="hidden" name="rows" value="${jobs.length}">
+<ul class="jobs-list">${jobs.map(row).join("")}</ul>${data?.more ? `<p class="muted">${esc(data.more)}</p>` : ""}
+<div class="field" style="margin-top:12px"><label for="j-note">A line for the user about the list (optional)</label><input type="text" id="j-note" name="note" maxlength="500"></div>
+<button type="submit" class="wide">Ask the user to approve</button></form>` : '<p class="empty">Nothing on Today right now.</p>'}</div></section>
+
+<section class="panel" id="mine"><div class="ph"><div><h2>Your list today</h2><p>What the user decided.</p></div></div>
+<div class="pb">${mineBox}</div></section>
+</div>`, { agent: s.agent, app: true, section: "jobs" });
 }
 
 // ─── Conversations (scripts/agent-conversations.mjs, docs/agent-conversations.md) ─
@@ -624,6 +692,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
 
     if (path === "/agent/people" && request.method === "GET") return await peoplePage(env, s, url);
     if (path === "/agent/first" && request.method === "GET") return await firstPage(env, s);
+    if (path === "/agent/jobs" && request.method === "GET") return await jobsPage(env, s, url);
     if (path === "/agent/conversations" && request.method === "GET") return await conversationsPage(env, s, url);
     const convMatch = /^\/agent\/conversation\/(cv_[a-f0-9]{16})$/.exec(path);
     if (convMatch && request.method === "GET") return await conversationPage(env, s, convMatch[1]);
@@ -662,6 +731,30 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
       const r = await call(env, s, "record_chat_approval", args);
       if (failed(r)) return resultPage(s, "Couldn't record the approval", r, `/agent/draft/${args.draft_id || ""}`);
       return see(`/agent/draft/${args.draft_id}`);
+    }
+    if ((path === "/agent/jobs/pick" || path === "/agent/jobs/chat-approve") && request.method === "POST") {
+      const form = await request.formData();
+      if (String(form.get("token") || "") !== (await formToken(env, s))) return badForm(s);
+      if (path === "/agent/jobs/pick") {
+        const n = Math.min(MAX_ROWS, Number(form.get("rows")) || 0), picks: { job_id: string; why: string }[] = [], skips: { job_id: string; why: string }[] = [];
+        for (let i = 0; i < n; i++) {
+          const act = String(form.get(`act_${i}`) || ""), id = String(form.get(`id_${i}`) || "").trim(), why = String(form.get(`why_${i}`) || "").trim();
+          if (id && (act === "pick" || act === "skip")) (act === "pick" ? picks : skips).push({ job_id: id, why });
+        }
+        if (!picks.length) return resultPage(s, "Pick at least one job", { body: { result: { isError: true, structuredContent: { error: "bad_request", message: "Set Pick on at least one job, with a reason." } } } }, "/agent/jobs#jobs", "jobs");
+        const note = String(form.get("note") || "").trim();
+        const r = await call(env, s, "pick_todays_jobs", { picks, ...(skips.length ? { skips } : {}), ...(note ? { note } : {}) });
+        if (failed(r)) return resultPage(s, "Couldn't save the picks", r, "/agent/jobs#jobs", "jobs");
+        return see("/agent/jobs#mine");
+      }
+      const id = String(form.get("pick_list_id") || "");
+      const list = await call(env, s, "check_picks", { pick_list_id: id });
+      if (failed(list)) return resultPage(s, "Couldn't record the approval", list, "/agent/jobs#mine", "jobs");
+      const l = sc(list) as unknown as PickListOut, keep = new Set(form.getAll("keep").map(String));
+      const drop = [...l.picks, ...l.skips].map((x) => x.job_id).filter((j) => !keep.has(j));
+      const r = await call(env, s, "record_picks_approval", { pick_list_id: id, user_words: String(form.get("user_words") || "").trim(), ...(drop.length ? { drop } : {}) });
+      if (failed(r)) return resultPage(s, "Couldn't record the approval", r, "/agent/jobs#mine", "jobs");
+      return see("/agent/jobs#mine");
     }
     if (path === "/agent/conversations/save" && request.method === "POST") {
       const raw = await formArgs(request, env, s, ["kind", "conversation_id", "conversation_key", "title", "summary", "messages", "person_id", "draft_id", "job_url", "companies", "track", "custom_id"]);

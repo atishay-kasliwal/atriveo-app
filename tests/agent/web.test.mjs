@@ -376,3 +376,41 @@ test('Conversations on the page: paste word for word, saved with dates and links
   assert.match(await (await open('/agent/conversations?q=nothing-like-this', { cookie })).text(), /Nothing saved matches/);
   assert.equal((await open('/agent/conversation/cv_0000000000000000', { cookie })).status, 404);
 });
+
+test("Today's jobs on the page: Dots picks with reasons, the user approves in Dots's chat without one, never applies", async (t) => {
+  const { open, signIn, cookieFrom, db, outRoot } = await setup(t);
+  const cookie = cookieFrom(await signIn());
+  const pdfAt = (name) => { const dirPath = path.join(outRoot, 'li', name); fs.mkdirSync(dirPath, { recursive: true }); const f = path.join(dirPath, 'Atishay Kasliwal.pdf'); fs.writeFileSync(f, pdf(name)); return f; };
+  const at = new Date(Date.now() - 3_600_000);
+  await db.collection('jobs').insertMany([
+    { job_url: 'https://www.linkedin.com/jobs/view/101', company: 'Northwind Labs', title: 'Backend Engineer', location: 'New York, NY', score_pct: 88, run_at: at, resume: { status: 'success', pdf_path: pdfAt('a') } },
+    { job_url: 'https://www.linkedin.com/jobs/view/102', company: 'Initech', title: 'Principal Engineer', location: 'Austin, TX', score_pct: 61, run_at: at, resume: { status: 'success', pdf_path: pdfAt('b') } },
+  ]);
+  const page = await (await open('/agent/jobs', { cookie })).text();
+  assert.match(page, /aria-current="page">Today&#39;s jobs/);
+  assert.match(page, /<strong>Pick about 15<\/strong>/); assert.match(page, /Never apply to a job yourself/);
+  assert.match(page, /2 jobs on Today, best first · goal 15 · 0 picked today/);
+  assert.match(page, /fit 88/);
+  assert.match(page, /No list today yet/);
+  const token = /name="token" value="([^"]+)"/.exec(page)[1];
+  const idOf = (i) => new RegExp(`name="id_${i}" value="([^"]+)"`).exec(page)[1];
+  assert.deepEqual([idOf(0), idOf(1)], ['https://www.linkedin.com/jobs/view/101', 'https://www.linkedin.com/jobs/view/102']);
+
+  assert.match(await (await open('/agent/jobs/pick', { cookie, method: 'POST', form: { token, rows: '2', id_0: idOf(0), act_0: '', id_1: idOf(1), act_1: 'skip', why_1: 'Too senior' } })).text(), /Pick at least one job/);
+  assert.equal((await open('/agent/jobs/pick', { cookie, method: 'POST', form: { token: 'nope', rows: '1', id_0: idOf(0), act_0: 'pick', why_0: 'Great fit' } })).status, 403);
+  const picked = await open('/agent/jobs/pick', { cookie, method: 'POST', form: { token, rows: '2', id_0: idOf(0), act_0: 'pick', why_0: 'Backend, fit 88', id_1: idOf(1), act_1: 'skip', why_1: 'Principal: too senior', note: 'One strong one today.' } });
+  assert.equal(picked.status, 303); assert.equal(picked.headers.get('location'), '/agent/jobs#mine');
+  const waiting = await (await open('/agent/jobs', { cookie })).text();
+  assert.match(waiting, /Waiting for the user\./); assert.match(waiting, /The user approved it in my chat/);
+  assert.match(waiting, /in a list waiting for the user by Dots/, 'the rows say what is already in a list');
+  const id = /name="pick_list_id" value="(pk_[a-f0-9]{16})"/.exec(waiting)[1];
+
+  // The user said yes in Dots's chat but wants the Initech job left on Today: Dots unticks it.
+  const chat = await open('/agent/jobs/chat-approve', { cookie, method: 'POST', form: { token, pick_list_id: id, user_words: 'yes, but keep Initech', keep: idOf(0) } });
+  assert.equal(chat.status, 303);
+  const done = await (await open('/agent/jobs', { cookie })).text();
+  assert.match(done, /Approved in your chat\./); assert.match(done, /\(the user left it out\)/);
+  const doc = await db.collection('agent_picks').findOne({ _id: id });
+  assert.deepEqual([doc.agent, doc.status, doc.approvedVia, doc.userWords, doc.dropped], ['dots', 'approved', 'chat', 'yes, but keep Initech', [idOf(1)]]);
+  assert.equal(await db.collection('applications').countDocuments(), 0, 'nothing applied to');
+});

@@ -280,6 +280,10 @@
 .td-sprint .apps-link { font-size: 12px; margin-left: 2px; }
 .td-page .td-card.is-top { border-color: color-mix(in oklab, #facc15 55%, var(--border-col)); }
 .td-page .td-card.is-top::before { background: #facc15; }
+/* Today's picks: a job Dots or Muse picked (you approved) carries who picked it and why. */
+.td-picked { font-size: 12px; font-weight: 600; padding: 3px 8px; border-radius: 999px; color: #93c5fd; border: 1px solid color-mix(in oklab, #60a5fa 45%, transparent); }
+.td-picked.is-skip { color: var(--muted-fg); border-color: var(--border-col, #27272a); }
+.td-pick-why { margin: 0; font-size: 12px; line-height: 1.45; color: #bfdbfe; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .td-top { font-size: 12px; font-weight: 600; letter-spacing: .03em; padding: 3px 8px; border-radius: 999px; color: #facc15; border: 1px solid color-mix(in oklab, #facc15 50%, transparent); }
 .td-tag.td-notready { color: #f59e0b; border-color: color-mix(in oklab, #f59e0b 45%, transparent); }
 .td-page .td-card:has(.td-notready) { opacity: .7; }

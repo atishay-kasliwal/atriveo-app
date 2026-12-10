@@ -415,7 +415,9 @@ test('Atriveo sending: Gmail not connected, refused (the agent sends it instead)
   const refused = fakeMail({ state: 'failed' });
   const r = await setup(t, { mail: refused });
   const { person_id: theo } = await r.call('add_person', { name: 'Theo Brandt', email: 'theo@meridian.test' });
-  const a = await r.call('ask_approval', { person_id: theo, channel: 'gmail', subject: 'Hello', text: 'Hi Theo', why: 'Recruiter', first_message: true });
+  // Gmail is connected, but the agent sends approved emails unless Atriveo is asked to (Dec 10).
+  assert.equal((await r.call('ask_approval', { person_id: theo, channel: 'gmail', subject: 'Hello', text: 'Hi Theo', why: 'Recruiter', first_message: true })).send_by, 'agent', 'the agent sends by default');
+  const a = await r.call('ask_approval', { person_id: theo, channel: 'gmail', subject: 'Hello', text: 'Hi Theo!', why: 'Recruiter', first_message: true, send_by: 'atriveo' });
   assert.equal(a.send_by, 'atriveo');
   await r.decide({ id: a.draft_id, action: 'approve' });
   await sendApprovedEmails(r.db, { now: new Date(Date.now() + 120_000), deps: r.deps });
@@ -436,7 +438,7 @@ test('Atriveo sending: Gmail not connected, refused (the agent sends it instead)
   assert.equal(card.status, 'sent'); assert.match(card.sendNote, /Check your Sent folder/);
   // A send interrupted by a restart: never sent again, marked as unconfirmed.
   const c = await u.call('ask_approval', { person_id: (await u.call('add_person', { name: 'Ivy Chen', email: 'ivy@x.test' })).person_id, channel: 'gmail', subject: 'Hi', text: 'Hi Ivy', why: 'Referral ask', first_message: true });
-  await u.decide({ id: c.draft_id, action: 'approve' });
+  await u.decide({ id: c.draft_id, action: 'approve', sendBy: 'atriveo' });
   await u.db.collection('agent_drafts').updateOne({ _id: c.draft_id }, { $set: { sendClaim: new Date(Date.now() - 10 * 60_000).toISOString() } });
   assert.match((await u.decide({ id: c.draft_id, action: 'undo' })).error, /sending it right now/);
   await sendApprovedEmails(u.db, { now: new Date(Date.now() + 120_000), deps: u.deps });
