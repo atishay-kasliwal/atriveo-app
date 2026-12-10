@@ -29,7 +29,7 @@ import { bankForTrack, classifyTrack, trackPins, withPinnedEntries } from "./ac-
 // 2.6.0 (2026-11-26): open source company projects (NVIDIA, Mezmo, Red Hat, Numaflow) with a description line.
 // 2.6.1 (2026-11-30): a bullet's facet label names the wording it prints (#193). Bumped so the build cache, keyed on this
 // version, stops serving builds made before that fix.
-export const PIPELINE_VERSION = "2.6.1";
+export const PIPELINE_VERSION = "2.7.0";
 
 export const PIPELINE_STEPS = [
   "load_bank",
@@ -192,7 +192,7 @@ function applyTrackPins(candidate, { trackBank: poolBank, jd, planner, meta, pag
   // The set is chosen on the real posting (meta.postingJd), even when composing ran on a baseline JD.
   const pins = trackPins(track, undefined, { title: meta.title, jd: meta.postingJd || jd, general: Boolean(meta.general) });
   if (!pins || !candidate?.composition) return candidate;
-  // A master-only set may name bullets from another track's tested set (withPinnedEntries).
+  // The shared approved set may name bullets from another track's tested set (withPinnedEntries).
   const trackBank = pins.name === "general" ? withPinnedEntries(poolBank, loadBank(), pins) : poolBank;
   const byId = new Map(trackBank.acs.map((a) => [a.id, a]));
   const resolve = (ref) => {

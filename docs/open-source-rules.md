@@ -60,9 +60,11 @@ relevance 1. Score honestly and never round up:
 - Every live bullet sits in a story package of two in `scripts/planner/v2.json` (`canonical_pools.open-source`), with a
   different opening verb from its partner. Pair work from the same company or project, else a shared technology. A test
   fails if a live bullet is in no package or `ac_ids` differs from the live set.
-- Masters print what TRACKS.yaml `general_pinned` names. Changing a master is his decision. Since 2026-11-26: NVIDIA on
-  Software Engineer and Forward Deployed, Mezmo on AI Engineer, SciPy + statsmodels + neuralforecast singles on Data
-  Science, none on Data Analytics.
+- All new resumes (general, pasted and job-specific) use TRACKS.yaml `general_pinned` (legacy field name), per
+  Atishay, 2026-12-09: the same rules everywhere. These approved selections take priority over posting variants;
+  skills, location and scoring still tailor. Changing the approved selection is his decision.
+  Software Engineer uses Apache Airflow + both NVIDIA bullets; Forward Deployed uses NVIDIA; AI Engineer uses Mezmo;
+  Data Science uses SciPy + statsmodels + neuralforecast; Data Analytics has no open source.
 - New skills come only from merged or open PR evidence in `SKILL_EVIDENCE.yaml`, never from a draft, then
   `npm run skills:sync`.
 
@@ -90,7 +92,9 @@ since makes the resume stale.
   rebuilt: that resume may be the one he sent, so it is only listed. A resume he edited in the builder is listed too, not
   rebuilt.
 - A bank change that alters how bullets are chosen (not just one bullet's wording) bumps `PIPELINE_VERSION` in
-  `scripts/ac-pipeline.mjs`, so cached builds are not reused.
+  `scripts/ac-pipeline.mjs`, so cached builds are not reused. For existing job resumes, report with
+  `node scripts/rebuild-stale-bullets.mjs --pipeline-version <new-version>`; `--apply` needs his go-ahead and keeps the same
+  applied-job and builder-edit protections. A wording-only report does not detect selection changes.
 
 ## 9. Company projects
 Where he has real depth in one company's open source (2026-11-26: NVIDIA, Mezmo, Red Hat, Numaflow), the open source slot
