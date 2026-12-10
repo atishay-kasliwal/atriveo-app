@@ -683,7 +683,7 @@ export async function workflowBoard(db, { now = new Date(), deps = {} } = {}) {
       sendBy: d.sendBy ?? "agent", sendingUntil: d.status === "approved" && d.sendBy === "atriveo" && !d.sendClaim ? d.sendAfter ?? null : null, sendNote: sendNote(d),
     })),
     waiting: waiting.slice(0, 12),
-    activity: events.map((e) => ({ id: e._id, at: e.at, agent: e.agent, kind: e.kind, text: e.text, draftId: e.draftId ?? null, person: e.personId ? personCard(people.get(e.personId), e.personId) : null })),
+    activity: events.map((e) => ({ id: e._id, at: e.at, agent: e.agent, kind: e.kind, text: e.text, draftId: e.draftId ?? null, ...(e.loopId ? { loopId: e.loopId } : {}), person: e.personId ? personCard(people.get(e.personId), e.personId) : null })),
     agents: calls.map((c) => ({ agent: c._id, lastAt: c.lastAt, calls: c.calls })).sort((a, b) => b.lastAt.localeCompare(a.lastAt)),
     gmail: { connected: gmail.connected, from: gmail.from },
     ...convo,

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
-import { audioUrl, clock, getLoop, listLoops, loopConfirm, loopDismiss, loopDone, loopEdit, loopReopen, loopRetry, loopSnooze, loopsSummary, loopTranscript, type Loop, type LoopEvent, type LoopLinked, type LoopStatus } from "./loops";
+import { audioUrl, clock, getLoop, listLoops, loopConfirm, loopDismiss, loopDone, loopEdit, loopNotDone, loopReopen, loopRetry, loopSnooze, loopsSummary, loopTranscript, type Loop, type LoopEvent, type LoopLinked, type LoopStatus } from "./loops";
 import "./loops-page.css";
 
 // Loops: every thought you captured and where it stands. Unfinished intentions first; opening one tells its story:
 // what you said, what Atriveo understood, and what happened since (docs/loops.md).
 const TZ = "America/New_York";
+const agentName = (a: string) => a.replace(/^./, (c) => c.toUpperCase());
 const when = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: TZ, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const clockTime = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { timeZone: TZ, hour: "numeric", minute: "2-digit" });
 const dayLabel = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: TZ, weekday: "short", month: "short", day: "numeric" });
@@ -13,7 +14,7 @@ const span = (ms: number) => { const m = Math.max(0, Math.round(ms / 60000)); re
 
 const SECTIONS: Array<{ key: string; label: string; statuses: LoopStatus[]; hint: string }> = [
   { key: "action", label: "Needs action", statuses: ["ACTIVE", "SNOOZED"], hint: "Confirmed, and still open. These keep coming back until you finish them." },
-  { key: "review", label: "Needs review", statuses: ["NEEDS_REVIEW"], hint: "Read by your Mac. Check it and confirm to start the reminders." },
+  { key: "review", label: "Needs review", statuses: ["NEEDS_REVIEW"], hint: "Read by your Mac, or added by Dots or Muse from your chat. Check it and confirm to start the reminders." },
   { key: "waiting", label: "Waiting for your Mac", statuses: ["RECORDED", "TRANSCRIBING", "WAITING_FOR_CODEX", "PROCESSING", "FAILED"], hint: "Saved. They are read when your Mac is next on." },
   { key: "done", label: "Completed", statuses: ["COMPLETED"], hint: "" },
   { key: "dismissed", label: "Dismissed", statuses: ["DISMISSED"], hint: "" },
@@ -128,7 +129,10 @@ function Rows({ items, selected, now, pick, showStatus = false }: { items: Loop[
 }
 
 const EVENT_TEXT: Record<string, (d: Record<string, unknown>) => string> = {
-  captured: (d) => (d.inputType === "VOICE" ? "Captured by voice" : "Captured"),
+  captured: (d) => (d.inputType === "VOICE" ? "Captured by voice" : d.inputType === "AGENT" ? `Added by ${agentName(String(d.agent ?? "an agent"))} from your chat` : "Captured"),
+  agent_note: (d) => `${agentName(String(d.agent))}: ${String(d.text ?? "")}`,
+  done_proposed: (d) => `${agentName(String(d.agent))} said it looks done: ${String(d.why ?? "")}`,
+  done_declined: (d) => `You told ${agentName(String(d.agent))} not yet`,
   transcribed: (d) => (d.provider === "typed" ? "Transcript typed by you" : "Transcribed"),
   transcription_failed: () => "Transcription failed; the recording is kept",
   claimed: () => "Picked up by your Mac",
@@ -141,8 +145,8 @@ const EVENT_TEXT: Record<string, (d: Record<string, unknown>) => string> = {
   reminder_failed: () => "Reminder couldn't be delivered, trying again soon",
   reminder_skipped: () => "Reminder skipped: no device is subscribed to notifications",
   snoozed: (d) => `Snoozed for ${d.hours} hours`,
-  task_done: () => "One task done",
-  completed: () => "Completed",
+  task_done: (d) => (d.suggestedBy ? `One task done (${agentName(String(d.suggestedBy))} suggested it)` : "One task done"),
+  completed: (d) => (d.suggestedBy ? `Completed (${agentName(String(d.suggestedBy))} suggested it)` : "Completed"),
   dismissed: () => "Dismissed",
   reopened: () => "Reopened",
   retried: () => "Sent back to be read again",
@@ -175,6 +179,19 @@ function Detail({ id, now, mac, onChanged, onClose }: { id: string; now: number;
       {error && <p className="lp-note" role="alert">{error}</p>}
 
       {reviewing && <Review key={c.updatedAt} c={c} busy={busy} onSave={(patch, hours) => run(async () => { if (Object.keys(patch).length) await loopEdit(c.id, patch); await loopConfirm(c.id, hours); })} onReread={() => run(() => loopRetry(c.id))} onDismiss={() => run(() => loopDismiss(c.id))} />}
+
+      {live && c.proposedDone && (() => {
+        const p = c.proposedDone, task = p.taskId ? c.tasks.find((t) => t.id === p.taskId)?.title : null;
+        return (
+          <section className="lp-block lp-proposed" aria-label="Suggested done">
+            <p><b>{agentName(p.agent)} thinks {task ? `“${task}” is` : "this is"} done.</b> {p.why} <span className="lp-hint">{when(p.at)}</span></p>
+            <div className="lp-actions">
+              <button type="button" className="lp-btn lp-primary" disabled={busy} onClick={() => run(() => loopDone(c.id, p.taskId ?? undefined), () => { if (!p.taskId || c.tasks.filter((x) => !x.done).length === 1) { setCelebrate(true); window.setTimeout(() => setCelebrate(false), 1400); } })}>Done</button>
+              <button type="button" className="lp-btn" disabled={busy} onClick={() => run(() => loopNotDone(c.id))}>Not yet</button>
+            </div>
+          </section>
+        );
+      })()}
 
       {live && (
         <section className="lp-block" aria-label="What to do">
@@ -214,7 +231,7 @@ function Detail({ id, now, mac, onChanged, onClose }: { id: string; now: number;
       )}
 
       <section className="lp-block" aria-label="Original thought">
-        <h3>{c.inputType === "VOICE" ? `Original thought · ${c.audio ? clock(c.audio.durationMs) : ""}` : "Original thought"}<span>{when(c.createdAt)}</span></h3>
+        <h3>{c.inputType === "VOICE" ? `Original thought · ${c.audio ? clock(c.audio.durationMs) : ""}` : c.inputType === "AGENT" ? `What you told ${agentName(c.addedBy ?? "the agent")}` : "Original thought"}<span>{when(c.createdAt)}</span></h3>
         {c.audio && <audio className="lp-audio" controls preload="none" src={audioUrl(c.id)} aria-label="Original recording" />}
         {c.text ? (c.inputType === "VOICE" ? <details className="lp-transcript"><summary>View transcript</summary><blockquote>{c.text}</blockquote></details> : <blockquote>{c.text}</blockquote>) : c.audio ? <p className="lp-hint">No transcript yet.</p> : null}
       </section>

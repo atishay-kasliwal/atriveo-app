@@ -92,6 +92,65 @@ export async function captureText(db, userId, { id, text } = {}, now = new Date(
   const doc = { ...base(userId, id, now), inputType: "TEXT", text: body, audio: null, transcript: null, status: "WAITING_FOR_CODEX" };
   return insertOnce(db, userId, doc, "captured", { inputType: "TEXT" }, now);
 }
+/**
+ * A thought the user told Dots or Muse in their own chat (docs/agent-workflow.md#loops). `text` is the user's words exactly; the agent's
+ * reading of it (`structured`, the same shape Codex answers with) skips the Mac and waits in NEEDS_REVIEW: nothing reminds the user
+ * until they confirm it on Atriveo, exactly like a thought Codex read.
+ */
+export async function captureFromAgent(db, userId, { id, text, structured, agent } = {}, now = new Date()) {
+  idOf(id);
+  const body = String(text ?? "").trim();
+  if (!body) throw new LoopsError("The user's words are missing");
+  if (body.length > 12_000) throw new LoopsError("That is too long for one capture. Split it in two.");
+  let s;
+  try { s = validateExtraction(structured); } catch (e) { throw new LoopsError(`That reading isn't usable: ${e.message}`); }
+  if (!s.tasks.length) throw new LoopsError("Give at least one thing to do");
+  const links = await matchEntities(db, s);
+  const doc = {
+    ...base(userId, id, now), inputType: "AGENT", addedBy: String(agent || "agent").slice(0, 40), text: body, audio: null, transcript: null, status: "NEEDS_REVIEW",
+    structured: s, view: { summary: s.summary, company: s.company, position: s.position, person: s.person, intent: s.intent, context: s.context },
+    links, tasks: s.tasks.map((t, i) => ({ id: `t${i + 1}`, ...t, done: false, doneAt: null })),
+    reminder: { intervalHours: s.suggested_reminder_hours ?? null, nextAt: null, lastAt: null, count: 0 },
+  };
+  return insertOnce(db, userId, doc, "captured", { inputType: "AGENT", agent: doc.addedBy }, now);
+}
+
+/** An agent's progress note on a loop ("Sent Sarah the message on LinkedIn"). Kept in the loop's story; changes nothing else. */
+export async function noteFromAgent(db, userId, id, { agent, text } = {}, now = new Date()) {
+  const c = await mine(db, userId, id);
+  if (!["NEEDS_REVIEW", "ACTIVE", "SNOOZED"].includes(c.status)) throw await wrongState(db, userId, id, "add a note to");
+  const note = String(text ?? "").replace(/\s+/g, " ").trim().slice(0, 500);
+  if (note.length < 3) throw new LoopsError("Write the note first");
+  await caps(db).updateOne({ _id: c._id }, { $set: { lastNote: { agent: String(agent), text: note, at: now }, updatedAt: now } });
+  await log(db, c._id, "agent_note", { agent: String(agent), text: note }, now);
+  return { capture: await publicCapture(db, id, userId) };
+}
+
+/**
+ * An agent thinks a loop (or one task) is done. Only the user finishes it: Done on Atriveo completes it as usual, Not yet clears the
+ * suggestion. A newer suggestion replaces the older one.
+ */
+export async function proposeDone(db, userId, id, { agent, why, taskId = null } = {}, now = new Date()) {
+  const c = await mine(db, userId, id);
+  if (!["ACTIVE", "SNOOZED"].includes(c.status)) throw await wrongState(db, userId, id, "suggest finishing");
+  if (taskId && !c.tasks.some((t) => t.id === taskId && !t.done)) throw new LoopsError("That task is not open in this loop", 404);
+  const reason = String(why ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+  if (reason.length < 3) throw new LoopsError("Say why it looks done");
+  const proposal = { agent: String(agent), why: reason, taskId: taskId || null, at: now };
+  const r = await caps(db).findOneAndUpdate({ _id: c._id, userId, status: { $in: ["ACTIVE", "SNOOZED"] } }, { $set: { proposedDone: proposal, updatedAt: now } }, { returnDocument: "after" });
+  if (!r) throw await wrongState(db, userId, id, "suggest finishing");
+  await log(db, c._id, "done_proposed", { agent: proposal.agent, why: reason, taskId: proposal.taskId }, now);
+  return { capture: shape(r) };
+}
+/** You said it is not done yet: the suggestion goes, the loop and its reminders carry on. */
+export async function declineDone(db, userId, id, now = new Date()) {
+  const c = await mine(db, userId, id);
+  if (!c.proposedDone) return { capture: shape(c), unchanged: true };
+  await caps(db).updateOne({ _id: c._id, userId }, { $set: { proposedDone: null, updatedAt: now } });
+  await log(db, c._id, "done_declined", { agent: c.proposedDone.agent }, now);
+  return { capture: await publicCapture(db, id, userId) };
+}
+
 /** A voice recording: the audio is saved first, as RECORDED, before anything else can fail. */
 export async function captureAudio(db, userId, { id, bytes, mime, durationMs } = {}, now = new Date()) {
   idOf(id);
@@ -334,10 +393,11 @@ export async function doneCapture(db, userId, id, { taskId = null } = {}, now = 
   const tasks = c.tasks.map((t) => (!t.done && (!taskId || t.id === taskId) ? { ...t, done: true, doneAt: now } : t));
   const complete = tasks.every((t) => t.done);
   const r = complete
-    ? await move(db, c._id, ["ACTIVE", "SNOOZED"], "COMPLETED", { tasks, completedAt: now, "reminder.nextAt": null }, { filter: { userId }, now })
-    : await caps(db).findOneAndUpdate({ _id: c._id, userId, status: { $in: ["ACTIVE", "SNOOZED"] } }, { $set: { tasks, updatedAt: now } }, { returnDocument: "after" });
+    ? await move(db, c._id, ["ACTIVE", "SNOOZED"], "COMPLETED", { tasks, completedAt: now, "reminder.nextAt": null, proposedDone: null }, { filter: { userId }, now })
+    // A suggestion about the task you just finished (or about the whole loop) has been answered.
+    : await caps(db).findOneAndUpdate({ _id: c._id, userId, status: { $in: ["ACTIVE", "SNOOZED"] } }, { $set: { tasks, updatedAt: now, ...(c.proposedDone && (!c.proposedDone.taskId || c.proposedDone.taskId === taskId) ? { proposedDone: null } : {}) } }, { returnDocument: "after" });
   if (!r) throw await wrongState(db, userId, id, "finish");
-  await log(db, c._id, complete ? "completed" : "task_done", { taskId }, now);
+  await log(db, c._id, complete ? "completed" : "task_done", { taskId, ...(c.proposedDone ? { suggestedBy: c.proposedDone.agent } : {}) }, now);
   return { capture: await publicCapture(db, id, userId) };
 }
 export async function snoozeCapture(db, userId, id, { hours } = {}, now = new Date()) {
@@ -350,7 +410,7 @@ export async function snoozeCapture(db, userId, id, { hours } = {}, now = new Da
   return { capture: await publicCapture(db, id, userId) };
 }
 export async function dismissCapture(db, userId, id, now = new Date()) {
-  const r = await move(db, idOf(id), ["RECORDED", "WAITING_FOR_CODEX", "NEEDS_REVIEW", "ACTIVE", "SNOOZED", "FAILED"], "DISMISSED", { "reminder.nextAt": null }, { filter: { userId }, unset: { lease: "" }, now });
+  const r = await move(db, idOf(id), ["RECORDED", "WAITING_FOR_CODEX", "NEEDS_REVIEW", "ACTIVE", "SNOOZED", "FAILED"], "DISMISSED", { "reminder.nextAt": null, proposedDone: null }, { filter: { userId }, unset: { lease: "" }, now });
   if (!r) throw await wrongState(db, userId, id, "dismiss");
   await log(db, id, "dismissed", {}, now);
   return { capture: await publicCapture(db, id, userId) };
@@ -412,6 +472,7 @@ function shape(c) {
     id: c._id, inputType: c.inputType, status: c.status, createdAt: c.createdAt, updatedAt: c.updatedAt, completedAt: c.completedAt ?? null, confirmedAt: c.confirmedAt ?? null,
     text: c.text, audio: c.audio ? { mime: c.audio.mime, bytes: c.audio.bytes, durationMs: c.audio.durationMs } : null,
     view: c.view, structured: c.structured, edited: Boolean(c.edited), links: c.links, tasks: c.tasks, reminder: c.reminder, error: c.error ?? null, attempts: c.attempts,
+    addedBy: c.addedBy ?? null, proposedDone: c.proposedDone ?? null, lastNote: c.lastNote ?? null,
   };
 }
 async function publicCapture(db, id, userId) { const c = await caps(db).findOne({ _id: id, userId }); return c ? shape(c) : null; }
@@ -455,5 +516,5 @@ export async function loopsSummary(db, userId, { now = new Date() } = {}) {
   const by = Object.fromEntries(counts.map((c) => [c._id, c.n]));
   const section = Object.fromEntries(Object.entries(SECTION).map(([k, v]) => [k, v.reduce((n, s) => n + (by[s] ?? 0), 0)]));
   const open = await caps(db).find({ userId, status: { $in: ["ACTIVE", "SNOOZED"] } }).sort({ confirmedAt: 1 }).limit(5).toArray();
-  return { counts: section, byStatus: by, worker: await workerStatus(db), now: now.toISOString(), open: open.map((c) => ({ id: c._id, view: c.view, firstTask: c.tasks.find((t) => !t.done)?.title ?? null, waitingSince: c.confirmedAt ?? c.createdAt, nextAt: c.reminder.nextAt, status: c.status })) };
+  return { counts: section, byStatus: by, worker: await workerStatus(db), now: now.toISOString(), open: open.map((c) => ({ id: c._id, view: c.view, firstTask: c.tasks.find((t) => !t.done)?.title ?? null, waitingSince: c.confirmedAt ?? c.createdAt, nextAt: c.reminder.nextAt, status: c.status, proposedDone: c.proposedDone ?? null, addedBy: c.addedBy ?? null })) };
 }

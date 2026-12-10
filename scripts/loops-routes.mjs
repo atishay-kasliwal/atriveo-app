@@ -1,4 +1,4 @@
-import { captureAudio, captureText, claimCapture, completeCapture, confirmCapture, dismissCapture, doneCapture, editCapture, failCapture, getCapture, heartbeat, listCaptures, loopsSummary, LoopsError, readAudio, relatedLoops, reopenCapture, retryCapture, setTranscript, snoozeCapture } from "./loops.mjs";
+import { captureAudio, captureText, claimCapture, completeCapture, confirmCapture, declineDone, dismissCapture, doneCapture, editCapture, failCapture, getCapture, heartbeat, listCaptures, loopsSummary, LoopsError, readAudio, relatedLoops, reopenCapture, retryCapture, setTranscript, snoozeCapture } from "./loops.mjs";
 
 // /loops/*: the Loops API (docs/loops.md). The sidecar's token check has already run. Two kinds of caller:
 //   you, through the Pages Function, which verifies your sign-in and sends X-Atriveo-User;
@@ -12,6 +12,8 @@ const ACTIONS = {
   retry: (db, u, id) => retryCapture(db, u, id),
   reopen: (db, u, id) => reopenCapture(db, u, id),
   transcript: (db, u, id, b) => setTranscript(db, u, id, b.text),
+  // An agent suggested it is done; you said not yet (docs/agent-workflow.md#loops).
+  "not-done": (db, u, id) => declineDone(db, u, id),
 };
 const WORKER = {
   claim: (db, b) => claimCapture(db, b.workerId),

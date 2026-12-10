@@ -2,14 +2,15 @@
 
 Dots and Muse read your Gmail and LinkedIn themselves and write first messages, replies and follow-ups. Atriveo keeps the record, and **nothing is sent until you approve it**: on this page, or in the agent's own chat. Then exactly what you approved goes out, including any edit you made. The agent sends it. For an email you can choose Atriveo instead, which sends it from your Gmail.
 
-Agents also **pick today's jobs** for you (see [Today's picks](#todays-picks)). You approve the list; you still apply yourself.
+Agents also **pick today's jobs** for you (see [Today's picks](#todays-picks)), and **keep your loops** (see [Loops](#loops)). You approve the list and apply yourself; only you finish a loop.
 
 - Page: **apply.atriveo.com/agent-workflow** (the **Agents** tab)
 - Code:
   - [scripts/agent-workflow.mjs](../scripts/agent-workflow.mjs): the tools, the page's data, the phone push and Atriveo's Gmail sender
   - [scripts/agent-picks.mjs](../scripts/agent-picks.mjs): today's picks (tools, the Picks widget's data, what Today shows)
+  - [scripts/agent-loops.mjs](../scripts/agent-loops.mjs): the loop tools (the loops themselves are [scripts/loops.mjs](../scripts/loops.mjs), [loops.md](loops.md))
   - [src/apply/AgentWorkflowPage.tsx](../src/apply/AgentWorkflowPage.tsx): the page
-  - [functions/agent/[[path]].ts](../functions/agent/%5B%5Bpath%5D%5D.ts): the agents' own page (People & messages, First messages, Today's jobs)
+  - [functions/agent/[[path]].ts](../functions/agent/%5B%5Bpath%5D%5D.ts): the agents' own page (People & messages, First messages, Today's jobs, Loops)
 - How agents connect: [agent-access.md](agent-access.md) (the MCP door, ChatGPT sign-in, the /agent page)
 
 ## What happens, step by step
@@ -63,11 +64,12 @@ The page is a set of **widgets**. Each widget is a short summary; clicking it op
 
 - **Header:** each agent with its picture, whether it is active, and "14 tool calls today · 3 saved" (conversations saved today). If an agent worked but saved nothing for 2 hours, the line turns amber ("nothing saved in 2 h: reminded"). One line under the title says how many messages wait for you and how many conversations were saved this week.
 - **Today's picks:** the agent's list for today. While it waits: the jobs with the agent's reason and **Review**. Once approved: each pick with a tick when you applied, and "2 of 5 applied". See [Today's picks](#todays-picks).
+- **Loops:** first any loop an agent thinks is done, with the agent's reason and **Done** / **Not yet**; then loops an agent added from your chat, waiting for you to confirm; then your open loops, longest waiting first, with the agent's last note. A row opens it on the Loops page. See [Loops](#loops).
 - **Your turn** (wide): one row per waiting draft (photo, channel, why, the text, "Dots drafted · Thu, Dec 10 · 2:12 PM"). A row, or **Review side by side**, opens the Your turn pop-up at that card.
 - **Conversations:** the latest saved conversations, filterable All / With you / Gmail & LinkedIn. **Search all**, or a row, opens the conversation reader (see below).
 - **Waiting on them:** people who got a message and haven't replied yet, with a bar for how much of the wait has passed.
 - **People this week:** everyone the agents dealt with in 7 days, with how many conversations and drafts. A person opens their history.
-- **Activity:** everything the agents and you did, filterable by agent. Clicking a draft's line opens its card.
+- **Activity:** everything the agents and you did, filterable by agent. Clicking a draft's line opens its card; a loop's line opens the loop on the Loops page.
 
 ### Your turn pop-up
 
@@ -105,7 +107,7 @@ Clicking a person anywhere opens a pop-up with everything: messages both ways, n
 ### Rules
 
 - **Every time shown carries its date**, e.g. "Wed, Dec 9 · 10:44 AM" (New York time).
-- The page itself never scrolls; widgets and pop-ups scroll inside. Below 1180 px the widgets go two across (each spans 6 of 12 columns), below 900 px one under another (then the page scrolls, as on the phone).
+- The page uses the full width of the screen (24 px from each edge, like the header). It never scrolls; widgets and pop-ups scroll inside. Below 1180 px the widgets go two across (each spans 6 of 12 columns), below 900 px one under another (then the page scrolls, as on the phone).
 - Flat colours, no gradients.
 
 ### Adding a widget
@@ -116,13 +118,14 @@ The widgets are a list in `src/apply/AgentWorkflowPage.tsx`:
 const WIDGETS = [
   { id: "turn", cols: 6 },
   { id: "picks", cols: 3 },
-  { id: "activity", cols: 3, tall: true },
+  { id: "loops", cols: 3 },
   { id: "conversations", cols: 3 },
   ...
+  { id: "activity", cols: 3 },
 ];
 ```
 
-To add one (say, loops):
+To add one (say, the resume bank):
 1. Add its id to `WidgetId` and a line to `WIDGETS`. `cols` is how many of the 12 columns it spans (a row should add up to 12); `tall: true` makes it two rows high, and the boxes beside it fill in. The order of the list is the order on the page.
 2. Add its body to the `widget` record in the page: a header (`aw-w-head`) and a list that scrolls inside.
 3. If it needs data, add it to `workflowBoard` in `scripts/agent-workflow.mjs` (the page loads it in one call) and to `WfBoard` in `src/apply/agentWorkflow.ts`.
@@ -150,6 +153,21 @@ Picks are per day, New York time. Tomorrow starts empty.
 
 On the /agent page, Dots uses **Today's jobs** (/agent/jobs): today's jobs with **Pick** / **Skip** and a reason for each, and **Your list today** with **The user approved it in my chat**.
 
+## Loops
+
+Loops are the things you said you would do (message someone, follow up, apply, prepare): Atriveo reminds you until you tap Done ([loops.md](loops.md)). Dots and Muse help keep them. **Only you finish a loop.**
+
+1. **Adding one.** You tell Muse in its chat "remind me to ask Priya at Northwind for a referral". Muse calls `add_loop` with your words exactly and its reading (summary, tasks, and company, role and person only if you said them). It skips your Mac and waits under **Needs review** on the Loops page, like a thought Codex read, and nothing reminds you until you **Confirm** it there. The Loops page shows "What you told Muse" and "Added by Muse from your chat". The same words from the same agent are the same loop, so a retry never adds a second one.
+2. **Progress.** When an agent does something a loop is about (it sent Sarah the message), it adds a one-line note with `update_loop`. The note shows in the loop's Activity and under the loop on the Agents page.
+3. **Done?** When a loop, or one task of it, looks done, the agent calls `update_loop` with `propose_done` and why ("Priya replied on Dec 10"). The loop stays open and keeps reminding you. On the Agents page and at the top of the loop on the Loops page: "Dots thinks this is done: …" with **Done** and **Not yet**.
+   - **Done** finishes the loop (or just that task) as if you had ticked it, and the story says "Completed (Dots suggested it)".
+   - **Not yet** clears the suggestion; the loop carries on.
+   - Ticking that task, Done, or Dismiss on the Loops page also answers it. A newer suggestion replaces an older one.
+
+On the /agent page, Dots uses **Loops** (/agent/loops): the open loops with their tasks, next reminder and last note, each with **Add a note** and **Looks done**; loops waiting for you to confirm; and **Add a loop**.
+
+Loops belong to a signed-in user. The agents act for the user the reminders go to (`PUSH_EVENT_USER_ID`, or `LOOPS_AGENT_USER` if set), and otherwise for whoever captured the latest thought.
+
 ## Tools (MCP door and /agent page)
 
 | Tool | Changes anything? | What it does |
@@ -173,6 +191,14 @@ Picking today's jobs:
 | `check_picks` | No | The agent's list: waiting, approved (with what you left out) or skipped. |
 | `record_picks_approval` | List → approved (in chat) | `pick_list_id`, `user_words` (your reply word for word), `drop?` (job ids you left out). Only the agent's own waiting list. Your words never go into the call log. |
 
+Loops:
+
+| Tool | Changes anything? | What it does |
+|---|---|---|
+| `list_loops` | No | Your loops: `show` open (default), to_confirm, waiting, done or all (never dismissed); `query?`; `limit` (1–100, default 30). Each with its tasks, next reminder, last note and any suggested done. |
+| `add_loop` | Adds a loop to confirm | `user_words` (your words, exactly), `summary`, `tasks` (1–8), and `company?`, `position?`, `person?`, `action_type?`, `context?`, `deadline?`, `reminder_hours?`. Waits for you to confirm. |
+| `update_loop` | A note, or a suggested done | `loop_id`, and `note`, or `propose_done` with `why` (and `task_id` for one task). Only open loops. Never finishes one. |
+
 An agent sees only its own drafts and lists. The `follow_up_conversations` and `first_messages` prompts give agents the steps in order.
 
 ### Errors
@@ -183,6 +209,7 @@ An agent sees only its own drafts and lists. The `follow_up_conversations` and `
 | `not_found` | No such person, or not this agent's draft | Find the person / use its own draft id |
 | `missing` | The resume to attach isn't on the server | Send nothing, tell the user |
 | `not_approved` | `mark_sent` on a draft that isn't approved | Send nothing; tell the user at once if it already sent it |
+| `not_open` | `update_loop` on a loop that is done or dismissed, or a suggested done on one you haven't confirmed yet | Call `list_loops` |
 | `not_pending` | `record_chat_approval` (or `record_picks_approval`) on a draft or list that was skipped, replaced or sent | Do what `next` says |
 | `text_mismatch` | What was sent isn't what you approved | Send nothing more; tell the user exactly what it sent |
 | `already_in_touch` | `first_message` for someone you already wrote with | Use the follow-up flow |
@@ -224,6 +251,7 @@ On https://apply.atriveo.com/agent, Dots uses **People & messages**:
    picks: [{id, kind, company, title, location, track, score, url, why}], skips: [same],
    createdAt, decidedAt?, approvedVia?: page | chat, userWords?, dropped?: [ids]}
   ```
+- Loops: `captures` gets `inputType: "AGENT"`, `addedBy`, `lastNote {agent, text, at}` and `proposedDone {agent, why, taskId, at}`; `capture_events` gets `agent_note`, `done_proposed`, `done_declined`, and `suggestedBy` on `task_done` / `completed`.
 - Mongo `agent_events` (Activity): `{_id: "ev_…", at, agent ("you" for your taps), kind, personId, channel, draftId?, text}`.
 - Network: replies, sent messages and notes go into `network_people.history`, so Network, follow-up reminders and "last contact" see them.
 - A note no longer hides a reply that is still waiting for an answer: the reply reminder looks at the last reply or message, not at notes.
@@ -246,11 +274,12 @@ Each new draft is pushed once to the Atriveo app on your phone: "Dots drafted a 
 - `GET /agent-workflow`: also carries `picks` (`goal`, `day`, `pending`, `approved`, `today` with `applied` per job).
 - `GET /agent-workflow/picks`: today's approved picks and skips for Today (`{day, picks: [{id, agent, why}], skips}`).
 - `POST /agent-workflow/picks`: `{id, action: approve | skip | undo, drop?}`.
+- `POST /api/loops/<id>/not-done` (the Loops API, your sign-in): Not yet on an agent's suggestion. Done is the Loops API's usual `/done`.
 - `POST /agent-workflow/decide`: `{id, action: approve | skip | undo, text?, subject?, sendBy?}`. A sent draft can't be undone, nor one Atriveo is sending right now. A replaced draft can't be approved.
 
 ## Not yet
 
-- Loops and the resume bank (the other agent tasks), next.
+- The resume bank (the last agent task), next.
 - A real run with Dots, and Atriveo sending from Gmail on Oracle, are not checked yet.
 
 ## Tests
@@ -267,4 +296,5 @@ Each new draft is pushed once to the Atriveo app on your phone: "Dots drafted a 
   - Atriveo sending: Gmail not connected, refused, unconfirmed
   - the history pop-up
 - `tests/agent/picks.test.mjs`: today's picks: what the list holds, picking, replacing, approving on the page (with jobs left out) and in chat, undo, skips on Today, the applied count, and wrong ids.
-- `tests/agent/web.test.mjs`: People & messages, First messages and Today's jobs on the /agent page, with dates shown.
+- `tests/agent/loops.test.mjs`: loops: the open list, adding from the user's words (once, waiting to be confirmed), notes, a suggested done answered with Not yet and then Done, wrong ids and states, and no user yet.
+- `tests/agent/web.test.mjs`: People & messages, First messages, Today's jobs and Loops on the /agent page, with dates shown.

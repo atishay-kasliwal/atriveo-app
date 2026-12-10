@@ -1,7 +1,7 @@
 /* Agents: one screen of widgets (WIDGETS in AgentWorkflowPage.tsx); everything opens in a pop-up. The page itself never
    scrolls; each widget, card, list and feed scrolls inside itself (nothing is cut off). Flat, no gradients, the app's tokens. */
 .rv-page.aw-page { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; background: var(--background); color: var(--foreground); }
-.aw-main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; width: min(1600px, 100%); margin: 0 auto; padding: 16px 24px 18px; box-sizing: border-box; }
+.aw-main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; width: 100%; margin: 0; padding: 16px 24px 18px; box-sizing: border-box; }
 
 .aw-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .aw-title h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: -.02em; line-height: 1.15; }
@@ -364,3 +364,17 @@ button.aw-wait:hover { background: var(--accent-bg); }
 }
 @media (max-width: 600px) { .aw-row-when { display: none; } .aw-row { grid-template-columns: auto minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .aw-w, .aw-pop[open] { animation: none; } }
+
+/* Loops box: an agent's "looks done" first, with Done / Not yet; then loops to confirm, then the open ones (longest waiting first). */
+.aw-w a.aw-link-btn { display: inline-flex; align-items: center; text-decoration: none; color: var(--foreground); }
+.aw-loop { display: grid; gap: 8px; margin: 2px 2px 6px; padding: 10px; border: 1px solid #854d0e; border-radius: 10px; background: color-mix(in srgb, #fbbf24 6%, transparent); }
+.aw-loop-main { display: grid; gap: 4px; min-width: 0; color: inherit; text-decoration: none; }
+.aw-w a.aw-loop-main, .aw-w a.aw-loop-row { color: var(--foreground); }
+.aw-loop-main .aw-row-top { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; min-width: 0; }
+.aw-loop-main b, .aw-loop-row .aw-row-top b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aw-loop-main .aw-mark, .aw-loop-row .aw-mark { flex: none; }
+.aw-loop-why { font-size: 13px; color: var(--muted-fg); line-height: 1.4; }
+.aw-loop .aw-two button { min-height: 32px; font-size: 13px; }
+.aw-loop-row { grid-template-columns: minmax(0, 1fr) auto; text-decoration: none; }
+.aw-loop-row .aw-row-top { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; min-width: 0; }
+.aw-err { color: #fca5a5; }

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { dayGroup, decide, decidePicks, listConversations, loadBoard, loadConversation, loadHistory, stamp, type WfBoard, type WfConvRow, type WfConversation, type WfDraft, type WfHistory, type WfPerson, type WfPickItem, type WfPickList, type WfPicks } from "./agentWorkflow";
+import { Link, useNavigate } from "react-router-dom";
+import { listLoops, loopDone, loopNotDone, type Loop } from "./loops";
 import { imageUrl, PALETTE } from "./network";
 import "./agent-workflow.css";
 
-// Agents (docs/agent-workflow.md, docs/agent-conversations.md): one screen of widgets (your turn, today's picks, activity,
-// conversations, waiting on them, people this week), and everything opens in a pop-up: the drafts four side by side, the
+// Agents (docs/agent-workflow.md, docs/agent-conversations.md): one screen of widgets (your turn, today's picks, loops,
+// conversations, waiting on them, people this week, activity), and everything opens in a pop-up: the drafts four side by side, the
 // agent's picks for today, a conversation word for word with what it is linked to, a person's whole history. Nothing is
 // sent and nothing changes on Today until you approve, and then only what you approved.
 const PER_PAGE = 4;
@@ -462,15 +464,20 @@ function PicksDialog({ picks, now, busy, onClose, onDecide }: {
  * in the page. A row should add up to 12. Rows share the screen's height; past what fits, the widgets scroll inside the
  * page instead of squeezing. Below 1180 px wide every widget is half the width, below 900 px the full width.
  */
-type WidgetId = "turn" | "picks" | "activity" | "conversations" | "waiting" | "people";
+type WidgetId = "turn" | "picks" | "loops" | "activity" | "conversations" | "waiting" | "people";
 const WIDGETS: { id: WidgetId; title: string; cols: number; tall?: boolean }[] = [
   { id: "turn", title: "Your turn", cols: 6 },
   { id: "picks", title: "Today's picks", cols: 3 },
-  { id: "activity", title: "Activity", cols: 3, tall: true },
+  { id: "loops", title: "Loops", cols: 3 },
   { id: "conversations", title: "Conversations", cols: 3 },
   { id: "waiting", title: "Waiting on them", cols: 3 },
   { id: "people", title: "People this week", cols: 3 },
+  { id: "activity", title: "Activity", cols: 3 },
 ];
+
+/** How long a loop has waited: "3 h", "2 d". */
+const waited = (iso: string, now: Date) => { const h = Math.max(0, (+now - Date.parse(iso)) / 3_600_000); return h < 1 ? "under 1 h" : h < 48 ? `${Math.round(h)} h` : `${Math.round(h / 24)} d`; };
+const loopTitle = (c: Loop) => c.view?.summary ?? c.tasks.find((t) => !t.done)?.title ?? (c.text ?? "A loop").slice(0, 80);
 
 export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
   const [board, setBoard] = useState<WfBoard | null>(null);
@@ -490,6 +497,25 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
   const [convKind, setConvKind] = useState<ConvKind>("all");
   const [now, setNow] = useState(() => new Date());
   const first = useRef(true);
+  const navigate = useNavigate();
+  // Loops come from the Loops API (your sign-in), apart from the board, so one never waits on the other.
+  const [loops, setLoops] = useState<{ open: Loop[]; review: Loop[] } | null>(null);
+  const [loopBusy, setLoopBusy] = useState<string | null>(null);
+  const [loopError, setLoopError] = useState("");
+  const loadLoops = useCallback(async () => {
+    try {
+      const [open, review] = await Promise.all([listLoops({ section: "NEEDS_ACTION" }), listLoops({ section: "NEEDS_REVIEW" })]);
+      setLoops({ open: open.captures, review: review.captures }); setLoopError("");
+    } catch (e) { setLoopError(e instanceof Error ? e.message : "Loops could not be reached."); setLoops((l) => l ?? { open: [], review: [] }); }
+  }, []);
+  useEffect(() => { void loadLoops(); const t = window.setInterval(() => { if (document.visibilityState === "visible") void loadLoops(); }, 60_000); return () => window.clearInterval(t); }, [loadLoops]);
+  // An agent's "looks done" answered here: Done finishes the loop (or that task), Not yet clears the suggestion.
+  const answerLoop = async (c: Loop, yes: boolean) => {
+    setLoopBusy(c.id); setLoopError("");
+    try { await (yes ? loopDone(c.id, c.proposedDone?.taskId ?? undefined) : loopNotDone(c.id)); await loadLoops(); void load(); }
+    catch (e) { setLoopError(e instanceof Error ? e.message : "That didn't work. Try again."); }
+    finally { setLoopBusy(null); }
+  };
 
   const load = useCallback(async () => {
     try {
@@ -542,6 +568,9 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
     catch (err) { setError(err instanceof Error ? err.message : "That didn't save."); }
     finally { setBusy((s) => { const n = new Set(s); n.delete(list.id); return n; }); void load(); }
   };
+  const proposed = (loops?.open ?? []).filter((c) => c.proposedDone).sort((a, b) => Date.parse(b.proposedDone!.at) - Date.parse(a.proposedDone!.at));
+  const openLoops = (loops?.open ?? []).filter((c) => !c.proposedDone).sort((a, b) => Date.parse(a.confirmedAt ?? a.createdAt) - Date.parse(b.confirmedAt ?? b.createdAt));
+  const toConfirm = loops?.review ?? [];
   const picks = board?.picks;
   const pickedToday = picks?.today ?? [];
   const appliedToday = pickedToday.filter((p) => p.applied).length;
@@ -621,6 +650,47 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
     </div>
       </>
     ),
+    loops: (
+      <>
+    <div className="aw-w-head">
+      <h2>Loops {proposed.length ? <span className="aw-w-count is-wait">{proposed.length} {proposed.length === 1 ? "looks" : "look"} done</span> : loops ? <span className="aw-w-count">{loops.open.length} open</span> : null}</h2>
+      <Link to="/loops" className="aw-ghost aw-link-btn">All loops</Link>
+    </div>
+    <div className="aw-w-body">
+      {loopError ? <p className="aw-empty aw-err" role="alert">{loopError}</p> : null}
+      {loops == null ? <p className="aw-empty">Loading…</p> : <>
+        {proposed.map((c) => {
+          const p = c.proposedDone!, task = p.taskId ? c.tasks.find((t) => t.id === p.taskId)?.title : null;
+          return (
+            <div key={c.id} className="aw-loop is-proposed">
+              <Link to={`/loops?id=${encodeURIComponent(c.id)}`} className="aw-loop-main">
+                <span className="aw-row-top"><AgentMark agent={p.agent} size={16} /><b>{loopTitle(c)}</b></span>
+                <span className="aw-loop-why">{name(p.agent)} thinks {task ? <>“{task}” is</> : "it is"} done: {p.why}</span>
+              </Link>
+              <div className="aw-two">
+                <button type="button" className="aw-approve" disabled={loopBusy === c.id} onClick={() => void answerLoop(c, true)}>Done</button>
+                <button type="button" className="aw-ghost" disabled={loopBusy === c.id} onClick={() => void answerLoop(c, false)}>Not yet</button>
+              </div>
+            </div>
+          );
+        })}
+        {toConfirm.map((c) => (
+          <Link key={c.id} to={`/loops?id=${encodeURIComponent(c.id)}`} className="aw-row aw-loop-row">
+            <span className="aw-row-main"><span className="aw-row-top">{c.addedBy ? <AgentMark agent={c.addedBy} size={16} /> : null}<b>{loopTitle(c)}</b></span><span className="aw-row-text">{c.addedBy ? `${name(c.addedBy)} added it from your chat` : "Read by your Mac"} · confirm to start reminders</span></span>
+            <span className="aw-chip is-why">Confirm</span>
+          </Link>
+        ))}
+        {openLoops.map((c) => (
+          <Link key={c.id} to={`/loops?id=${encodeURIComponent(c.id)}`} className="aw-row aw-loop-row">
+            <span className="aw-row-main"><b className="aw-row-title">{loopTitle(c)}</b><span className="aw-row-text">{c.lastNote ? `${name(c.lastNote.agent)}: ${c.lastNote.text}` : c.tasks.find((t) => !t.done)?.title ?? ""}</span></span>
+            <span className="aw-row-when">waiting<br />{waited(c.confirmedAt ?? c.createdAt, now)}</span>
+          </Link>
+        ))}
+        {!proposed.length && !toConfirm.length && !openLoops.length ? <p className="aw-empty">Nothing open. Tell Dots or Muse something to do later, or capture a thought; it stays here until you tap Done.</p> : null}
+      </>}
+    </div>
+      </>
+    ),
     conversations: (
       <>
     <div className="aw-w-head">
@@ -687,7 +757,7 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
     <div className="aw-feed">
       {activity.length ? activity.map((e) => {
         // A person's row opens everything with them; a row with only a draft opens its card.
-        const go = e.person ? () => setHistoryId(e.person!.id) : e.draftId ? () => openDraft(e.draftId) : null;
+        const go = e.person ? () => setHistoryId(e.person!.id) : e.draftId ? () => openDraft(e.draftId) : e.loopId ? () => navigate(`/loops?id=${encodeURIComponent(e.loopId!)}`) : null;
         const Row = go ? "button" : "div";
         return (
           <Row key={e.id} className="aw-event" {...(go ? { type: "button" as const, onClick: go } : {})}>

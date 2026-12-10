@@ -12,11 +12,12 @@ import { AgentToolError } from "./agent-errors.mjs";
 import { runWorkflowTool, WORKFLOW_FLOWS, WORKFLOW_TOOL_NAMES, WORKFLOW_TOOLS } from "./agent-workflow.mjs";
 import { CONVERSATION_FLOW, CONVERSATION_TOOL_NAMES, CONVERSATION_TOOLS, runConversationTool, saveReminder } from "./agent-conversations.mjs";
 import { PICK_FLOW, PICK_TOOL_NAMES, PICK_TOOLS, runPickTool } from "./agent-picks.mjs";
+import { LOOP_FLOW, LOOP_TOOL_NAMES, LOOP_TOOLS, runLoopTool } from "./agent-loops.mjs";
 
 export const MCP_PATH = "/integrations/agent/mcp";
 export const FILE_PREFIX = "/integrations/agent/file/";
 export const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
-export const SERVER_VERSION = "1.4.0";
+export const SERVER_VERSION = "1.5.0";
 const PDF = "Atishay Kasliwal.pdf";
 const MAX_BODY = 1_000_000; // a long conversation goes in parts (save_conversation with the same conversation_key)
 const LINK_TTL_MS = 15 * 60 * 1000;
@@ -143,6 +144,8 @@ export const TOOLS = [
   ...CONVERSATION_TOOLS,
   // Today's picks: which jobs to apply to today, approved by the user before Today changes (scripts/agent-picks.mjs).
   ...PICK_TOOLS,
+  // Loops: what the user said they would do, kept until the user taps Done (scripts/agent-loops.mjs).
+  ...LOOP_TOOLS,
 ];
 // ChatGPT reads each tool's sign-in requirement from _meta.securitySchemes.
 for (const t of TOOLS) t._meta = { securitySchemes: [{ type: "oauth2", scopes: ["resumes"] }] };
@@ -209,6 +212,7 @@ export async function runTool(name, args, ctx, deps) {
   if (WORKFLOW_TOOL_NAMES.has(name)) return runWorkflowTool(name, args, ctx, deps);
   if (CONVERSATION_TOOL_NAMES.has(name)) return runConversationTool(name, args, ctx, deps);
   if (PICK_TOOL_NAMES.has(name)) return runPickTool(name, args, ctx, deps);
+  if (LOOP_TOOL_NAMES.has(name)) return runLoopTool(name, args, ctx, deps);
   const { outRoot, generalResumes } = deps;
   const generalFile = (track) => path.join(outRoot, "general", generalResumes[track].folder, PDF);
 
@@ -320,6 +324,7 @@ export const FLOWS = {
   },
   ...WORKFLOW_FLOWS,
   ...PICK_FLOW,
+  ...LOOP_FLOW,
   ...CONVERSATION_FLOW,
 };
 // Every flow ends by saving the conversation it was part of.
@@ -332,6 +337,7 @@ export const INSTRUCTIONS = [
   "Never send a message for the user before the user approves it: ask_approval, then the user approves on Atriveo or in your chat (record_chat_approval with the user's own words), then check_approval. Send only the exact approved text, then mark_sent. When check_approval says send_by is atriveo, Atriveo sends it from the user's Gmail: never send that one yourself.",
   "Never mention Atriveo in a message to anyone.",
   "Never apply to a job yourself. You may pick today's jobs (pick_todays_jobs); the user approves the list and applies.",
+  "Never finish a loop yourself. Add what the user tells you to do later (add_loop), note progress, and say when one looks done (update_loop with propose_done): the user taps Done.",
   "Save every conversation you have in Atriveo with save_conversation, word for word with a summary: your chat with the user, and every Gmail or LinkedIn thread you read or write in. Before writing to someone, check find_conversations for what was already said.",
   "Never change the words on a resume, never delete a resume, and never put another email on it.",
   "When a tool returns an error, follow its `next` field exactly.",
@@ -354,11 +360,11 @@ function argSummary(name, args) {
   const a = { ...args };
   if (typeof a.jd === "string") { a.jdChars = a.jd.length; delete a.jd; }
   // Messages stay in the drafts and Network, not in the call log.
-  for (const k of ["text", "sent_text", "their_message", "user_words", "summary", "title", "query", "note"]) if (typeof a[k] === "string") { a[`${k}Chars`] = a[k].length; delete a[k]; }
+  for (const k of ["text", "sent_text", "their_message", "user_words", "summary", "title", "query", "note", "why", "deadline"]) if (typeof a[k] === "string") { a[`${k}Chars`] = a[k].length; delete a[k]; }
   // A conversation's words stay in agent_conversations: only how many messages and characters.
   if (Array.isArray(a.messages)) { a.messageCount = a.messages.length; a.messageChars = a.messages.reduce((n, m) => n + String(m?.text ?? "").length, 0); delete a.messages; }
   // Picks: how many, not each reason.
-  for (const k of ["picks", "skips", "drop"]) if (Array.isArray(a[k])) { a[`${k}Count`] = a[k].length; delete a[k]; }
+  for (const k of ["picks", "skips", "drop", "tasks", "context"]) if (Array.isArray(a[k])) { a[`${k}Count`] = a[k].length; delete a[k]; }
   return a;
 }
 
@@ -419,7 +425,7 @@ export async function handleRpc(msg, ctx, deps) {
 }
 
 // Tools that mean an agent is in the middle of a conversation: their result reminds it to save the conversation when it hasn't lately.
-const REMIND_TOOLS = new Set(["log_event", "ask_approval", "record_chat_approval", "mark_sent", "build_resume_from_jd", "pick_todays_jobs", "record_picks_approval"]);
+const REMIND_TOOLS = new Set(["log_event", "ask_approval", "record_chat_approval", "mark_sent", "build_resume_from_jd", "pick_todays_jobs", "record_picks_approval", "add_loop", "update_loop"]);
 
 function toolError(err) {
   const body = { error: err.code, message: err.message, next: err.next };

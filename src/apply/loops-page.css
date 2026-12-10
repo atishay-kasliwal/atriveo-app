@@ -136,3 +136,7 @@
   .lp-remind { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { .lp-detail-in, .lp-menu { animation: none; } .lp-pip-active { animation: none; } .lp-check svg { transition: none; } .is-done-now .lp-head h2 { animation: none; } }
+
+/* An agent thinks this loop is done: only your Done finishes it (docs/agent-workflow.md#loops). */
+.lp-proposed { border: 1px solid #854d0e; border-radius: 12px; padding: 12px 14px; background: color-mix(in srgb, #fbbf24 6%, transparent); }
+.lp-proposed p { margin: 0 0 10px; line-height: 1.5; }

@@ -100,6 +100,12 @@ opens that capture (the notification deep link).
   the page as "Linked in Atriveo". `GET /loops/related?personId=|sourceId=` returns the counts per state and the latest five thoughts tied to a person or
   company, ready for Network to show "Sarah: 3 thoughts, 2 done". That Network view is not built (kept out of v1).
 
+## Dots and Muse (Dec 10)
+
+Agents add loops from what you tell them in their chat (`inputType: "AGENT"`, straight to Needs review with their reading, so the Mac
+isn't needed), note progress, and suggest a loop is done. Only you finish one: the suggestion shows on the loop with **Done** / **Not yet**
+(`POST /loops/<id>/not-done`) and in the Loops box on the Agents page. See [agent-workflow.md](agent-workflow.md#loops).
+
 ## Transcription (Phase 5)
 
 `scripts/loops-transcribe.mjs` (provider: `whisperCppProvider`, `providerFromEnv`) behind `transcribePending(db, provider)` in `loops.mjs`.
