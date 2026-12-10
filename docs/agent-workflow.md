@@ -2,15 +2,16 @@
 
 Dots and Muse read your Gmail and LinkedIn themselves and write first messages, replies and follow-ups. Atriveo keeps the record, and **nothing is sent until you approve it**: on this page, or in the agent's own chat. Then exactly what you approved goes out, including any edit you made. The agent sends it. For an email you can choose Atriveo instead, which sends it from your Gmail.
 
-Agents also **pick today's jobs** for you (see [Today's picks](#todays-picks)), and **keep your loops** (see [Loops](#loops)). You approve the list and apply yourself; only you finish a loop.
+Agents also **pick today's jobs** for you (see [Today's picks](#todays-picks)), **keep your loops** (see [Loops](#loops)) and **improve your resume bank** (see [Resume bank](#resume-bank)). You approve the list and apply yourself; only you finish a loop; only you change a resume bullet.
 
 - Page: **apply.atriveo.com/agent-workflow** (the **Agents** tab)
 - Code:
   - [scripts/agent-workflow.mjs](../scripts/agent-workflow.mjs): the tools, the page's data, the phone push and Atriveo's Gmail sender
   - [scripts/agent-picks.mjs](../scripts/agent-picks.mjs): today's picks (tools, the Picks widget's data, what Today shows)
   - [scripts/agent-loops.mjs](../scripts/agent-loops.mjs): the loop tools (the loops themselves are [scripts/loops.mjs](../scripts/loops.mjs), [loops.md](loops.md))
-  - [src/apply/AgentWorkflowPage.tsx](../src/apply/AgentWorkflowPage.tsx): the page
-  - [functions/agent/[[path]].ts](../functions/agent/%5B%5Bpath%5D%5D.ts): the agents' own page (People & messages, First messages, Today's jobs, Loops)
+  - [scripts/agent-bank.mjs](../scripts/agent-bank.mjs): the resume bank tools, the proposals and Use it / Not this (the save is [scripts/bank-draft.mjs](../scripts/bank-draft.mjs), [bank-page.md](bank-page.md))
+  - [src/apply/AgentWorkflowPage.tsx](../src/apply/AgentWorkflowPage.tsx): the page; [src/apply/BankProposal.tsx](../src/apply/BankProposal.tsx): one proposed wording (also on the Bank page)
+  - [functions/agent/[[path]].ts](../functions/agent/%5B%5Bpath%5D%5D.ts): the agents' own page (People & messages, First messages, Today's jobs, Loops, Bank)
 - How agents connect: [agent-access.md](agent-access.md) (the MCP door, ChatGPT sign-in, the /agent page)
 
 ## What happens, step by step
@@ -65,6 +66,7 @@ The page is a set of **widgets**. Each widget is a short summary; clicking it op
 - **Header:** each agent with its picture, whether it is active, and "14 tool calls today · 3 saved" (conversations saved today). If an agent worked but saved nothing for 2 hours, the line turns amber ("nothing saved in 2 h: reminded"). One line under the title says how many messages wait for you and how many conversations were saved this week.
 - **Today's picks:** the agent's list for today. While it waits: the jobs with the agent's reason and **Review**. Once approved: each pick with a tick when you applied, and "2 of 5 applied". See [Today's picks](#todays-picks).
 - **Loops:** first any loop an agent thinks is done, with the agent's reason and **Done** / **Not yet**; then loops an agent added from your chat, waiting for you to confirm; then your open loops, longest waiting first, with the agent's last note. A row opens it on the Loops page. See [Loops](#loops).
+- **Resume bank** (wide): each wording Dots or Muse proposed, side by side: the entry, the score before → after, the new wording (the old one in its tooltip), the agent's reason, and **Use it** / **Not this**. **Open bank** goes to the Bank page, where the same cards show the old wording struck through. See [Resume bank](#resume-bank).
 - **Your turn** (wide): one row per waiting draft (photo, channel, why, the text, "Dots drafted · Thu, Dec 10 · 2:12 PM"). A row, or **Review side by side**, opens the Your turn pop-up at that card.
 - **Conversations:** the latest saved conversations, filterable All / With you / Gmail & LinkedIn. **Search all**, or a row, opens the conversation reader (see below).
 - **Waiting on them:** people who got a message and haven't replied yet, with a bar for how much of the wait has passed.
@@ -119,13 +121,14 @@ const WIDGETS = [
   { id: "turn", cols: 6 },
   { id: "picks", cols: 3 },
   { id: "loops", cols: 3 },
+  { id: "bank", cols: 6 },
   { id: "conversations", cols: 3 },
   ...
   { id: "activity", cols: 3 },
 ];
 ```
 
-To add one (say, the resume bank):
+To add one (say, today's interviews):
 1. Add its id to `WidgetId` and a line to `WIDGETS`. `cols` is how many of the 12 columns it spans (a row should add up to 12); `tall: true` makes it two rows high, and the boxes beside it fill in. The order of the list is the order on the page.
 2. Add its body to the `widget` record in the page: a header (`aw-w-head`) and a list that scrolls inside.
 3. If it needs data, add it to `workflowBoard` in `scripts/agent-workflow.mjs` (the page loads it in one call) and to `WfBoard` in `src/apply/agentWorkflow.ts`.
@@ -168,6 +171,23 @@ On the /agent page, Dots uses **Loops** (/agent/loops): the open loops with thei
 
 Loops belong to a signed-in user. The agents act for the user the reminders go to (`PUSH_EVENT_USER_ID`, or `LOOPS_AGENT_USER` if set), and otherwise for whoever captured the latest thought.
 
+## Resume bank
+
+Dots and Muse help make your resume bullets stronger. They never change a bullet themselves and never invent a number, result or skill: they ask you, keep what you say, and propose a wording. **Only you change the bank.**
+
+1. **What's weak.** The agent calls `list_bank_gaps` (optionally for one track). It returns:
+   - wordings scored under 9 of 10, with what each lacks (the bank's note, e.g. "How many abusive requests did the gateway block?"), the entry's fact, your facts, and the tracks that print it
+   - skill gaps: skills that at least 15% of a track's recent postings ask for and no live wording on that track names, with the entries whose facts already show the skill (from the open source page's demand counts)
+   - the agent's own proposals and what you decided, and the action verbs still free
+2. **Your facts.** The agent asks you in its chat for the missing number ("about 2,000 a day"). It keeps your answer, word for word, with `record_fact`. It shows under **Fact behind it** on the Bank page, like a fact you typed there. The same words again are kept once.
+3. **A proposal.** The agent writes a wording from the facts only and calls `propose_bullet` with its rubric score. It is refused when it breaks a resume builder rule or states a number no fact gives (`rules`), or names a skill the entry's facts don't show (`not_in_facts`). A newer proposal for the same wording replaces the agent's older one.
+4. **You decide**, on the Agents page (Resume bank box) or the Bank page (**From your agents**, above Needs your input):
+   - **Use it** saves it exactly like **Use this wording** on the Bank page: the builder's reword save, the rules and the number check again, then the score. At 9+ the bank's note clears. Every resume built after that uses it.
+   - **Not this** drops it. Nothing changes.
+   - If the wording changed since the proposal (you edited it), Use it is refused: ask the agent to propose again.
+
+On the /agent page, Dots uses **Bank** (/agent/bank): what could be better (each weak wording with **Keep the user's fact** and **Propose a wording**, with the five rubric scores), the skill gaps, and its proposals.
+
 ## Tools (MCP door and /agent page)
 
 | Tool | Changes anything? | What it does |
@@ -199,6 +219,14 @@ Loops:
 | `add_loop` | Adds a loop to confirm | `user_words` (your words, exactly), `summary`, `tasks` (1–8), and `company?`, `position?`, `person?`, `action_type?`, `context?`, `deadline?`, `reminder_hours?`. Waits for you to confirm. |
 | `update_loop` | A note, or a suggested done | `loop_id`, and `note`, or `propose_done` with `why` (and `task_id` for one task). Only open loops. Never finishes one. |
 
+The resume bank:
+
+| Tool | Changes anything? | What it does |
+|---|---|---|
+| `list_bank_gaps` | No | `track?` (swe, ai, ds, da, fde). Weak wordings (under 9) with what they lack, skill gaps, the agent's proposals and the free verbs. |
+| `record_fact` | Adds your fact to an entry | `ac_id`, `user_words` (your words, exactly), `facet?`. Kept once; shown on the Bank page. |
+| `propose_bullet` | Adds a proposal | `ac_id`, `facet?`, `text`, `why`, `score {impact 0-3, specificity 0-2, credibility 0-2, clarity 0-2, relevance 0-1}`, `skill?`. Checked against the builder's rules and the facts. Waits for you; never changes the bank. |
+
 An agent sees only its own drafts and lists. The `follow_up_conversations` and `first_messages` prompts give agents the steps in order.
 
 ### Errors
@@ -209,6 +237,8 @@ An agent sees only its own drafts and lists. The `follow_up_conversations` and `
 | `not_found` | No such person, or not this agent's draft | Find the person / use its own draft id |
 | `missing` | The resume to attach isn't on the server | Send nothing, tell the user |
 | `not_approved` | `mark_sent` on a draft that isn't approved | Send nothing; tell the user at once if it already sent it |
+| `rules` | A proposed wording breaks a builder rule (verb, length, a verb used elsewhere) or states a number no fact gives | Fix the wording, or ask the user for the number and `record_fact` it |
+| `not_in_facts` | `propose_bullet` with a skill the entry's facts don't show | Ask the user whether and where they used it; `record_fact` first |
 | `not_open` | `update_loop` on a loop that is done or dismissed, or a suggested done on one you haven't confirmed yet | Call `list_loops` |
 | `not_pending` | `record_chat_approval` (or `record_picks_approval`) on a draft or list that was skipped, replaced or sent | Do what `next` says |
 | `text_mismatch` | What was sent isn't what you approved | Send nothing more; tell the user exactly what it sent |
@@ -252,6 +282,12 @@ On https://apply.atriveo.com/agent, Dots uses **People & messages**:
    createdAt, decidedAt?, approvedVia?: page | chat, userWords?, dropped?: [ids]}
   ```
 - Loops: `captures` gets `inputType: "AGENT"`, `addedBy`, `lastNote {agent, text, at}` and `proposedDone {agent, why, taskId, at}`; `capture_events` gets `agent_note`, `done_proposed`, `done_declined`, and `suggestedBy` on `task_done` / `completed`.
+- Mongo `bank_proposals`:
+  ```
+  {_id: "bp_…", agent, acId, facet, role, employer, oldText, oldScore, text, why, parts, strength, skill?,
+   status: pending | using | approved | skipped | replaced, createdAt, decidedAt?}
+  ```
+- Your facts from an agent: `bank_overlay` `{_id: "fact:<AC>:<hash>", type: "fact", ac_id, facet, text, source: "chat", agent}`, exported to the entry's `user_facts` like a fact typed on the Bank page.
 - Mongo `agent_events` (Activity): `{_id: "ev_…", at, agent ("you" for your taps), kind, personId, channel, draftId?, text}`.
 - Network: replies, sent messages and notes go into `network_people.history`, so Network, follow-up reminders and "last contact" see them.
 - A note no longer hides a reply that is still waiting for an answer: the reply reminder looks at the last reply or message, not at notes.
@@ -275,11 +311,12 @@ Each new draft is pushed once to the Atriveo app on your phone: "Dots drafted a 
 - `GET /agent-workflow/picks`: today's approved picks and skips for Today (`{day, picks: [{id, agent, why}], skips}`).
 - `POST /agent-workflow/picks`: `{id, action: approve | skip | undo, drop?}`.
 - `POST /api/loops/<id>/not-done` (the Loops API, your sign-in): Not yet on an agent's suggestion. Done is the Loops API's usual `/done`.
+- `GET /agent-workflow`: also carries `bank` (`pending`, `decided` today). `GET /agent-workflow/bank`: the same, for the Bank page.
+- `POST /agent-workflow/bank`: `{id, action: use | skip}`. Use it runs the Bank page's save; a refusal answers 400 "Not used: …" and the proposal stays.
 - `POST /agent-workflow/decide`: `{id, action: approve | skip | undo, text?, subject?, sendBy?}`. A sent draft can't be undone, nor one Atriveo is sending right now. A replaced draft can't be approved.
 
 ## Not yet
 
-- The resume bank (the last agent task), next.
 - A real run with Dots, and Atriveo sending from Gmail on Oracle, are not checked yet.
 
 ## Tests
@@ -297,4 +334,5 @@ Each new draft is pushed once to the Atriveo app on your phone: "Dots drafted a 
   - the history pop-up
 - `tests/agent/picks.test.mjs`: today's picks: what the list holds, picking, replacing, approving on the page (with jobs left out) and in chat, undo, skips on Today, the applied count, and wrong ids.
 - `tests/agent/loops.test.mjs`: loops: the open list, adding from the user's words (once, waiting to be confirmed), notes, a suggested done answered with Not yet and then Done, wrong ids and states, and no user yet.
-- `tests/agent/web.test.mjs`: People & messages, First messages, Today's jobs and Loops on the /agent page, with dates shown.
+- `tests/agent/bank.test.mjs`: the resume bank: weak wordings and what they lack, keeping your fact once, a proposal refused for an invented number or a skill not in the facts, replacing, Use it (the wording and score change, the note clears), Not this, a changed wording refused, and skill gaps.
+- `tests/agent/web.test.mjs`: People & messages, First messages, Today's jobs, Loops and Bank on the /agent page, with dates shown.

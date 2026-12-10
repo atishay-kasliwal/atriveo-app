@@ -58,6 +58,7 @@ export interface WfBoard {
   now: string; drafts: WfDraft[]; waiting: WfWaiting[]; activity: WfEvent[]; agents: WfAgent[]; gmail: { connected: boolean; from: string };
   conversations: { week: number; recent: WfConvRow[] }; peopleWeek: { person: WfPerson; conversations: number; drafts: number }[]; saving: WfSaving[];
   picks: WfPicks;
+  bank?: WfBankProposals;
 }
 
 export const loadBoard = () => getJson<WfBoard & ApiBody>("/agent-workflow");
@@ -99,6 +100,22 @@ export async function decidePicks(id: string, action: "approve" | "skip" | "undo
 /** Today's order: approved picks (first on Today, with their reason) and approved skips (hidden behind a switch). */
 export interface TodayPick { id: string; agent: string; why: string }
 export const loadTodaysPicks = () => getJson<{ day: string; picks: TodayPick[]; skips: TodayPick[] } & ApiBody>("/agent-workflow/picks");
+
+/** A new wording for one resume bank bullet, proposed by an agent; nothing changes until you use it. */
+export interface WfBankProposal {
+  id: string; agent: string; acId: string; facet: string; employer: string; oldText: string; oldScore: number | null; text: string; why: string;
+  score: number; skill: string | null; status: "pending" | "using" | "approved" | "skipped" | "replaced"; createdAt: string; decidedAt: string | null; error: string | null;
+}
+export interface WfBankProposals { pending: WfBankProposal[]; decided: WfBankProposal[] }
+export const loadBankProposals = () => getJson<{ bank: WfBankProposals } & ApiBody>("/agent-workflow/bank");
+/** Use a proposed wording (the Bank page's own save, checked again) or pass on it. */
+export async function decideBankProposal(id: string, action: "use" | "skip"): Promise<{ id: string; status: string }> {
+  const { res, json } = await fetchJson<ApiBody & { id: string; status: string }>(`${getTailorServerBase()}/agent-workflow/bank`, {
+    method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, action }),
+  });
+  if (!res.ok || json.ok === false) throw new Error(json.error || `HTTP ${res.status}`);
+  return json;
+}
 
 const TZ = "America/New_York";
 /** "Wed, Dec 9 · 10:44 AM": every time on the page carries its date (the year too when it isn't this year). */

@@ -3,10 +3,13 @@ import { dayGroup, decide, decidePicks, listConversations, loadBoard, loadConver
 import { Link, useNavigate } from "react-router-dom";
 import { listLoops, loopDone, loopNotDone, type Loop } from "./loops";
 import { imageUrl, PALETTE } from "./network";
+import { AgentMark } from "./AgentMark";
+import { agentColor, hash } from "./agentColors";
+import BankProposal from "./BankProposal";
 import "./agent-workflow.css";
 
 // Agents (docs/agent-workflow.md, docs/agent-conversations.md): one screen of widgets (your turn, today's picks, loops,
-// conversations, waiting on them, people this week, activity), and everything opens in a pop-up: the drafts four side by side, the
+// the resume bank, conversations, activity, waiting on them, people this week), and everything opens in a pop-up: the drafts four side by side, the
 // agent's picks for today, a conversation word for word with what it is linked to, a person's whole history. Nothing is
 // sent and nothing changes on Today until you approve, and then only what you approved.
 const PER_PAGE = 4;
@@ -14,27 +17,6 @@ const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eig
 const count = (n: number) => WORDS[n] ?? String(n);
 const name = (agent: string) => (agent === "you" ? "You" : agent.replace(/^./, (c) => c.toUpperCase()));
 const firstName = (p: WfPerson) => p.name.split(/\s+/)[0] || p.name;
-const hash = (s: string) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
-const AGENT_COLOR: Record<string, string> = { dots: "#60a5fa", muse: "#c084fc", you: "#fafafa", atriveo: "#4ade80" };
-const agentColor = (a: string) => AGENT_COLOR[a] ?? PALETTE[hash(a) % PALETTE.length]!;
-
-/** Each agent's picture: Dots a grid of dots, Muse a spark, you a person; any other agent its first letter. */
-export function AgentMark({ agent, size = 20 }: { agent: string; size?: number }) {
-  const r = size * 0.28;
-  if (agent === "dots") {
-    const dots = [];
-    for (let y = 0; y < 3; y++) for (let x = 0; x < 3; x++) dots.push(<circle key={`${x}${y}`} cx={10 + x * 10} cy={10 + y * 10} r={(x + y) % 2 ? 2.6 : 3.4} fill="#0b1a2e" />);
-    return <svg className="aw-mark" width={size} height={size} viewBox="0 0 40 40" role="img" aria-label="Dots"><rect width="40" height="40" rx={r * 40 / size} fill={AGENT_COLOR.dots} />{dots}</svg>;
-  }
-  if (agent === "muse") {
-    return <svg className="aw-mark" width={size} height={size} viewBox="0 0 40 40" role="img" aria-label="Muse"><rect width="40" height="40" rx={r * 40 / size} fill={AGENT_COLOR.muse} /><path d="M20 7c1.4 7.2 5.8 11.6 13 13-7.2 1.4-11.6 5.8-13 13-1.4-7.2-5.8-11.6-13-13 7.2-1.4 11.6-5.8 13-13z" fill="#1e0b2e" /></svg>;
-  }
-  if (agent === "you") {
-    return <svg className="aw-mark" width={size} height={size} viewBox="0 0 40 40" role="img" aria-label="You"><rect width="40" height="40" rx={r * 40 / size} fill="#fafafa" /><circle cx="20" cy="15" r="6" fill="#09090b" /><path d="M9 33c1.6-6.4 6-9.5 11-9.5s9.4 3.1 11 9.5z" fill="#09090b" /></svg>;
-  }
-  return <svg className="aw-mark" width={size} height={size} viewBox="0 0 40 40" role="img" aria-label={name(agent)}><rect width="40" height="40" rx={r * 40 / size} fill={agentColor(agent)} /><text x="20" y="27" textAnchor="middle" fontSize="18" fontWeight="700" fill="#09090b">{agent.slice(0, 1).toUpperCase()}</text></svg>;
-}
-
 /** A person's photo from Network, or their initials on their colour; the agent's mark in the corner when given. */
 function Avatar({ person, size, agent }: { person: WfPerson; size: number; agent?: string }) {
   const [broken, setBroken] = useState(false);
@@ -464,15 +446,16 @@ function PicksDialog({ picks, now, busy, onClose, onDecide }: {
  * in the page. A row should add up to 12. Rows share the screen's height; past what fits, the widgets scroll inside the
  * page instead of squeezing. Below 1180 px wide every widget is half the width, below 900 px the full width.
  */
-type WidgetId = "turn" | "picks" | "loops" | "activity" | "conversations" | "waiting" | "people";
+type WidgetId = "turn" | "picks" | "loops" | "bank" | "activity" | "conversations" | "waiting" | "people";
 const WIDGETS: { id: WidgetId; title: string; cols: number; tall?: boolean }[] = [
   { id: "turn", title: "Your turn", cols: 6 },
   { id: "picks", title: "Today's picks", cols: 3 },
   { id: "loops", title: "Loops", cols: 3 },
+  { id: "bank", title: "Resume bank", cols: 6 },
   { id: "conversations", title: "Conversations", cols: 3 },
-  { id: "waiting", title: "Waiting on them", cols: 3 },
-  { id: "people", title: "People this week", cols: 3 },
-  { id: "activity", title: "Activity", cols: 3 },
+  { id: "activity", title: "Activity", cols: 3, tall: true },
+  { id: "waiting", title: "Waiting on them", cols: 4 },
+  { id: "people", title: "People this week", cols: 5 },
 ];
 
 /** How long a loop has waited: "3 h", "2 d". */
@@ -571,6 +554,8 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
   const proposed = (loops?.open ?? []).filter((c) => c.proposedDone).sort((a, b) => Date.parse(b.proposedDone!.at) - Date.parse(a.proposedDone!.at));
   const openLoops = (loops?.open ?? []).filter((c) => !c.proposedDone).sort((a, b) => Date.parse(a.confirmedAt ?? a.createdAt) - Date.parse(b.confirmedAt ?? b.createdAt));
   const toConfirm = loops?.review ?? [];
+  const bankWaiting = board?.bank?.pending ?? [];
+  const bankDone = board?.bank?.decided ?? [];
   const picks = board?.picks;
   const pickedToday = picks?.today ?? [];
   const appliedToday = pickedToday.filter((p) => p.applied).length;
@@ -688,6 +673,18 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
         ))}
         {!proposed.length && !toConfirm.length && !openLoops.length ? <p className="aw-empty">Nothing open. Tell Dots or Muse something to do later, or capture a thought; it stays here until you tap Done.</p> : null}
       </>}
+    </div>
+      </>
+    ),
+    bank: (
+      <>
+    <div className="aw-w-head">
+      <h2>Resume bank {bankWaiting.length ? <span className="aw-w-count is-wait">{bankWaiting.length} to look at</span> : null}</h2>
+      <Link to="/bank" className="aw-ghost aw-link-btn">Open bank</Link>
+    </div>
+    <div className="aw-w-body aw-bank-list">
+      {board == null ? <p className="aw-empty">Loading…</p> : bankWaiting.length ? bankWaiting.map((p) => <BankProposal key={p.id} p={p} compact onDone={() => void load()} />)
+        : <p className="aw-empty">{bankDone.length ? `${bankDone.length} decided today. ` : ""}Nothing to look at. Ask Dots or Muse to work on your resume bullets: they ask you for missing numbers in their chat, and new wordings wait here until you use them.</p>}
     </div>
       </>
     ),

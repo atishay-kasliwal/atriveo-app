@@ -1,0 +1,20 @@
+/* A proposed bank wording (BankProposal.tsx): flat, the old wording struck, the new one in full. */
+.bp-card { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--border-col); border-radius: 10px; background: var(--background); min-width: 0; }
+.bp-head { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; }
+.bp-head b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bp-id { flex: none; padding: 0; border: 0; background: none; color: var(--muted-fg); font: 500 11px "Geist Mono", ui-monospace, monospace; cursor: default; }
+button.bp-id { cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.bp-score { margin-left: auto; flex: none; font: 600 12px "Geist Mono", ui-monospace, monospace; color: #4ade80; }
+.bp-old, .bp-new, .bp-why, .bp-error { margin: 0; font-size: 13px; line-height: 1.45; }
+.bp-old { color: var(--muted-fg); }
+.bp-old del { text-decoration-color: color-mix(in srgb, var(--muted-fg) 70%, transparent); }
+.bp-why { font-size: 12px; color: var(--muted-fg); }
+.bp-error { color: #fca5a5; }
+.bp-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.bp-use, .bp-skip { min-height: 32px; border-radius: 9px; font: inherit; font-size: 13px; cursor: pointer; }
+.bp-use { border: 0; background: #4ade80; color: #052e16; font-weight: 700; }
+.bp-skip { border: 1px solid var(--border-col); background: transparent; color: var(--foreground); }
+.bp-use:disabled, .bp-skip:disabled { opacity: .55; cursor: default; }
+.bp-card.is-compact { align-content: start; }
+.bp-card.is-compact .bp-new { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.bp-card.is-compact .bp-why { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

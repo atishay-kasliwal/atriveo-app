@@ -378,3 +378,7 @@ button.aw-wait:hover { background: var(--accent-bg); }
 .aw-loop-row { grid-template-columns: minmax(0, 1fr) auto; text-decoration: none; }
 .aw-loop-row .aw-row-top { display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; min-width: 0; }
 .aw-err { color: #fca5a5; }
+
+/* Resume bank box: the proposals side by side when there is room. */
+.aw-bank-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; align-content: start; padding: 0 12px 12px; }
+.aw-bank-list > .aw-empty { grid-column: 1 / -1; padding: 4px 4px 14px; }
