@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 import { MongoClient } from 'mongodb';
 import { FLOWS, INSTRUCTIONS, MCP_PATH, handleAgentMcp, parseAgentKeys } from '../../scripts/agent-mcp.mjs';
 import { CONVERSATIONS } from '../../scripts/agent-conversations.mjs';
+import { handleAgentWorkflow } from '../../scripts/agent-workflow.mjs';
 
 // Agent conversations (docs/agent-conversations.md): every conversation Dots and Muse have is kept word for word with a
 // summary and linked to what it is about. End to end over the MCP door against an in-memory Mongo. Every person is invented.
@@ -37,6 +38,7 @@ async function setup(t) {
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     if (await handleAgentMcp(req, res, url, deps)) return;
+    if (await handleAgentWorkflow(req, res, url, deps)) return;
     res.writeHead(404); res.end();
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -51,7 +53,8 @@ async function setup(t) {
   await db.collection('jobs').insertOne({ job_url: JOB, title: 'Backend Engineer', company: 'Northwind Labs' });
   const priya = (await call('add_person', { name: 'Priya Raman', role: 'Senior Recruiter', company: 'Northwind Labs', linkedin: 'https://www.linkedin.com/in/priya-raman-test/' })).person_id;
   const sam = (await call('add_person', { name: 'Sam Ortiz', role: 'Engineering Manager', company: 'Globex' })).person_id;
-  return { db, call, priya, sam };
+  const get = async (p) => { const r = await fetch(base + p); return { status: r.status, ...(await r.json()) }; };
+  return { db, call, get, priya, sam };
 }
 
 const CHAT = [
@@ -208,4 +211,54 @@ test('every flow tells agents to save the conversation, and so do the instructio
     assert.match(f.steps.at(-1), /^Last: save_conversation/, name);
   }
   assert.ok(FLOWS.save_conversations.steps.some((s) => /find_conversations/.test(s)));
+});
+
+test('the Agents page: latest conversations, people this week, saving per agent, the list, one conversation and a person\'s conversations', async (t) => {
+  const { db, call, get, priya, sam } = await setup(t);
+  await db.collection('agent_drafts').insertOne({ _id: 'dr_00000000000000aa', agent: 'dots', personId: priya, channel: 'linkedin', text: 'Perfect, Tuesday 2 PM it is.', why: 'Offered a call time', status: 'pending', createdAt: new Date().toISOString() });
+  const thread = await call('save_conversation', { with: 'others', channel: 'linkedin', conversation_key: THREAD, title: 'Priya Raman (Northwind Labs) asks for a resume', summary: 'Sent the SWE resume; she offered Tuesday 2 PM.', messages: [{ from: 'Priya Raman', text: 'Tuesday 2 PM works!' }], draft_ids: ['dr_00000000000000aa'], job_urls: [JOB], tracks: ['software-engineer'] });
+  const chat = await call('save_conversation', { with: 'user', channel: 'chat', title: 'Reply to Priya', summary: 'You approved the reply in chat.', messages: CHAT });
+  await call('find_person', { query: 'sam' }, 'muse'); // Muse works but saves nothing
+
+  const board = await get('/agent-workflow');
+  assert.equal(board.ok, true, JSON.stringify(board));
+  assert.equal(board.conversations.week, 2);
+  assert.deepEqual(board.conversations.recent.map((c) => c.id).sort(), [thread.conversation_id, chat.conversation_id].sort());
+  const row = board.conversations.recent.find((c) => c.id === thread.conversation_id);
+  assert.deepEqual(row.people.map((p) => [p.name, p.initials]), [['Priya Raman', 'PR']]);
+  assert.deepEqual(row.companies, ['Northwind Labs']);
+  assert.equal(row.messageCount, 1);
+  assert.equal(board.peopleWeek[0].person.name, 'Priya Raman');
+  assert.equal(board.peopleWeek[0].conversations, 2, 'the thread and the chat that names her');
+  assert.equal(board.peopleWeek[0].drafts, 1);
+  const dots = board.saving.find((s) => s.agent === 'dots'), muse = board.saving.find((s) => s.agent === 'muse');
+  assert.equal(dots.savedToday, 2);
+  assert.ok(dots.callsToday >= 2);
+  assert.equal(dots.reminded, false);
+  assert.equal(muse.savedToday, 0);
+  assert.equal(muse.reminded, true, 'working for the last 2 hours without saving');
+
+  const ids = (r) => r.conversations.map((c) => c.id).sort();
+  assert.deepEqual(ids(await get('/agent-workflow/conversations?with=user')), [chat.conversation_id]);
+  assert.deepEqual(ids(await get('/agent-workflow/conversations?q=northwind')), [thread.conversation_id, chat.conversation_id].sort(), 'a linked company counts as words (the chat names Priya, of Northwind)');
+  assert.deepEqual(ids(await get('/agent-workflow/conversations?q=tuesday%202')), [thread.conversation_id], 'words in a message');
+  assert.deepEqual(ids(await get(`/agent-workflow/conversations?person=${priya}`)), [thread.conversation_id, chat.conversation_id].sort());
+  assert.deepEqual(ids(await get(`/agent-workflow/conversations?person=${sam}`)), []);
+
+  const one = await get(`/agent-workflow/conversation?id=${thread.conversation_id}`);
+  assert.equal(one.ok, true);
+  const c = one.conversation;
+  assert.deepEqual(c.messages.map((m) => [m.from, m.role, m.text]), [['Priya Raman', 'them', 'Tuesday 2 PM works!']]);
+  assert.deepEqual(c.links.people.map((p) => p.name), ['Priya Raman']);
+  assert.deepEqual(c.links.jobs, [{ url: JOB, title: 'Backend Engineer', company: 'Northwind Labs' }]);
+  assert.deepEqual(c.links.resumes, [{ label: 'Software Engineer resume' }]);
+  assert.deepEqual(c.links.drafts.map((d) => [d.id, d.status, d.text]), [['dr_00000000000000aa', 'pending', 'Perfect, Tuesday 2 PM it is.']]);
+  assert.deepEqual(c.also.map((x) => x.id), [chat.conversation_id], 'other conversations about the same people');
+
+  const gone = await get('/agent-workflow/conversation?id=cv_0000000000000000');
+  assert.equal(gone.status, 400);
+  assert.match(gone.error, /gone/);
+
+  const hist = await get(`/agent-workflow/person?id=${priya}`);
+  assert.deepEqual(hist.conversations.map((x) => x.id).sort(), [thread.conversation_id, chat.conversation_id].sort());
 });

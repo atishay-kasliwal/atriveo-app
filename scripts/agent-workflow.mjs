@@ -6,6 +6,8 @@
 //                                          ask_approval, check_approval, record_chat_approval, mark_sent
 //   Console (behind the dashboard token):  GET  /agent-workflow           the page's data
 //                                          GET  /agent-workflow/person    one person's whole history (the pop-up)
+//                                          GET  /agent-workflow/conversations   the saved conversations (?q=&with=&agent=&person=)
+//                                          GET  /agent-workflow/conversation    one conversation, word for word, with its links
 //                                          POST /agent-workflow/decide    approve | skip | undo (one draft)
 //   Phone:                                 tickAgentDrafts() pushes each new draft once (push-events.mjs)
 //   Gmail:                                 startAgentSender() sends approved emails Atriveo sends, after a 60 s undo window
@@ -21,6 +23,7 @@ import { saveImage } from "./network-board.mjs";
 import { listReminders } from "./network-reminders.mjs";
 import { sameCompany } from "./network-jobs.mjs";
 import { loadAppliedRows } from "./applied-history.mjs";
+import { conversationDetail, conversationsAbout, conversationSummary, listConversations } from "./agent-conversations.mjs";
 
 export const DRAFTS = "agent_drafts";
 export const EVENTS = "agent_events";
@@ -646,9 +649,10 @@ export async function workflowBoard(db, { now = new Date(), deps = {} } = {}) {
   ]);
   const ids = [...new Set([...drafts, ...sent, ...events].map((x) => x.personId).filter(Boolean))];
   const people = new Map((await db.collection("network_people").find({ _id: { $in: ids } }).toArray()).map((p) => [p._id, p]));
-  const [{ inviteNoteLimit }, gmail, firsts] = await Promise.all([
+  const [{ inviteNoteLimit }, gmail, firsts, convo] = await Promise.all([
     workflowSettings(db), mailStatus(db, deps),
     db.collection(DRAFTS).find({ kind: "first", status: { $in: ["pending", "approved", "sent"] }, createdAt: { $gte: weekAgo }, company: { $type: "string" } }, { projection: { company: 1, personId: 1 } }).toArray(),
+    conversationSummary(db, { now }),
   ]);
   const weekAt = (company) => new Set(firsts.filter((f) => sameCompany(f.company, company)).map((f) => f.personId)).size;
 
@@ -677,6 +681,7 @@ export async function workflowBoard(db, { now = new Date(), deps = {} } = {}) {
     activity: events.map((e) => ({ id: e._id, at: e.at, agent: e.agent, kind: e.kind, text: e.text, draftId: e.draftId ?? null, person: e.personId ? personCard(people.get(e.personId), e.personId) : null })),
     agents: calls.map((c) => ({ agent: c._id, lastAt: c.lastAt, calls: c.calls })).sort((a, b) => b.lastAt.localeCompare(a.lastAt)),
     gmail: { connected: gmail.connected, from: gmail.from },
+    ...convo,
   };
 }
 
@@ -684,9 +689,10 @@ export async function workflowBoard(db, { now = new Date(), deps = {} } = {}) {
 export async function personHistory(db, id, { now = new Date() } = {}) {
   const p = await db.collection("network_people").findOne({ _id: String(id ?? "") });
   if (!p) throw new NetworkError("That person is no longer in your Network.");
-  const [drafts, events] = await Promise.all([
+  const [drafts, events, conversations] = await Promise.all([
     db.collection(DRAFTS).find({ personId: p._id }).sort({ createdAt: -1 }).limit(60).toArray(),
     db.collection(EVENTS).find({ personId: p._id }).sort({ at: -1 }).limit(120).toArray(),
+    conversationsAbout(db, p._id),
   ]);
   const items = [];
   for (const h of (p.history ?? []).slice(-200)) {
@@ -706,7 +712,7 @@ export async function personHistory(db, id, { now = new Date() } = {}) {
   return {
     person: { ...personCard(p, p._id), email: p.email || null, linkedin: p.linkedin || null, company: p.company || null, createdAt: p.createdAt ?? null, nextFollowUp: p.nextFollowUp ?? null },
     counts: { sent: msgs.filter((h) => h.type !== "reply").length, replies: msgs.filter((h) => h.type === "reply").length, drafts: drafts.length, firstContact: msgs[0]?.at ?? null, lastContact: msgs.at(-1)?.at ?? null },
-    items, now: now.toISOString(),
+    items, conversations, now: now.toISOString(),
   };
 }
 
@@ -821,7 +827,7 @@ export async function ensureWorkflowIndexes(db) {
 
 /** GET /agent-workflow and POST /agent-workflow/decide (the console, behind the dashboard token). */
 export async function handleAgentWorkflow(req, res, url, opts = {}) {
-  if (url.pathname !== "/agent-workflow" && url.pathname !== "/agent-workflow/decide" && url.pathname !== "/agent-workflow/person") return false;
+  if (!["/agent-workflow", "/agent-workflow/decide", "/agent-workflow/person", "/agent-workflow/conversations", "/agent-workflow/conversation"].includes(url.pathname)) return false;
   const send = (code, body) => { res.writeHead(code, { "Content-Type": "application/json", "Cache-Control": "no-store" }); res.end(JSON.stringify(body)); };
   try {
     if (!opts.withDb) throw new NetworkError("MONGO_URI not configured");
@@ -832,6 +838,18 @@ export async function handleAgentWorkflow(req, res, url, opts = {}) {
     }
     if (req.method === "GET" && url.pathname === "/agent-workflow/person") {
       const out = await opts.withDb((db) => personHistory(db, url.searchParams.get("id")));
+      send(200, { ok: true, ...out });
+      return true;
+    }
+    if (req.method === "GET" && url.pathname === "/agent-workflow/conversations") {
+      const q = url.searchParams;
+      const out = await opts.withDb((db) => listConversations(db, { q: q.get("q"), with: q.get("with"), agent: q.get("agent"), person: q.get("person") }));
+      send(200, { ok: true, ...out });
+      return true;
+    }
+    if (req.method === "GET" && url.pathname === "/agent-workflow/conversation") {
+      const out = await opts.withDb((db) => conversationDetail(db, url.searchParams.get("id"), opts));
+      if (!out) throw new NetworkError("That conversation is gone. Reload the page.");
       send(200, { ok: true, ...out });
       return true;
     }

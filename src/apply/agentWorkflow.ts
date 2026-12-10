@@ -28,7 +28,24 @@ export interface WfDraft {
 export interface WfWaiting { person: WfPerson; channel: "linkedin" | "gmail"; agent: string; sentAt: string; hours: number; elapsedHours: number }
 export interface WfEvent { id: string; at: string; agent: string; kind: string; text: string; draftId: string | null; person: WfPerson | null }
 export interface WfAgent { agent: string; lastAt: string; calls: number }
-export interface WfBoard { now: string; drafts: WfDraft[]; waiting: WfWaiting[]; activity: WfEvent[]; agents: WfAgent[]; gmail: { connected: boolean; from: string } }
+/** A saved conversation in a list: an agent's chat with you (with "user") or a Gmail/LinkedIn thread (with "others"). */
+export interface WfConvRow {
+  id: string; agents: string[]; with: "user" | "others"; channel: "chat" | "gmail" | "linkedin" | "other"; title: string; summary: string;
+  messageCount: number; startedAt: string | null; lastAt: string; people: WfPerson[]; companies: string[];
+}
+export interface WfConvMessage { i: number; from: string; role: "user" | "agent" | "them"; agent: string | null; text: string; at: string | null }
+export interface WfConvDraft { id: string; agent: string; status: WfStatus; channel: "linkedin" | "gmail"; why: string; text: string; subject: string | null; createdAt: string; person: WfPerson | null }
+export interface WfConversation extends WfConvRow {
+  messages: WfConvMessage[]; earlier: number;
+  links: { people: WfPerson[]; jobs: { url: string; title: string | null; company: string | null }[]; companies: string[]; resumes: { label: string }[]; drafts: WfConvDraft[] };
+  also: WfConvRow[];
+}
+/** Per agent: tool calls and conversations saved today; `reminded` when it works without saving. */
+export interface WfSaving { agent: string; callsToday: number; savedToday: number; lastSaveAt: string | null; reminded: boolean }
+export interface WfBoard {
+  now: string; drafts: WfDraft[]; waiting: WfWaiting[]; activity: WfEvent[]; agents: WfAgent[]; gmail: { connected: boolean; from: string };
+  conversations: { week: number; recent: WfConvRow[] }; peopleWeek: { person: WfPerson; conversations: number; drafts: number }[]; saving: WfSaving[];
+}
 
 export const loadBoard = () => getJson<WfBoard & ApiBody>("/agent-workflow");
 
@@ -41,7 +58,13 @@ export interface WfHistory {
   person: WfPerson & { email: string | null; linkedin: string | null; company: string | null; createdAt: string | null; nextFollowUp: string | null };
   counts: { sent: number; replies: number; drafts: number; firstContact: string | null; lastContact: string | null };
   items: WfHistoryItem[];
+  conversations: WfConvRow[];
 }
+export const listConversations = (f: { q?: string; with?: "user" | "others"; agent?: string; person?: string } = {}) => {
+  const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v) as [string, string][]).toString();
+  return getJson<{ conversations: WfConvRow[] } & ApiBody>(`/agent-workflow/conversations${qs ? `?${qs}` : ""}`);
+};
+export const loadConversation = (id: string) => getJson<{ conversation: WfConversation } & ApiBody>(`/agent-workflow/conversation?id=${encodeURIComponent(id)}`);
 export const loadHistory = (id: string) => getJson<WfHistory & ApiBody>(`/agent-workflow/person?id=${encodeURIComponent(id)}`);
 
 export async function decide(id: string, action: "approve" | "skip" | "undo", edit?: { text?: string; subject?: string; sendBy?: "atriveo" | "agent" }): Promise<{ id: string; status: WfStatus }> {

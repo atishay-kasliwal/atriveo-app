@@ -56,30 +56,71 @@ The `first_messages` prompt gives agents these steps in order.
 
 ## The page
 
-- **Header:** each agent with its picture and when it was last active. One line says how many messages wait for you.
-- **Your turn:** four drafts side by side, oldest first. Each card shows:
-  - the person's photo (from Network) or their initials on their colour
-  - the agent's picture in the corner of the photo
-  - LinkedIn or Gmail, and why the draft exists
-  - the conversation so far, then the draft, marked "Dots drafted · Wed, Dec 9 · 10:44 AM"
-  - the resume to attach, if any
-  - on a first message: a **First message** label and a job strip ("Backend Engineer · Northwind Labs · Applied Wed, Dec 9 · 1 of 20 people here this week"); clicking it opens the posting
-  - on an invite note: a character counter (171 / 200); past the limit it turns red and Approve is blocked
-  - on an email: **Sent by** Atriveo or the agent. With Atriveo, the button reads **Approve & send** and the card counts down ("Atriveo sends it from your Gmail in 58 s") with Undo until it goes. Without Gmail connected, Atriveo is greyed out ("Connect Gmail first").
-  - if Atriveo couldn't send it, or Gmail didn't confirm it, a line saying so
+The page is a set of **widgets**. Each widget is a short summary; clicking it opens a **pop-up** with the whole thing. Esc, the × or a click outside closes a pop-up.
 
-  It has three buttons:
-  - **Approve** turns the card green ("Dots sends exactly this on LinkedIn").
-  - **Edit** lets you change the text (and the subject, on Gmail) before approving.
-  - **Skip** means it is never sent.
-
-  A card approved in the agent's chat says **Approved in chat**, with what you told the agent ("You told Dots: 'yes send it'"). **Undo** works until the agent sends it. **Approve all** approves every open card on the page. With more than four drafts, **Next →** moves to the next four. A card stays in place after you decide, so you can undo.
-- **A filter** above the cards: All / First messages / Replies & follow-ups, with counts.
-- **A person's history:** clicking a person on a card, in Waiting on them or in Activity opens a pop-up with everything: messages both ways, notes, drafts (waiting, skipped, replaced) and what each agent did, oldest first, with dates.
+- **Header:** each agent with its picture, whether it is active, and "14 tool calls today · 3 saved" (conversations saved today). If an agent worked but saved nothing for 2 hours, the line turns amber ("nothing saved in 2 h: reminded"). One line under the title says how many messages wait for you and how many conversations were saved this week.
+- **Your turn** (wide): one row per waiting draft (photo, channel, why, the text, "Dots drafted · Thu, Dec 10 · 2:12 PM"). A row, or **Review side by side**, opens the Your turn pop-up at that card.
+- **Conversations:** the latest saved conversations, filterable All / With you / Gmail & LinkedIn. **Search all**, or a row, opens the conversation reader (see below).
 - **Waiting on them:** people who got a message and haven't replied yet, with a bar for how much of the wait has passed.
-- **Activity:** everything the agents and you did, grouped by day, filterable by agent. Clicking a draft's line opens its card.
+- **People this week:** everyone the agents dealt with in 7 days, with how many conversations and drafts. A person opens their history.
+- **Activity:** everything the agents and you did, filterable by agent. Clicking a draft's line opens its card.
+
+### Your turn pop-up
+
+Four drafts side by side, oldest first. Each card shows:
+- the person's photo (from Network) or their initials on their colour
+- the agent's picture in the corner of the photo
+- LinkedIn or Gmail, and why the draft exists
+- the conversation so far, then the draft, marked "Dots drafted · Wed, Dec 9 · 10:44 AM"
+- the resume to attach, if any
+- on a first message: a **First message** label and a job strip ("Backend Engineer · Northwind Labs · Applied Wed, Dec 9 · 1 of 20 people here this week"); clicking it opens the posting
+- on an invite note: a character counter (171 / 200); past the limit it turns red and Approve is blocked
+- on an email: **Sent by** Atriveo or the agent. With Atriveo, the button reads **Approve & send** and the card counts down ("Atriveo sends it from your Gmail in 58 s") with Undo until it goes. Without Gmail connected, Atriveo is greyed out ("Connect Gmail first").
+- if Atriveo couldn't send it, or Gmail didn't confirm it, a line saying so
+
+It has three buttons:
+- **Approve** turns the card green ("Dots sends exactly this on LinkedIn").
+- **Edit** lets you change the text (and the subject, on Gmail) before approving.
+- **Skip** means it is never sent.
+
+A card approved in the agent's chat says **Approved in chat**, with what you told the agent ("You told Dots: 'yes send it'"). **Undo** works until the agent sends it. A filter above the cards: All / First messages / Replies & follow-ups, with counts. With more than four drafts, **Next →** moves to the next four. A card stays in place after you decide, so you can undo. **Approve all** lives only here, where every card can be read first; it approves every open card in the pop-up.
+
+### Conversation reader
+
+Three columns:
+- **Left:** search over titles, summaries, every message and company names, plus the All / With you / Gmail & LinkedIn filter.
+- **Middle:** who saved it, the title and summary, then every message word for word, grouped by day. A draft waiting on this conversation shows inline with Approve / Edit / Skip (Edit opens it in Your turn).
+- **Right:** what it is linked to: people (open their history), jobs (open the posting), companies, resumes, drafts, and other conversations about the same person.
+
+The last 500 messages are shown; older ones are counted ("N earlier messages").
+
+### A person's history
+
+Clicking a person anywhere opens a pop-up with everything: messages both ways, notes, drafts (waiting, skipped, replaced) and what each agent did, oldest first, with dates. Their saved conversations sit in a row at the top; one opens the reader.
+
+### Rules
+
 - **Every time shown carries its date**, e.g. "Wed, Dec 9 · 10:44 AM" (New York time).
-- The page itself never scrolls; cards, the list and the feed scroll inside. Below 1280 px wide the cards go two by two, and on a phone one under another.
+- The page itself never scrolls; widgets and pop-ups scroll inside. Below 1180 px the widgets go two across, below 900 px one under another (then the page scrolls, as on the phone).
+- Flat colours, no gradients.
+
+### Adding a widget
+
+The widgets are a list in `src/apply/AgentWorkflowPage.tsx`:
+
+```ts
+const WIDGETS = [
+  { id: "turn", title: "Your turn", size: "wide" },
+  { id: "conversations", title: "Conversations", size: "half" },
+  ...
+];
+```
+
+To add one (say, today's jobs):
+1. Add its id to `WidgetId` and a line to `WIDGETS`. `size` is `wide` (7 of 12 columns), `half` (5), `third` (4) or `full` (all 12); a row should add up to 12; the order of the list is the order on the page.
+2. Add its body to the `widget` record in the page: a header (`aw-w-head`) and a list that scrolls inside.
+3. If it needs data, add it to `workflowBoard` in `scripts/agent-workflow.mjs` (the page loads it in one call) and to `WfBoard` in `src/apply/agentWorkflow.ts`.
+4. If clicking it should open more, use the `Popup` component.
 
 ## Tools (MCP door and /agent page)
 
@@ -154,7 +195,10 @@ Each new draft is pushed once to the Atriveo app on your phone: "Dots drafted a 
 ## Console routes (behind the dashboard token)
 
 - `GET /agent-workflow`: `{drafts, waiting, activity, agents, gmail}`. Drafts are every pending one, plus those decided in the last 24 hours.
-- `GET /agent-workflow/person?id=`: one person's whole history (the pop-up).
+- `GET /agent-workflow`: also carries `conversations` (`week`, 12 `recent`), `peopleWeek` and `saving` (per agent: tool calls today, saved today, last save, reminded).
+- `GET /agent-workflow/person?id=`: one person's whole history (the pop-up), with their conversations.
+- `GET /agent-workflow/conversations?q=&with=&agent=&person=`: up to 80 conversations, newest first. `with` is `user` or `others`.
+- `GET /agent-workflow/conversation?id=`: one conversation word for word (last 500 messages) with its links. A deleted one answers 400 "That conversation is gone. Reload the page."
 - `POST /agent-workflow/decide`: `{id, action: approve | skip | undo, text?, subject?, sendBy?}`. A sent draft can't be undone, nor one Atriveo is sending right now. A replaced draft can't be approved.
 
 ## Not yet
