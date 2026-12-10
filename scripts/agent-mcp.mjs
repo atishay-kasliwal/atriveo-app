@@ -2,20 +2,22 @@
 // over MCP (Streamable HTTP, JSON responses, no sessions) at POST /integrations/agent/mcp. Each agent has its own key
 // (AGENT_KEYS="name:<sha256 of the key>,..."); a key never opens any dashboard route. Tools: the two resume
 // flows (reply with a general resume, or one built for a job description), and follow-ups and replies that wait for
-// the user's approval (scripts/agent-workflow.mjs). Every tool call is logged
-// in Mongo agent_calls (no job description text, no file).
+// the user's approval (scripts/agent-workflow.mjs), and every conversation the agents have, kept word for word
+// (scripts/agent-conversations.mjs). Every tool call is logged in Mongo agent_calls (no job description text, no message
+// text, no file).
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { AgentToolError } from "./agent-errors.mjs";
 import { runWorkflowTool, WORKFLOW_FLOWS, WORKFLOW_TOOL_NAMES, WORKFLOW_TOOLS } from "./agent-workflow.mjs";
+import { CONVERSATION_FLOW, CONVERSATION_TOOL_NAMES, CONVERSATION_TOOLS, runConversationTool, saveReminder } from "./agent-conversations.mjs";
 
 export const MCP_PATH = "/integrations/agent/mcp";
 export const FILE_PREFIX = "/integrations/agent/file/";
 export const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
-export const SERVER_VERSION = "1.2.0";
+export const SERVER_VERSION = "1.3.0";
 const PDF = "Atishay Kasliwal.pdf";
-const MAX_BODY = 200_000;
+const MAX_BODY = 1_000_000; // a long conversation goes in parts (save_conversation with the same conversation_key)
 const LINK_TTL_MS = 15 * 60 * 1000;
 const MIN_JD = 300;
 const CUSTOM_ID = /^[a-f0-9]{10}$/;
@@ -136,6 +138,8 @@ export const TOOLS = [
   },
   // First messages, follow-ups and replies: Dots and Muse keep the record and ask before anything is sent (scripts/agent-workflow.mjs).
   ...WORKFLOW_TOOLS,
+  // Every conversation, word for word with a summary, linked to what it is about (scripts/agent-conversations.mjs).
+  ...CONVERSATION_TOOLS,
 ];
 // ChatGPT reads each tool's sign-in requirement from _meta.securitySchemes.
 for (const t of TOOLS) t._meta = { securitySchemes: [{ type: "oauth2", scopes: ["resumes"] }] };
@@ -150,13 +154,36 @@ export function validateArgs(schema, args) {
   for (const [key, rule] of Object.entries(schema.properties)) {
     const v = args[key];
     if (v == null) continue;
-    if (rule.type === "boolean") { if (typeof v !== "boolean") return `"${key}" must be true or false`; continue; }
-    if (typeof v !== "string") return `"${key}" must be text`;
-    if (rule.enum && !rule.enum.includes(v)) return `"${key}" must be one of: ${rule.enum.join(", ")}`;
-    if (rule.maxLength && v.length > rule.maxLength) return `"${key}" is longer than ${rule.maxLength} characters`;
-    if (rule.minLength && v.trim().length < rule.minLength) return key === "jd" ? "Send the whole job description: a few paragraphs at least." : `"${key}" is too short`;
-    if (rule.pattern && !new RegExp(rule.pattern).test(v)) return `"${key}" isn't a valid value`;
+    const bad = checkValue(key, rule, v);
+    if (bad) return bad;
   }
+  return null;
+}
+
+/** One value against its rule: text, true/false, or a list of either (or of objects, checked like arguments). */
+function checkValue(key, rule, v) {
+  if (rule.type === "boolean") return typeof v === "boolean" ? null : `"${key}" must be true or false`;
+  if (rule.type === "array") {
+    if (!Array.isArray(v)) return `"${key}" must be a list`;
+    if (rule.maxItems != null && v.length > rule.maxItems) return `"${key}" has more than ${rule.maxItems} items`;
+    for (let i = 0; i < v.length; i++) {
+      const item = v[i];
+      if (rule.items.type === "object") {
+        if (item == null || typeof item !== "object" || Array.isArray(item)) return `"${key}[${i}]" must be an object`;
+        const bad = validateArgs(rule.items, item);
+        if (bad) return `${key}[${i}]: ${bad}`;
+      } else {
+        const bad = checkValue(`${key}[${i}]`, rule.items, item);
+        if (bad) return bad;
+      }
+    }
+    return null;
+  }
+  if (typeof v !== "string") return `"${key}" must be text`;
+  if (rule.enum && !rule.enum.includes(v)) return `"${key}" must be one of: ${rule.enum.join(", ")}`;
+  if (rule.maxLength && v.length > rule.maxLength) return `"${key}" is longer than ${rule.maxLength} characters`;
+  if (rule.minLength && v.trim().length < rule.minLength) return key === "jd" ? "Send the whole job description: a few paragraphs at least." : `"${key}" is too short`;
+  if (rule.pattern && !new RegExp(rule.pattern).test(v)) return `"${key}" isn't a valid value`;
   return null;
 }
 
@@ -171,6 +198,7 @@ const lower = (s) => String(s || "").trim().toLowerCase();
 /** Runs one tool. deps: { outRoot, generalResumes, pastedCollection, startPasted, listPasted, BuilderError, withDb, buildCap, linkSecret, publicUrl }. */
 export async function runTool(name, args, ctx, deps) {
   if (WORKFLOW_TOOL_NAMES.has(name)) return runWorkflowTool(name, args, ctx, deps);
+  if (CONVERSATION_TOOL_NAMES.has(name)) return runConversationTool(name, args, ctx, deps);
   const { outRoot, generalResumes } = deps;
   const generalFile = (track) => path.join(outRoot, "general", generalResumes[track].folder, PDF);
 
@@ -281,13 +309,18 @@ export const FLOWS = {
     ],
   },
   ...WORKFLOW_FLOWS,
+  ...CONVERSATION_FLOW,
 };
+// Every flow ends by saving the conversation it was part of.
+const SAVE_STEP = "Last: save_conversation for your chat with the user and for each Gmail or LinkedIn thread you read or wrote in (see save_conversations).";
+for (const name of Object.keys(FLOWS)) if (name !== "save_conversations") FLOWS[name] = { ...FLOWS[name], steps: [...FLOWS[name].steps, SAVE_STEP] };
 const flowText = (f) => `${f.title}\nWhen: ${f.description}\n\n${f.steps.map((s, i) => `${i + 1}. ${s}`).join("\n")}`;
 
 export const INSTRUCTIONS = [
   "Atriveo holds the user's resumes and the record of the people the user talks to about jobs. Use it when you reply to a recruiter or anyone else who needs the user's resume, and to keep every conversation's record.",
   "Never send a message for the user before the user approves it: ask_approval, then the user approves on Atriveo or in your chat (record_chat_approval with the user's own words), then check_approval. Send only the exact approved text, then mark_sent. When check_approval says send_by is atriveo, Atriveo sends it from the user's Gmail: never send that one yourself.",
   "Never mention Atriveo in a message to anyone.",
+  "Save every conversation you have in Atriveo with save_conversation, word for word with a summary: your chat with the user, and every Gmail or LinkedIn thread you read or write in. Before writing to someone, check find_conversations for what was already said.",
   "Never change the words on a resume, never delete a resume, and never put another email on it.",
   "When a tool returns an error, follow its `next` field exactly.",
   "",
@@ -309,7 +342,9 @@ function argSummary(name, args) {
   const a = { ...args };
   if (typeof a.jd === "string") { a.jdChars = a.jd.length; delete a.jd; }
   // Messages stay in the drafts and Network, not in the call log.
-  for (const k of ["text", "sent_text", "their_message", "user_words"]) if (typeof a[k] === "string") { a[`${k}Chars`] = a[k].length; delete a[k]; }
+  for (const k of ["text", "sent_text", "their_message", "user_words", "summary", "title", "query"]) if (typeof a[k] === "string") { a[`${k}Chars`] = a[k].length; delete a[k]; }
+  // A conversation's words stay in agent_conversations: only how many messages and characters.
+  if (Array.isArray(a.messages)) { a.messageCount = a.messages.length; a.messageChars = a.messages.reduce((n, m) => n + String(m?.text ?? "").length, 0); delete a.messages; }
   return a;
 }
 
@@ -349,6 +384,10 @@ export async function handleRpc(msg, ctx, deps) {
     }
     try {
       const out = await runTool(tool.name, args, ctx, deps);
+      if (REMIND_TOOLS.has(tool.name) && out && typeof out === "object" && deps.withDb) {
+        const reminder = await deps.withDb((db) => saveReminder(db, ctx.agent)).catch(() => null);
+        if (reminder) out.save_conversation = reminder;
+      }
       await logCall(deps, { ...entry, args: argSummary(tool.name, args), ok: true, ...(out?.reused ? { reused: true } : {}), ms: Date.now() - started });
       if (tool.name === "get_resume_pdf") {
         const content = [{ type: "text", text: JSON.stringify(out.result) }];
@@ -364,6 +403,9 @@ export async function handleRpc(msg, ctx, deps) {
   }
   return rpcError(id, -32601, `Method not found: ${method}`);
 }
+
+// Tools that mean an agent is in the middle of a conversation: their result reminds it to save the conversation when it hasn't lately.
+const REMIND_TOOLS = new Set(["log_event", "ask_approval", "record_chat_approval", "mark_sent", "build_resume_from_jd"]);
 
 function toolError(err) {
   const body = { error: err.code, message: err.message, next: err.next };
@@ -404,7 +446,7 @@ export async function handleAgentMcp(req, res, url, deps) {
   if (req.method !== "POST") { send(res, 405, rpcError(null, -32000, "Use POST"), { Allow: "POST" }); return true; }
   if (!(req.headers["content-type"] || "").startsWith("application/json")) { send(res, 415, rpcError(null, -32700, "Use application/json")); return true; }
   let raw = "";
-  for await (const c of req) { raw += c; if (Buffer.byteLength(raw) > MAX_BODY) { send(res, 413, rpcError(null, -32600, "Request too large")); return true; } }
+  for await (const c of req) { raw += c; if (Buffer.byteLength(raw) > MAX_BODY) { send(res, 413, rpcError(null, -32600, "Request too large (1 MB at most). Send a long conversation in parts: save_conversation again with the same conversation_key.")); return true; } }
   let msg;
   try { msg = JSON.parse(raw); } catch { send(res, 400, rpcError(null, -32700, "Parse error")); return true; }
   if (Array.isArray(msg)) { send(res, 400, rpcError(null, -32600, "Batches aren't supported")); return true; }
