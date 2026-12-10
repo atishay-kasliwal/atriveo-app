@@ -63,14 +63,19 @@ test('list_bank_gaps: weak wordings with what they lack, and skills postings ask
   // One wording scored 7 (an overlay score, as the Bank page writes), and what postings for SWE ask for.
   await db.collection('bank_overlay').insertOne({ _id: `score:${AC}:${FACET}`, type: 'score', ac_id: AC, facet: FACET, strength: 7, note: 'How many abusive requests did the gateway block?', createdAt: new Date().toISOString() });
   await db.collection('oss_state').insertOne({ _id: 'demand', at: new Date().toISOString(), postings: 40, roles: { SWE: { n: 40, skills: [['Python', 90], ['Terraform', 40], ['Swiftly', 10]] } } });
+  // Two more at 7: AC-002 (picked automatically), and AC-015, hidden from automatic picks but printed by the approved DS set.
+  // AC-010 is hidden too and no approved set prints it, so no resume would change: it is left out.
+  for (const [ac, facet] of [['AC-002', 'default'], ['AC-015', 'cloud-serverless']]) await db.collection('bank_overlay').insertOne({ _id: `score:${ac}:${facet}`, type: 'score', ac_id: ac, facet, strength: 7, note: 'What did it change?', createdAt: new Date().toISOString() });
   const r = await call('list_bank_gaps', {});
   assert.equal(r.ok, true, r.message);
-  const weak = r.weak.find((w) => w.ac_id === AC);
+  assert.equal(r.weak.some((w) => w.ac_id === AC), false, 'hidden and printed by no resume');
+  const weak = r.weak.find((w) => w.ac_id === 'AC-002');
   assert.ok(weak, JSON.stringify(r.weak.slice(0, 2)));
-  assert.equal(weak.facet, FACET);
-  assert.equal(weak.score, 7);
-  assert.equal(weak.missing, 'How many abusive requests did the gateway block?');
+  assert.deepEqual([weak.facet, weak.score, weak.missing], ['default', 7, 'What did it change?']);
+  assert.deepEqual(r.weak.find((w) => w.ac_id === 'AC-015')?.printed_on, ['data-science · general']);
   assert.equal(r.weak[0].score <= r.weak.at(-1).score, true, 'lowest first');
+  const ds = await call('list_bank_gaps', { track: 'data-science' }), swe = await call('list_bank_gaps', { track: 'software-engineer' });
+  assert.deepEqual([ds.weak.some((w) => w.ac_id === 'AC-015'), swe.weak.some((w) => w.ac_id === 'AC-015')], [true, false], 'a pinned hidden entry counts only where it is printed');
   const rust = r.skill_gaps.find((g) => g.skill === 'Terraform');
   assert.deepEqual({ track: rust.track, pct: rust.asked_by_pct, n: rust.postings }, { track: 'software-engineer', pct: 40, n: 40 });
   assert.equal(r.skill_gaps.some((g) => g.skill === 'Python'), false, 'a skill the bullets name is no gap');
@@ -114,6 +119,9 @@ test('propose_bullet: the rules and the number check refuse, a skill must be in 
   const p = await call('propose_bullet', { ac_id: AC, facet: FACET, text: good, why: 'Leads with the blocked traffic', score: TEN });
   assert.equal(p.ok, true, p.message);
   assert.deepEqual([p.status, p.score, p.replaced], ['pending', 10, [first.proposal_id]]);
+  // AC-010 is hidden from automatic picks and no approved set prints it: the agent may still propose (the user asked), told that.
+  assert.equal(p.used_by_resumes, false);
+  assert.match(p.next, /no resume prints AC-010 today/);
   assert.equal(wording().text, before, 'nothing changes before the user decides');
 
   // The Agents page sees it waiting, with the old wording beside it.

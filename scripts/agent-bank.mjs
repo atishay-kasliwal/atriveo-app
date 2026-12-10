@@ -34,6 +34,18 @@ const displayAgent = (a) => String(a || "").replace(/^./, (c) => c.toUpperCase()
 const RETIRED = "retired";
 const isRetired = (x) => Array.isArray(x?.tracks) && x.tracks.includes(RETIRED);
 const onTrack = (x, track) => !Array.isArray(x?.tracks) || !x.tracks.length || x.tracks.includes(track);
+// Hidden from automatic picks (`visibility: {default: false}`, how bank v43 soft-retired an entry): a resume prints it
+// only when an approved set pins it. Improving one nobody prints changes no resume, so agents aren't sent there.
+const isHidden = (ac) => ac?.visibility?.default === false;
+/** Track ids whose approved sets print each wording, by entry id then facet (from the Bank page's view). */
+const pinsOf = (view) => new Map(view.entries.map((e) => [e.id, new Map(e.variants.map((v) => [v.facet, v.pinned.map((p) => p.track)]))]));
+/** Whether a resume can print this entry (one wording, or any) on this track (or any). */
+const printable = (ac, pins, { facet = null, track = null } = {}) => {
+  if (!isHidden(ac)) return true;
+  const byFacet = pins.get(ac.id);
+  const tracks = facet ? byFacet?.get(facet) ?? [] : [...(byFacet?.values() ?? [])].flat();
+  return track ? tracks.includes(track) : tracks.length > 0;
+};
 
 const SCORE = {
   type: "object", additionalProperties: false, required: ["impact", "specificity", "credibility", "clarity", "relevance"],
@@ -45,7 +57,7 @@ export const BANK_TOOLS = [
   {
     name: "list_bank_gaps",
     title: "Where the user's resume bank is weak",
-    description: "The resume bank's weak spots: wordings scored under 9 of 10 and what each lacks (usually a number or result only the user knows), and skills that recent job postings for a track ask for but no bullet on that track names, with the entries whose facts already show the skill. Also your proposals and what the user decided. Read-only.",
+    description: "The resume bank's weak spots: wordings a resume can print scored under 9 of 10 and what each lacks (usually a number or result only the user knows), and skills that recent job postings for a track ask for but no printable bullet on that track names, with the entries whose facts already show the skill. Entries hidden from automatic picks and pinned by no approved set are left out: no resume prints them. Also your proposals and what the user decided. Read-only.",
     inputSchema: {
       type: "object",
       properties: { track: { type: "string", enum: TRACKS, description: "Only this resume track." } },
@@ -127,12 +139,12 @@ async function demand(db, now) {
 }
 
 /** Skills a track's postings ask for that no live wording on that track names, and the entries whose facts show the skill. */
-function skillGaps(bank, roles, facts, track) {
+function skillGaps(bank, roles, facts, track, pins) {
   const code = TRACK_CODE[track];
   const asked = roles[code];
   if (!asked?.skills?.length) return [];
-  const live = bank.acs.filter((a) => !isRetired(a) && onTrack(a, track));
-  const named = new Set(live.flatMap((a) => (a.variants || []).filter((v) => !isRetired(v) && onTrack(v, track)).flatMap((v) => skillsIn(String(v.text || "")))));
+  const live = bank.acs.filter((a) => !isRetired(a) && onTrack(a, track) && printable(a, pins, { track }));
+  const named = new Set(live.flatMap((a) => (a.variants || []).filter((v) => !isRetired(v) && onTrack(v, track) && printable(a, pins, { facet: v.facet ?? "default", track })).flatMap((v) => skillsIn(String(v.text || "")))));
   return asked.skills.filter(([skill, pct]) => pct >= GAP_MIN_PCT && !named.has(skill)).map(([skill, pct]) => ({
     track, skill, asked_by_pct: pct, postings: asked.n,
     entries_with_it: live.filter((a) => skillsIn([a.fact, ...(facts.get(a.id) ?? []), (a.signature_technologies || []).join(", ")].filter(Boolean).join("\n")).includes(skill)).slice(0, 5).map((a) => ({ ac_id: a.id, employer: label(a), fact: norm(a.fact).slice(0, 300) })),
@@ -162,6 +174,8 @@ async function run(db, name, args, agent, now) {
 
   if (name === "list_bank_gaps") {
     const view = bankView();
+    const pins = pinsOf(view);
+    const byId = new Map(bank.acs.map((a) => [a.id, a]));
     const factRows = await db.collection(OVERLAY_COLLECTION).find({ type: "fact" }).toArray();
     const facts = new Map();
     for (const f of factRows) facts.set(f.ac_id, [...(facts.get(f.ac_id) ?? []), f.text]);
@@ -170,12 +184,13 @@ async function run(db, name, args, agent, now) {
       if (e.retired || (args.track && e.tracks.length && !e.tracks.includes(args.track))) continue;
       for (const v of e.variants) {
         if (v.retired || v.strength == null || v.strength >= 9 || (args.track && v.tracks.length && !v.tracks.includes(args.track))) continue;
+        if (!printable(byId.get(e.id), pins, { facet: v.facet, track: args.track ?? null })) continue;
         weak.push({ ac_id: e.id, facet: v.facet, employer: e.label, text: v.text, score: v.strength, missing: v.note, entry_fact: e.fact || null, your_facts: e.yourFacts.map((f) => f.text), printed_on: v.pinned.map((p) => `${p.track} · ${p.set}`), ...(v.edited ? { reworded_since_scored: true } : {}) });
       }
     }
     weak.sort((a, b) => a.score - b.score);
     const d = await demand(db, now);
-    const gaps = (args.track ? [args.track] : TRACKS).flatMap((t) => skillGaps(bank, d.roles, facts, t));
+    const gaps = (args.track ? [args.track] : TRACKS).flatMap((t) => skillGaps(bank, d.roles, facts, t, pins));
     const mine = await db.collection(PROPOSALS).find({ agent, createdAt: { $gte: new Date(+now - 14 * 86_400_000).toISOString() } }).sort({ createdAt: -1 }).limit(30).toArray();
     return {
       weak, skill_gaps: gaps, postings_counted: d.postings, free_verbs: freeVerbs(bank, 20),
@@ -236,9 +251,13 @@ async function run(db, name, args, agent, now) {
       text, why: norm(args.why).slice(0, 300), parts: args.score, strength, skill: args.skill ? norm(args.skill) : null, status: "pending", createdAt: at,
     });
     await logEvent(db, { agent, kind: "bank_proposed", text: `proposed a new wording for ${label(ac)} (${ac.id}), score ${strength}${args.skill ? `, naming ${norm(args.skill)}` : ""}`, acId: ac.id, proposalId: id }, now);
+    const printed = printable(ac, pinsOf(bankView()), { facet });
     return {
       proposal_id: id, status: "pending", ac_id: ac.id, facet, score: strength, ...(older.length ? { replaced: older.map((o) => o._id) } : {}),
-      next: "Tell the user it waits for them on the Bank page or the Agents page. Nothing changes on a resume until they use it.",
+      ...(printed ? {} : { used_by_resumes: false }),
+      next: printed
+        ? "Tell the user it waits for them on the Bank page or the Agents page. Nothing changes on a resume until they use it."
+        : `Tell the user it waits for them on the Bank page or the Agents page, and that no resume prints ${ac.id} today: automatic picks skip it and no approved set pins it.`,
     };
   }
 
