@@ -243,7 +243,7 @@ test('People & messages on the page: add, log, draft for approval, send only aft
   const person = await db.collection('network_people').findOne({ _id: id });
   assert.equal(person.history.find((h) => h.type === 'reply').at, '2026-12-08T23:12:00.000Z');
 
-  const drafted = await open('/agent/draft', { cookie, method: 'POST', form: { token, person_id: id, channel: 'linkedin', why: 'Asked for your resume', text: 'Hi Priya, my resume is attached.', track: 'software-engineer' } });
+  const drafted = await open('/agent/draft', { cookie, method: 'POST', form: { token, person_id: id, what: 'message', why: 'Asked for your resume', text: 'Hi Priya, my resume is attached.', track: 'software-engineer' } });
   assert.equal(drafted.status, 303);
   const draftPath = drafted.headers.get('location');
   const waiting = await (await open(draftPath, { cookie })).text();
@@ -261,7 +261,7 @@ test('People & messages on the page: add, log, draft for approval, send only aft
   assert.equal((await db.collection('agent_drafts').findOne({})).agent, 'dots');
 
   // Approving in Dots' own chat: the draft page records it with the user's words.
-  const again = await open('/agent/draft', { cookie, method: 'POST', form: { token, person_id: id, channel: 'linkedin', why: 'Follow-up', text: 'Hi Priya, just following up.' } });
+  const again = await open('/agent/draft', { cookie, method: 'POST', form: { token, person_id: id, what: 'message', why: 'Follow-up', text: 'Hi Priya, just following up.' } });
   const againPath = again.headers.get('location');
   const pendingPage = await (await open(againPath, { cookie })).text();
   assert.match(pendingPage, /The user approved it in my chat/);
@@ -272,4 +272,39 @@ test('People & messages on the page: add, log, draft for approval, send only aft
   assert.match(approvedPage, /I sent exactly this/);
   const doc = await db.collection('agent_drafts').findOne({ _id: againPath.split('/').pop() });
   assert.deepEqual([doc.status, doc.approvedVia, doc.userWords, doc.edited], ['approved', 'chat', 'yes send it', undefined]);
+});
+
+test('First messages on the page: the jobs applied to this week, a person opened with the job filled in, an invite note drafted', async (t) => {
+  const { open, signIn, cookieFrom, db } = await setup(t);
+  const cookie = cookieFrom(await signIn());
+  const url = 'https://jobs.test/northwind/backend-engineer';
+  const at = new Date(Date.now() - 86_400_000).toISOString();
+  await db.collection('jobs').insertOne({ job_url: url, title: 'Backend Engineer', company: 'Northwind Labs', resume: { status: 'success' } });
+  await db.collection('applications').insertOne({ status: 'APPLIED', title: 'Backend Engineer', company: 'Northwind Labs', jobUrls: [url], lifecycle: { appliedAt: at } });
+  const people = await (await open('/agent/people', { cookie })).text();
+  const token = /name="token" value="([^"]+)"/.exec(people)[1];
+  const added = await open('/agent/people/add', { cookie, method: 'POST', form: { token, name: 'Lena Ortiz', role: 'Staff Engineer', company: 'Northwind Labs', linkedin: 'https://www.linkedin.com/in/lena-ortiz-test/' } });
+  const id = added.headers.get('location').split('/').pop();
+
+  const first = await (await open('/agent/first', { cookie })).text();
+  assert.match(first, /aria-current="page">First messages/);
+  assert.match(first, /Backend Engineer/); assert.match(first, /Northwind Labs · applied/);
+  assert.match(first, /0 of 20 people written to this week · resume built/);
+  assert.match(first, /Never mention Atriveo/);
+  const link = `/agent/person/${id}?job=${encodeURIComponent(url)}#draft`;
+  assert.ok(first.includes(link.replace(/&/g, '&amp;')), 'Lena opens with the job filled in');
+
+  const person = await (await open(link.replace(/#.*/, ''), { cookie })).text();
+  assert.match(person, new RegExp(`name="job_url" maxlength="1000" value="${url.replace(/[/.]/g, '\\$&')}"`));
+  assert.match(person, /id="d-first" name="first_message" value="true" checked/);
+  assert.match(person, /<option value="invite" selected>/, 'no email known: an invite note');
+
+  const tooLong = await (await open('/agent/draft', { cookie, method: 'POST', form: { token, person_id: id, what: 'invite', why: 'On the team', text: 'x'.repeat(201), first_message: 'true', job_url: url } })).text();
+  assert.match(tooLong, /Couldn&#39;t save the draft/); assert.match(tooLong, /at most 200 characters/);
+  const drafted = await open('/agent/draft', { cookie, method: 'POST', form: { token, person_id: id, what: 'invite', why: 'On the team', text: 'Hi Lena, I applied for the Backend role on your team and would love to connect.', first_message: 'true', job_url: url } });
+  assert.equal(drafted.status, 303);
+  const page = await (await open(drafted.headers.get('location'), { cookie })).text();
+  assert.match(page, /a LinkedIn invite note · first message · Backend Engineer at Northwind Labs/);
+  const doc = await db.collection('agent_drafts').findOne({ personId: id });
+  assert.deepEqual([doc.kind, doc.form, doc.channel, doc.company, doc.job.title], ['first', 'invite', 'linkedin', 'Northwind Labs', 'Backend Engineer']);
 });

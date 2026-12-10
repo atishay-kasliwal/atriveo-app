@@ -13,7 +13,7 @@ import { runWorkflowTool, WORKFLOW_FLOWS, WORKFLOW_TOOL_NAMES, WORKFLOW_TOOLS } 
 export const MCP_PATH = "/integrations/agent/mcp";
 export const FILE_PREFIX = "/integrations/agent/file/";
 export const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
-export const SERVER_VERSION = "1.1.0";
+export const SERVER_VERSION = "1.2.0";
 const PDF = "Atishay Kasliwal.pdf";
 const MAX_BODY = 200_000;
 const LINK_TTL_MS = 15 * 60 * 1000;
@@ -134,7 +134,7 @@ export const TOOLS = [
     },
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
-  // Follow-ups and replies: Dots and Muse keep the record and ask before anything is sent (scripts/agent-workflow.mjs).
+  // First messages, follow-ups and replies: Dots and Muse keep the record and ask before anything is sent (scripts/agent-workflow.mjs).
   ...WORKFLOW_TOOLS,
 ];
 // ChatGPT reads each tool's sign-in requirement from _meta.securitySchemes.
@@ -286,7 +286,8 @@ const flowText = (f) => `${f.title}\nWhen: ${f.description}\n\n${f.steps.map((s,
 
 export const INSTRUCTIONS = [
   "Atriveo holds the user's resumes and the record of the people the user talks to about jobs. Use it when you reply to a recruiter or anyone else who needs the user's resume, and to keep every conversation's record.",
-  "Never send a message for the user before the user approves it: ask_approval, then the user approves on Atriveo or in your chat (record_chat_approval with the user's own words), then check_approval. Send only the exact approved text, then mark_sent.",
+  "Never send a message for the user before the user approves it: ask_approval, then the user approves on Atriveo or in your chat (record_chat_approval with the user's own words), then check_approval. Send only the exact approved text, then mark_sent. When check_approval says send_by is atriveo, Atriveo sends it from the user's Gmail: never send that one yourself.",
+  "Never mention Atriveo in a message to anyone.",
   "Never change the words on a resume, never delete a resume, and never put another email on it.",
   "When a tool returns an error, follow its `next` field exactly.",
   "",

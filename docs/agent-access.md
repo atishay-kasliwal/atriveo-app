@@ -136,7 +136,7 @@ Each tool's `inputSchema` is both what agents see and what the server checks (`v
 | `build_resume_from_jd` | Adds one resume under Resumes → Your resumes | `jd` (300–30,000 characters), `company`, `title`, `location?` | `{custom_id, company, title, location, reused}` |
 | `get_resume_pdf` | No | exactly one of `track` or `custom_id`; `include_file?` (default true) | `{filename, bytes, sha256, resume, url, urlExpiresAt}` plus the PDF as an embedded resource |
 
-Follow-ups and replies have eight more tools: `find_person`, `add_person`, `log_event`, `list_follow_ups_due`, `ask_approval`, `check_approval`, `record_chat_approval` and `mark_sent`. Nothing is sent before the user approves it, on the Agent workflow page or in the agent's own chat. See [agent-workflow.md](agent-workflow.md).
+First messages, follow-ups and replies have nine more tools: `find_person`, `add_person`, `log_event`, `list_follow_ups_due`, `list_first_messages_due`, `ask_approval`, `check_approval`, `record_chat_approval` and `mark_sent`. Nothing is sent before the user approves it, on the Agent workflow page or in the agent's own chat. An approved email can be sent by Atriveo from the user's Gmail. See [agent-workflow.md](agent-workflow.md).
 
 `build_resume_from_jd` runs the same pipeline as the Resumes page's **Start from a job description** (`startPasted` → `tailorOneAc`). The result is one page, built from your bank bullets, with your email in the header. Builds run one at a time and usually finish in under a minute. Sending the same description again returns the resume already built (`reused: true`), as long as its PDF is still there. The resume is never attached to a job or an application, and never appears on Today.
 
@@ -208,7 +208,7 @@ Merge to `main`, then deploy the dashboard from a clean `origin/main` as usual. 
 1. Make the keys (`setup-agent-key.mjs`). Put `AGENT_KEYS`, `AGENT_LINK_SECRET` and `AGENT_PUBLIC_URL` in dashboard.env.
 2. Restart the dashboard.
 3. For ChatGPT: add `AGENT_OAUTH=on` to dashboard.env and restart. The website needs no new settings: the Allow / Deny page uses its existing `TAILOR_ORIGIN` and `TAILOR_TOKEN`. Check that `/.well-known/oauth-authorization-server` answers.
-4. Check from outside that `POST /integrations/agent/mcp` with no key returns 401. Then, with a key, `tools/list` returns the 12 tools.
+4. Check from outside that `POST /integrations/agent/mcp` with no key returns 401. Then, with a key, `tools/list` returns the 13 tools.
 
 ## Next
 

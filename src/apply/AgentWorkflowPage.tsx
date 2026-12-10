@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { dayGroup, decide, loadBoard, stamp, type WfBoard, type WfDraft, type WfPerson } from "./agentWorkflow";
+import { dayGroup, decide, loadBoard, loadHistory, stamp, type WfBoard, type WfDraft, type WfHistory, type WfPerson } from "./agentWorkflow";
 import { imageUrl, PALETTE } from "./network";
 import "./agent-workflow.css";
 
@@ -11,7 +11,7 @@ const count = (n: number) => WORDS[n] ?? String(n);
 const name = (agent: string) => (agent === "you" ? "You" : agent.replace(/^./, (c) => c.toUpperCase()));
 const firstName = (p: WfPerson) => p.name.split(/\s+/)[0] || p.name;
 const hash = (s: string) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; };
-const AGENT_COLOR: Record<string, string> = { dots: "#60a5fa", muse: "#c084fc", you: "#fafafa" };
+const AGENT_COLOR: Record<string, string> = { dots: "#60a5fa", muse: "#c084fc", you: "#fafafa", atriveo: "#4ade80" };
 const agentColor = (a: string) => AGENT_COLOR[a] ?? PALETTE[hash(a) % PALETTE.length]!;
 
 /** Each agent's picture: Dots a grid of dots, Muse a spark, you a person; any other agent its first letter. */
@@ -46,35 +46,156 @@ function Avatar({ person, size, agent }: { person: WfPerson; size: number; agent
 }
 
 const CHANNEL = { linkedin: "LinkedIn", gmail: "Gmail" } as const;
+const FORM = { invite: "LinkedIn invite", message: "LinkedIn", email: "Gmail" } as const;
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric" });
 
-function DraftCard({ d, now, editing, edit, busy, onEdit, onType, onDecide }: {
-  d: WfDraft; now: Date; editing: boolean; edit?: { text: string; subject: string }; busy: boolean;
+const DRAFT_STATE: Record<string, string> = { pending: "Waiting for you", approved: "Approved", skipped: "Skipped", replaced: "Replaced by a newer draft", sent: "Sent" };
+type HistoryShow = "all" | "messages" | "agents";
+
+/** Everything with one person in one place: every message both ways, notes, drafts and what each agent did, oldest first. */
+function HistoryDialog({ id, onClose, onShowDraft }: { id: string; onClose: () => void; onShowDraft: (draftId: string) => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const feed = useRef<HTMLDivElement>(null);
+  const [data, setData] = useState<WfHistory | null>(null);
+  const [error, setError] = useState("");
+  const [show, setShow] = useState<HistoryShow>("all");
+  const now = useMemo(() => new Date(), []);
+  useEffect(() => { const d = ref.current; if (d && !d.open) d.showModal(); }, []);
+  useEffect(() => {
+    let live = true;
+    loadHistory(id).then((h) => { if (live) setData(h); }).catch((e) => { if (live) setError(e instanceof Error ? e.message : "The history could not be loaded."); });
+    return () => { live = false; };
+  }, [id]);
+  // Newest at the bottom, like a chat: open scrolled to the end.
+  useEffect(() => { const f = feed.current; if (f) f.scrollTop = f.scrollHeight; }, [data, show]);
+  const items = (data?.items ?? []).filter((it) => show === "all" || (show === "messages" ? it.type === "them" || it.type === "you" : it.type === "draft" || it.type === "event"));
+  const groups = items.reduce<{ day: string; items: typeof items }[]>((acc, it) => {
+    const day = dayGroup(it.at, now), last = acc[acc.length - 1];
+    if (last && last.day === day) last.items.push(it); else acc.push({ day, items: [it] });
+    return acc;
+  }, []);
+  const p = data?.person, c = data?.counts;
+  return (
+    <dialog ref={ref} className="aw-history" aria-labelledby="aw-history-title" onClose={onClose} onClick={(e) => { if (e.target === ref.current) ref.current?.close(); }}>
+      <div className="aw-history-box">
+        <header className="aw-history-head">
+          {p ? <Avatar person={p} size={52} /> : <span className="aw-history-ph" aria-hidden="true" />}
+          <div className="aw-history-who">
+            <h2 id="aw-history-title">{p?.name ?? "History"}</h2>
+            {p?.role ? <span>{p.role}</span> : null}
+            {p && (p.linkedin || p.email) ? (
+              <span className="aw-history-links">
+                {p.linkedin ? <a href={p.linkedin} target="_blank" rel="noreferrer">LinkedIn ↗</a> : null}
+                {p.email ? <a href={`mailto:${p.email}`}>{p.email}</a> : null}
+              </span>
+            ) : null}
+          </div>
+          <button type="button" className="aw-history-close" aria-label="Close" onClick={() => ref.current?.close()}>×</button>
+        </header>
+        {c ? (
+          <div className="aw-history-stats">
+            <span><b>{c.sent}</b> sent</span><span><b>{c.replies}</b> {c.replies === 1 ? "reply" : "replies"}</span><span><b>{c.drafts}</b> {c.drafts === 1 ? "draft" : "drafts"}</span>
+            {c.firstContact ? <span>First contact <b>{stamp(c.firstContact, now)}</b></span> : <span>No messages yet</span>}
+            {p?.nextFollowUp ? <span>Next follow-up <b>{new Date(`${p.nextFollowUp}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}</b></span> : null}
+          </div>
+        ) : null}
+        <div className="aw-filter aw-history-filter" role="group" aria-label="Show in the history">
+          {(["all", "messages", "agents"] as const).map((k) => <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)}>{k === "all" ? "Everything" : k === "messages" ? "Messages" : "Drafts & agents"}</button>)}
+        </div>
+        <div className="aw-history-feed" ref={feed}>
+          {error ? <p className="aw-error" role="alert">{error}</p> : !data ? <p className="aw-empty">Loading…</p> : !groups.length ? <p className="aw-empty">Nothing here yet.</p> : groups.map((g) => (
+            <section key={g.day} aria-label={g.day}>
+              <h3>{g.day}</h3>
+              {g.items.map((it) => {
+                if (it.type === "event") return (
+                  <div key={it.id} className="aw-h-event"><AgentMark agent={it.agent ?? "you"} size={16} /><span><b style={{ color: agentColor(it.agent ?? "you") }}>{name(it.agent ?? "you")}</b> {it.text}</span><time dateTime={it.at}>{stamp(it.at, now)}</time></div>
+                );
+                if (it.type === "note") return <div key={it.id} className="aw-h-note"><span>{it.text}</span><time dateTime={it.at}>{stamp(it.at, now)}</time></div>;
+                if (it.type === "draft") return (
+                  <div key={it.id} className={`aw-h-draft is-${it.status}`} style={{ ["--agent" as string]: agentColor(it.agent ?? "dots") }}>
+                    <div className="aw-h-draft-top"><AgentMark agent={it.agent ?? "dots"} size={16} /><span><b>{name(it.agent ?? "")}</b> drafted · {it.label}{it.why ? ` · ${it.why}` : ""}</span><i>{DRAFT_STATE[it.status ?? "pending"]}</i></div>
+                    {it.subject ? <div className="aw-subject">Subject <b>{it.subject}</b></div> : null}
+                    <p>{it.text}</p>
+                    <div className="aw-h-draft-foot"><time dateTime={it.at}>{stamp(it.at, now)}</time>{it.status === "pending" && it.draftId ? <button type="button" className="aw-ghost" onClick={() => onShowDraft(it.draftId!)}>Show the card</button> : null}</div>
+                  </div>
+                );
+                return (
+                  <div key={it.id} className={`aw-msg is-${it.type}`}>
+                    <p>{it.text}</p>
+                    <span>{it.type === "you" ? "You" : p ? firstName(p) : "Them"}{it.label ? ` · ${it.label}` : ""} · {stamp(it.at, now)}</span>
+                  </div>
+                );
+              })}
+            </section>
+          ))}
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+/** Seconds left until `until`, ticking every second while it is in the future. */
+function useSecondsLeft(until: string | null) {
+  const [now, setNow] = useState(() => Date.now());
+  const end = until ? Date.parse(until) : NaN;
+  useEffect(() => {
+    if (!Number.isFinite(end) || end <= Date.now()) return;
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [end]);
+  return Number.isFinite(end) ? Math.max(0, Math.ceil((end - now) / 1000)) : 0;
+}
+
+function DraftCard({ d, now, editing, edit, busy, gmail, sendBy, onSendBy, onHistory, onEdit, onType, onDecide }: {
+  d: WfDraft; now: Date; editing: boolean; edit?: { text: string; subject: string }; busy: boolean; gmail: WfBoard["gmail"] | undefined;
+  sendBy: "atriveo" | "agent"; onSendBy: (s: "atriveo" | "agent") => void; onHistory: () => void;
   onEdit: () => void; onType: (e: { text: string; subject: string }) => void; onDecide: (action: "approve" | "skip" | "undo") => void;
 }) {
   const open = d.status === "pending";
   const text = edit?.text ?? d.text, subject = edit?.subject ?? d.subject ?? "";
-  const result = d.status === "approved" ? `${d.approvedVia === "chat" ? "Approved in chat" : "Approved"} · ${name(d.agent)} sends exactly this on ${CHANNEL[d.channel]}`
-    : d.status === "sent" ? `Sent on ${CHANNEL[d.channel]} · ${stamp(d.sentAt, now)}` : d.status === "skipped" ? "Skipped · not sent" : d.status === "replaced" ? `${name(d.agent)} wrote a newer draft` : "";
+  const over = d.charLimit != null && text.length > d.charLimit;
+  const left = useSecondsLeft(d.status === "approved" && d.sendBy === "atriveo" ? d.sendingUntil : null);
+  const byAtriveo = d.channel === "gmail" && (open ? sendBy : d.sendBy) === "atriveo";
+  const how = d.approvedVia === "chat" ? "Approved in chat" : "Approved";
+  const result = d.status === "approved" ? (byAtriveo ? (left > 0 ? `${how} · Atriveo sends it from your Gmail in ${left} s` : `${how} · sending from your Gmail…`) : `${how} · ${name(d.agent)} sends exactly this on ${CHANNEL[d.channel]}`)
+    : d.status === "sent" ? `Sent ${byAtriveo ? "from your Gmail" : `on ${CHANNEL[d.channel]}`} · ${stamp(d.sentAt, now)}` : d.status === "skipped" ? "Skipped · not sent" : d.status === "replaced" ? `${name(d.agent)} wrote a newer draft` : "";
+  const canUndo = d.status === "skipped" || (d.status === "approved" && (!byAtriveo || left > 0));
   return (
     <article className={`aw-card is-${d.status}`} aria-label={`Draft for ${d.person.name}`} style={{ ["--agent" as string]: agentColor(d.agent) }}>
       <header className="aw-card-head">
-        <Avatar person={d.person} size={44} agent={d.agent} />
-        <div className="aw-card-who"><b>{d.person.name}</b>{d.person.role ? <span>{d.person.role}</span> : null}</div>
+        <button type="button" className="aw-who-btn" onClick={onHistory} title={`Everything with ${d.person.name}`}>
+          <Avatar person={d.person} size={44} agent={d.agent} />
+          <span className="aw-card-who"><b>{d.person.name}</b>{d.person.role ? <span>{d.person.role}</span> : null}</span>
+        </button>
       </header>
-      <div className="aw-chips"><span className={`aw-chip is-${d.channel}`}>{CHANNEL[d.channel]}</span><span className="aw-chip is-why">{d.why}</span></div>
+      <div className="aw-chips">
+        {d.kind === "first" ? <span className="aw-chip is-first">First message</span> : null}
+        <span className={`aw-chip is-${d.channel}`}>{FORM[d.form]}</span><span className="aw-chip is-why">{d.why}</span>
+      </div>
+      {d.job ? (
+        <a className="aw-job" href={d.job.url ?? undefined} target="_blank" rel="noreferrer" aria-label={`The job: ${d.job.title} at ${d.job.company}`}>
+          <span className="aw-job-tile" aria-hidden="true">{d.job.company.slice(0, 1).toUpperCase()}</span>
+          <span className="aw-job-text">
+            <b>{d.job.title}</b>
+            <span>{d.job.company}{d.job.appliedAt ? ` · Applied ${day(d.job.appliedAt)}` : ""}</span>
+            <span className="aw-job-week" title={`People at ${d.job.company} written to in the last 7 days; at most ${d.job.companyWeek.limit}`}>{d.job.companyWeek.used} of {d.job.companyWeek.limit} people here this week</span>
+          </span>
+        </a>
+      ) : null}
       <div className="aw-card-body">
         {d.thread.length ? d.thread.map((m, i) => (
           <div key={i} className={`aw-msg is-${m.from}`}>
             <p>{m.text}</p>
             <span>{m.from === "you" ? "You" : firstName(d.person)}{m.at ? ` · ${stamp(m.at, now)}` : ""}</span>
           </div>
-        )) : <p className="aw-first">First message to {firstName(d.person)}</p>}
+        )) : d.kind === "first" ? null : <p className="aw-first">First message to {firstName(d.person)}</p>}
         <div className="aw-draft-label"><AgentMark agent={d.agent} size={18} /><span><b style={{ color: agentColor(d.agent) }}>{name(d.agent)}</b> drafted · {stamp(d.createdAt, now)}</span></div>
         <div className="aw-draft">
           {d.channel === "gmail" && (editing ? <label className="aw-subject-edit">Subject<input value={subject} onChange={(e) => onType({ text, subject: e.target.value })} /></label>
             : subject ? <div className="aw-subject">Subject <b>{subject}</b></div> : null)}
           {editing ? <textarea aria-label={`Edit the message to ${d.person.name}`} value={text} onChange={(e) => onType({ text: e.target.value, subject })} autoFocus />
             : <p className="aw-draft-text">{text}</p>}
+          {d.charLimit != null ? <span className={`aw-count${over ? " is-over" : ""}`} aria-live="polite">{text.length} / {d.charLimit}{over ? " · too long for an invite note" : ""}</span> : null}
           {d.edited && !open ? <span className="aw-edited">{d.approvedVia === "chat" ? "Changed in chat" : "You edited this"}</span> : null}
           {d.attach ? <div className="aw-file"><span aria-hidden="true">PDF</span><b>{d.attach.label}</b></div> : null}
         </div>
@@ -82,7 +203,14 @@ function DraftCard({ d, now, editing, edit, busy, onEdit, onType, onDecide }: {
       <footer className="aw-card-foot">
         {open ? (
           <>
-            <button type="button" className="aw-approve" disabled={busy || !text.trim()} onClick={() => onDecide("approve")}>{busy ? "Saving…" : "Approve"}</button>
+            {d.channel === "gmail" ? (
+              <div className="aw-sendby" role="group" aria-label="Who sends it">
+                <span>Sent by</span>
+                <button type="button" aria-pressed={sendBy === "atriveo"} disabled={!gmail?.connected} title={gmail?.connected ? `From ${gmail.from}` : "Connect Gmail in Settings first"} onClick={() => onSendBy("atriveo")}>Atriveo</button>
+                <button type="button" aria-pressed={sendBy === "agent"} onClick={() => onSendBy("agent")}>{name(d.agent)}</button>
+              </div>
+            ) : null}
+            <button type="button" className="aw-approve" disabled={busy || !text.trim() || over} onClick={() => onDecide("approve")}>{busy ? "Saving…" : byAtriveo ? "Approve & send" : "Approve"}</button>
             <div className="aw-two">
               <button type="button" className="aw-ghost" disabled={busy} onClick={() => onDecide("skip")}>Skip</button>
               <button type="button" className="aw-ghost" disabled={busy} onClick={onEdit} aria-pressed={editing}>{editing ? "Done" : "Edit"}</button>
@@ -92,7 +220,8 @@ function DraftCard({ d, now, editing, edit, busy, onEdit, onType, onDecide }: {
           <>
             {d.approvedVia === "chat" && d.userWords && (d.status === "approved" || d.status === "sent") ? <div className="aw-chat-ok"><AgentMark agent={d.agent} size={16} /><span>You told {name(d.agent)}: <q>{d.userWords}</q></span></div> : null}
             <div className="aw-result" role="status"><span aria-hidden="true">{d.status === "skipped" || d.status === "replaced" ? "–" : "✓"}</span>{result}</div>
-            {d.status === "approved" || d.status === "skipped" ? <button type="button" className="aw-ghost" disabled={busy} onClick={() => onDecide("undo")}>Undo</button> : null}
+            {d.sendNote ? <p className="aw-send-note" role="alert">{d.sendNote}</p> : null}
+            {canUndo ? <button type="button" className="aw-ghost" disabled={busy} onClick={() => onDecide("undo")}>Undo</button> : null}
           </>
         )}
       </footer>
@@ -109,6 +238,9 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
   const [edits, setEdits] = useState<Record<string, { text: string; subject: string }>>({});
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState("all");
+  const [kind, setKind] = useState<"all" | "first" | "reply">("all");
+  const [senders, setSenders] = useState<Record<string, "atriveo" | "agent">>({});
+  const [historyId, setHistoryId] = useState<string | null>(null);
   const [now, setNow] = useState(() => new Date());
   const first = useRef(true);
 
@@ -130,11 +262,14 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
   useEffect(() => { void load(); const t = window.setInterval(() => { if (document.visibilityState === "visible") void load(); }, 30_000); return () => window.clearInterval(t); }, [load]);
 
   const byId = useMemo(() => new Map((board?.drafts ?? []).map((d) => [d.id, d])), [board]);
-  const cards = order.map((id) => byId.get(id)).filter((d): d is WfDraft => Boolean(d));
+  const cards = order.map((id) => byId.get(id)).filter((d): d is WfDraft => Boolean(d) && (kind === "all" || d!.kind === kind));
   const pages = Math.max(1, Math.ceil(cards.length / PER_PAGE));
   const at = Math.min(page, pages - 1);
   const shown = cards.slice(at * PER_PAGE, at * PER_PAGE + PER_PAGE);
-  const waitingAll = (board?.drafts ?? []).filter((d) => d.status === "pending");
+  const pendingAll = (board?.drafts ?? []).filter((d) => d.status === "pending");
+  const kindCount = { all: pendingAll.length, first: pendingAll.filter((d) => d.kind === "first").length, reply: pendingAll.filter((d) => d.kind === "reply").length };
+  // Email goes out from Atriveo when Gmail is connected, unless you pick the agent on the card.
+  const senderOf = (d: WfDraft) => senders[d.id] ?? (d.channel === "gmail" && board?.gmail.connected ? d.sendBy : "agent");
   const openHere = shown.filter((d) => d.status === "pending");
   const nextOpen = cards.slice((at + 1) * PER_PAGE).concat(cards.slice(0, at * PER_PAGE)).filter((d) => d.status === "pending").length;
 
@@ -143,8 +278,8 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
     setBusy((s) => new Set(s).add(d.id));
     try {
       const e = edits[d.id];
-      const changed = action === "approve" && e ? { text: e.text, subject: d.channel === "gmail" ? e.subject : undefined } : undefined;
-      const r = await decide(d.id, action, changed);
+      const changed = action === "approve" && e ? { text: e.text, subject: d.channel === "gmail" ? e.subject : undefined } : {};
+      const r = await decide(d.id, action, action === "approve" && d.channel === "gmail" ? { ...changed, sendBy: senderOf(d) } : changed);
       setStatus(d.id, r.status, action === "approve" && e && e.text.trim() !== d.text.trim() ? { text: e.text, edited: true, subject: e.subject || d.subject } : action === "undo" ? { edited: false } : {});
       if (action !== "undo") { setEditing((x) => (x === d.id ? null : x)); }
       setError("");
@@ -170,8 +305,8 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
     if (i < 0 && byId.has(id)) { setOrder((o) => [...o, id]); i = order.length; }
     if (i >= 0) setPage(Math.floor(i / PER_PAGE));
   };
-  const lede = board == null ? "" : waitingAll.length
-    ? `${count(waitingAll.length)} ${waitingAll.length === 1 ? "message waits" : "messages wait"} for your tap. Nothing goes out until you approve.`
+  const lede = board == null ? "" : pendingAll.length
+    ? `${count(pendingAll.length)} ${pendingAll.length === 1 ? "message waits" : "messages wait"} for your tap. Nothing goes out until you approve.`
     : "Nothing waits for you. New drafts show up here and on your phone.";
 
   return (
@@ -198,7 +333,17 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
         <div className="aw-grid">
           <section className="aw-center" aria-label="Drafts waiting for you">
             <div className="aw-center-head">
-              <div><h2>Your turn</h2><span>{board ? `${waitingAll.length} waiting${pages > 1 ? ` · page ${at + 1} of ${pages}` : ""}` : "Loading…"}</span></div>
+              <div>
+                <h2>Your turn</h2>
+                <div className="aw-kinds" role="group" aria-label="Show drafts">
+                  {(["all", "first", "reply"] as const).map((k) => (
+                    <button key={k} type="button" aria-pressed={kind === k} onClick={() => { setKind(k); setPage(0); setEditing(null); }}>
+                      {k === "all" ? "All" : k === "first" ? "First messages" : "Replies & follow-ups"}<i>{kindCount[k]}</i>
+                    </button>
+                  ))}
+                </div>
+                <span>{board ? `${pages > 1 ? `page ${at + 1} of ${pages}` : ""}` : "Loading…"}</span>
+              </div>
               <div className="aw-center-actions">
                 {pages > 1 ? <span className="aw-dots" aria-hidden="true">{Array.from({ length: pages }, (_, i) => <i key={i} className={i === at ? "is-on" : ""} />)}</span> : null}
                 {openHere.length > 1 ? <button type="button" className="aw-approve aw-approve-all" onClick={() => void approveAll()} disabled={busy.size > 0}>Approve all {openHere.length}</button> : null}
@@ -210,6 +355,7 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
                 <div className="aw-cards">
                   {shown.map((d) => (
                     <DraftCard key={d.id} d={d} now={now} busy={busy.has(d.id)} editing={editing === d.id} edit={edits[d.id]}
+                      gmail={board.gmail} sendBy={senderOf(d)} onSendBy={(s) => setSenders((all) => ({ ...all, [d.id]: s }))} onHistory={() => setHistoryId(d.person.id)}
                       onEdit={() => { setEdits((e) => (e[d.id] ? e : { ...e, [d.id]: { text: d.text, subject: d.subject ?? "" } })); setEditing((x) => (x === d.id ? null : d.id)); }}
                       onType={(e) => setEdits((all) => ({ ...all, [d.id]: e }))} onDecide={(a) => void run(d, a)} />
                   ))}
@@ -219,7 +365,7 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
                 <div className="aw-done">
                   <div className="aw-done-check" aria-hidden="true">✓</div>
                   <b>All caught up</b>
-                  <p>When Dots or Muse write a reply or a follow-up, it shows up here and on your phone. Nothing is sent until you approve it.</p>
+                  <p>When Dots or Muse write a first message, a reply or a follow-up, it shows up here and on your phone. Nothing is sent until you approve it.</p>
                   <div className="aw-done-marks"><AgentMark agent="dots" size={40} /><AgentMark agent="muse" size={40} /></div>
                 </div>
               )}
@@ -232,14 +378,14 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
                 const pct = Math.min(100, Math.round((w.elapsedHours / w.hours) * 100));
                 const label = w.channel === "gmail" ? `day ${Math.min(7, Math.floor(w.elapsedHours / 24) + 1)} of 7` : `${Math.round(w.elapsedHours)} of ${w.hours} h`;
                 return (
-                  <div key={w.person.id + w.sentAt} className="aw-wait">
+                  <button type="button" key={w.person.id + w.sentAt} className="aw-wait" onClick={() => setHistoryId(w.person.id)} title={`Everything with ${w.person.name}`}>
                     <Avatar person={w.person} size={32} />
                     <div>
                       <div className="aw-wait-top"><b>{w.person.name}</b><span>{label}</span></div>
                       <div className="aw-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${w.person.name}: ${label}`}><i style={{ width: `${pct}%`, background: pct > 80 ? "#fbbf24" : agentColor(w.agent) }} /></div>
                       <span className="aw-wait-sub">Sent {stamp(w.sentAt, now)} by {name(w.agent)} on {CHANNEL[w.channel]}</span>
                     </div>
-                  </div>
+                  </button>
                 );
               }) : <p className="aw-empty">{board ? "Nobody yet. After a message goes out, its person waits here until they reply." : "…"}</p>}
             </section>
@@ -258,9 +404,11 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
                   <div key={g.day}>
                     <h3>{g.day}</h3>
                     {g.items.map((e) => {
-                      const Row = e.draftId ? "button" : "div";
+                      // A person's row opens everything with them; a row with only a draft goes to its card.
+                      const go = e.person ? () => setHistoryId(e.person!.id) : e.draftId ? () => openDraft(e.draftId) : null;
+                      const Row = go ? "button" : "div";
                       return (
-                        <Row key={e.id} className="aw-event" {...(e.draftId ? { type: "button" as const, onClick: () => openDraft(e.draftId) } : {})}>
+                        <Row key={e.id} className="aw-event" {...(go ? { type: "button" as const, onClick: go } : {})}>
                           {e.person ? <Avatar person={e.person} size={34} agent={e.agent} /> : <AgentMark agent={e.agent} size={34} />}
                           <span className="aw-event-text"><b style={{ color: agentColor(e.agent) }}>{name(e.agent)}</b> {e.text}</span>
                           <time dateTime={e.at}>{stamp(e.at, now)}</time>
@@ -274,6 +422,7 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
           </aside>
         </div>
       </main>
+      {historyId ? <HistoryDialog key={historyId} id={historyId} onClose={() => setHistoryId(null)} onShowDraft={(id) => { setHistoryId(null); setKind("all"); openDraft(id); }} /> : null}
     </div>
   );
 }

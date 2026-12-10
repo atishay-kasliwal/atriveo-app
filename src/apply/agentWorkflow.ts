@@ -6,18 +6,45 @@ import { getTailorServerBase } from "../utils/tailorServer";
 export interface WfPerson { id: string; name: string; role: string; initials: string; photoId: string | null; color: string | null }
 export interface WfMessage { from: "them" | "you"; text: string; at: string | null }
 export type WfStatus = "pending" | "approved" | "skipped" | "sent" | "replaced";
+/** The job a first message is about: what you applied to, and how many people at that company were written to this week. */
+export interface WfJob { title: string; company: string; url: string | null; appliedAt: string | null; companyWeek: { used: number; limit: number } }
 export interface WfDraft {
   id: string; agent: string; status: WfStatus; channel: "linkedin" | "gmail"; why: string; subject: string | null; text: string; original: string | null; edited: boolean;
   attach: { label: string } | null; approvedVia: "atriveo" | "chat" | null; userWords: string | null; createdAt: string; decidedAt: string | null; sentAt: string | null; person: WfPerson; thread: WfMessage[];
+  /** "first": nobody has written to this person yet; "reply": an answer or a follow-up in a conversation. */
+  kind: "first" | "reply";
+  /** A LinkedIn invite note (a short note sent with the connection request), a message, or an email. */
+  form: "invite" | "message" | "email";
+  /** The most characters this message may have (LinkedIn invite notes), or null. */
+  charLimit: number | null;
+  job: WfJob | null;
+  /** Who sends it once approved: Atriveo from your Gmail, or the agent that wrote it. */
+  sendBy: "atriveo" | "agent";
+  /** Atriveo sends it at this time (approved with Atriveo sending; Undo works until then). */
+  sendingUntil: string | null;
+  /** Gmail didn't confirm it, or Atriveo couldn't send it and the agent sends it instead. */
+  sendNote: string | null;
 }
 export interface WfWaiting { person: WfPerson; channel: "linkedin" | "gmail"; agent: string; sentAt: string; hours: number; elapsedHours: number }
 export interface WfEvent { id: string; at: string; agent: string; kind: string; text: string; draftId: string | null; person: WfPerson | null }
 export interface WfAgent { agent: string; lastAt: string; calls: number }
-export interface WfBoard { now: string; drafts: WfDraft[]; waiting: WfWaiting[]; activity: WfEvent[]; agents: WfAgent[] }
+export interface WfBoard { now: string; drafts: WfDraft[]; waiting: WfWaiting[]; activity: WfEvent[]; agents: WfAgent[]; gmail: { connected: boolean; from: string } }
 
 export const loadBoard = () => getJson<WfBoard & ApiBody>("/agent-workflow");
 
-export async function decide(id: string, action: "approve" | "skip" | "undo", edit?: { text?: string; subject?: string }): Promise<{ id: string; status: WfStatus }> {
+/** One person's whole story, for the history pop-up. */
+export interface WfHistoryItem {
+  id: string; at: string; type: "them" | "you" | "note" | "draft" | "event"; text: string; label?: string; channel?: "linkedin" | "gmail" | null;
+  agent?: string; status?: WfStatus; subject?: string | null; why?: string; draftId?: string | null; decidedAt?: string | null;
+}
+export interface WfHistory {
+  person: WfPerson & { email: string | null; linkedin: string | null; company: string | null; createdAt: string | null; nextFollowUp: string | null };
+  counts: { sent: number; replies: number; drafts: number; firstContact: string | null; lastContact: string | null };
+  items: WfHistoryItem[];
+}
+export const loadHistory = (id: string) => getJson<WfHistory & ApiBody>(`/agent-workflow/person?id=${encodeURIComponent(id)}`);
+
+export async function decide(id: string, action: "approve" | "skip" | "undo", edit?: { text?: string; subject?: string; sendBy?: "atriveo" | "agent" }): Promise<{ id: string; status: WfStatus }> {
   const { res, json } = await fetchJson<ApiBody & { id: string; status: WfStatus }>(`${getTailorServerBase()}/agent-workflow/decide`, {
     method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, action, ...(edit ?? {}) }),
   });

@@ -18,7 +18,7 @@
 .aw-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; }
 .aw-center { display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; }
 .aw-center-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.aw-center-head > div:first-child { display: flex; align-items: baseline; gap: 10px; }
+.aw-center-head > div:first-child { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .aw-center-head h2, .aw-panel-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .aw-center-head span { font-size: 13px; color: var(--muted-fg); }
 .aw-center-actions { display: flex; align-items: center; gap: 8px; }
@@ -140,3 +140,76 @@ button.aw-event:hover { background: var(--accent-bg); }
   .aw-main { padding: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .aw-card, .aw-result, .aw-done-check, .aw-live, .aw-card.is-loading { animation: none; } }
+
+/* First messages: the label, the job they are about, the invite-note counter and who sends the email. */
+.aw-chip.is-first { background: #0b2a26; color: #5eead4; }
+.aw-job { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; align-items: center; margin: 10px 14px 0; padding: 8px 10px; border: 1px solid var(--border-col); border-radius: 10px; background: var(--input-bg); color: inherit; text-decoration: none; }
+.aw-job[href]:hover { background: var(--accent-bg); }
+.aw-job-tile { align-self: start; width: 30px; height: 30px; border-radius: 8px; background: var(--accent-bg); color: var(--foreground); display: grid; place-items: center; font-weight: 700; font-size: 13px; }
+.aw-job-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.aw-job-text b { font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.aw-job-text span { font-size: 11px; color: var(--muted-fg); overflow-wrap: anywhere; }
+.aw-job-text .aw-job-week { color: #5eead4; }
+.aw-job:focus-visible, .aw-sendby button:focus-visible, .aw-kinds button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.aw-count { align-self: flex-end; font-family: "Geist Mono", ui-monospace, monospace; font-size: 11px; color: var(--muted-fg); }
+.aw-count.is-over { color: #fca5a5; }
+.aw-sendby { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--muted-fg); }
+.aw-sendby > span { margin-right: auto; }
+.aw-sendby button { border: 1px solid #3f3f46; border-radius: 999px; padding: 3px 10px; background: transparent; color: var(--muted-fg); font: inherit; font-size: 12px; cursor: pointer; }
+.aw-sendby button[aria-pressed="true"] { border-color: #4ade80; background: #0f2417; color: #4ade80; }
+.aw-sendby button:disabled { opacity: .45; cursor: not-allowed; }
+.aw-kinds { display: flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--input-bg); }
+.aw-kinds button { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; padding: 4px 12px; background: transparent; color: var(--muted-fg); font: inherit; font-size: 13px; cursor: pointer; }
+.aw-kinds button[aria-pressed="true"] { background: var(--accent-bg); color: var(--foreground); }
+.aw-kinds i { font-style: normal; font-family: "Geist Mono", ui-monospace, monospace; font-size: 11px; color: var(--muted-fg); }
+.aw-send-note { margin: 0; font-size: 12px; line-height: 1.4; color: #fbbf24; }
+
+/* People open their history: the card's name, a "Waiting on them" row, an activity row. */
+.aw-who-btn { display: flex; gap: 10px; align-items: center; min-width: 0; padding: 2px 6px 2px 2px; margin: -2px -6px -2px -2px; border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.aw-who-btn:hover { background: var(--accent-bg); }
+.aw-who-btn:hover .aw-card-who b { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--muted-fg); }
+button.aw-wait { width: 100%; padding: 6px; margin: -6px; box-sizing: content-box; border: 0; border-radius: 10px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+button.aw-wait:hover { background: var(--accent-bg); }
+:is(.aw-who-btn, button.aw-wait, .aw-history-close, .aw-history a):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* The history pop-up: one person's whole story, newest at the bottom like a chat. It scrolls inside; the page stays put. */
+.aw-history { width: min(760px, calc(100vw - 32px)); max-height: min(86vh, 900px); padding: 0; border: 1px solid var(--border-col); border-radius: 16px; background: var(--card-bg); color: var(--foreground); box-shadow: 0 24px 64px rgba(0, 0, 0, .55); }
+.aw-history[open] { display: flex; animation: aw-pop .25s ease-out both; }
+.aw-history::backdrop { background: rgba(9, 9, 11, .72); }
+.aw-history-box { flex: 1; min-height: 0; display: flex; flex-direction: column; max-height: min(86vh, 900px); }
+.aw-history-head { display: flex; gap: 14px; align-items: center; padding: 18px 18px 12px; }
+.aw-history-ph { width: 52px; height: 52px; border-radius: 999px; background: var(--accent-bg); flex: none; }
+.aw-history-who { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.35; }
+.aw-history-who h2 { margin: 0; font-size: 19px; font-weight: 650; letter-spacing: -.01em; }
+.aw-history-who > span { font-size: 13px; color: var(--muted-fg); overflow-wrap: anywhere; }
+.aw-history-links { display: flex; gap: 12px; flex-wrap: wrap; }
+.aw-history-links a { color: #7cc4fa; text-decoration: none; font-size: 12px; }
+.aw-history-links a:hover { text-decoration: underline; }
+.aw-history-close { flex: none; align-self: flex-start; width: 34px; height: 34px; border: 1px solid #3f3f46; border-radius: 10px; background: transparent; color: var(--foreground); font-size: 20px; line-height: 1; cursor: pointer; }
+.aw-history-close:hover { background: var(--accent-bg); }
+.aw-history-stats { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 0 18px 12px; font-size: 12px; color: var(--muted-fg); }
+.aw-history-stats b { color: var(--foreground); font-weight: 600; }
+.aw-history-filter { align-self: flex-start; margin: 0 18px 10px; }
+.aw-history-feed { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px 18px 18px; border-top: 1px solid var(--border-col); scrollbar-width: thin; scrollbar-color: #3f3f46 transparent; }
+.aw-history-feed > section { display: flex; flex-direction: column; gap: 10px; }
+.aw-history-feed h3 { margin: 10px 0 0; align-self: center; font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted-fg); }
+.aw-history-feed .aw-msg { max-width: 78%; }
+.aw-h-note { align-self: center; display: flex; flex-direction: column; align-items: center; gap: 2px; max-width: 80%; text-align: center; }
+.aw-h-note span { font-size: 12px; color: var(--muted-fg); background: var(--input-bg); border-radius: 999px; padding: 3px 12px; overflow-wrap: anywhere; }
+.aw-h-note time, .aw-h-event time, .aw-h-draft-foot time { font-family: "Geist Mono", ui-monospace, monospace; font-size: 10.5px; color: var(--muted-fg); }
+.aw-h-event { align-self: center; display: grid; grid-template-columns: 16px minmax(0, auto) auto; gap: 8px; align-items: center; max-width: 92%; font-size: 12px; color: var(--muted-fg); }
+.aw-h-event b { font-weight: 600; }
+.aw-h-draft { --agent: #60a5fa; align-self: flex-end; max-width: 78%; display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border: 1.5px dashed var(--agent); border-radius: 14px 14px 4px 14px; background: color-mix(in srgb, var(--agent) 8%, var(--card-bg)); }
+.aw-h-draft.is-skipped, .aw-h-draft.is-replaced { border-color: #3f3f46; background: transparent; opacity: .75; }
+.aw-h-draft.is-approved { border-style: solid; border-color: #22c55e; background: #0f2417; }
+.aw-h-draft p { margin: 0; font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.aw-h-draft-top { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted-fg); }
+.aw-h-draft-top span { flex: 1; min-width: 0; }
+.aw-h-draft-top b { color: var(--foreground); font-weight: 600; }
+.aw-h-draft-top i { flex: none; font-style: normal; font-weight: 600; font-size: 10.5px; border-radius: 6px; padding: 1px 7px; background: var(--accent-bg); color: var(--foreground); }
+.aw-h-draft.is-pending .aw-h-draft-top i { background: #2a1f0b; color: #fbbf24; }
+.aw-h-draft.is-approved .aw-h-draft-top i { background: #14361f; color: #4ade80; }
+.aw-h-draft-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.aw-h-draft-foot .aw-ghost { min-height: 30px; font-size: 12px; padding: 0 10px; }
+@media (max-width: 640px) { .aw-history { width: 100vw; max-width: 100vw; max-height: 100dvh; height: 100dvh; border-radius: 0; } .aw-history-box { max-height: 100dvh; } .aw-history-feed .aw-msg, .aw-h-draft { max-width: 92%; } }
+@media (prefers-reduced-motion: reduce) { .aw-history[open] { animation: none; } }
