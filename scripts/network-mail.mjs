@@ -92,7 +92,7 @@ const DAYS = { "3d": 3, "1w": 7, "2w": 14 };
 const addDays = (now, n) => new Date(now.getTime() + n * 86_400_000).toISOString().slice(0, 10);
 
 /** The resume built for one job (the one you would apply with), from the resume store or the server's resume folder. */
-async function jobResume(db, jobUrl, outRoot, store = storeFromEnv()) {
+export async function jobResume(db, jobUrl, outRoot, store = storeFromEnv()) {
   const job = await db.collection("jobs").findOne({ job_url: String(jobUrl) }, { projection: { resume: 1 } });
   if (job?.resume?.status !== "success") fail("That job's resume is not built yet. Attach your general resume instead.");
   let bytes = null;

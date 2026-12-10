@@ -30,7 +30,7 @@ import { outreachReplies } from "./outreach/replies.mjs";
 import { handleStaffing } from "./staffing-routes.mjs";
 import { handleNetwork } from "./network-routes.mjs";
 import { handleLoops } from "./loops-routes.mjs";
-import { gmailSender } from "./network-mail.mjs";
+import { gmailSender, jobResume, mailSettings } from "./network-mail.mjs";
 import { startNetworkReminders } from "./network-reminders.mjs";
 import { subscriptionGenerate } from "./resume-ai-provider.mjs";
 import { startStaffingAutoQueue } from "./staffing-workspace.mjs";
@@ -38,7 +38,7 @@ import { handleMuse } from "./muse-http.mjs";
 import { handleAgentMcp, parseAgentKeys } from "./agent-mcp.mjs";
 import { agentForAccessToken, handleAgentOAuth, oauthConfigFromEnv } from "./agent-oauth.mjs";
 import { handleAgentWeb } from "./agent-web.mjs";
-import { handleAgentWorkflow } from "./agent-workflow.mjs";
+import { handleAgentWorkflow, startAgentSender } from "./agent-workflow.mjs";
 import { resumeDownloadPath } from "./resume-download.mjs";
 import http from "node:http";
 import fs from "node:fs";
@@ -1173,6 +1173,12 @@ let applicationActions = Promise.resolve();
 let listTailoredCache = null; // { at: number, resumes: [] }
 const LIST_TAILORED_CACHE_MS = 30_000;
 
+// Emails an agent wrote and the user approved go out from the user's Gmail through the send-only connection Network uses.
+const agentGmail = gmailSender();
+const AGENT_MAIL = {
+  status: (db) => mailSettings(db).then((s) => ({ connected: s.connected, from: s.fromEmail, fromName: s.fromName })),
+  send: (email) => agentGmail.send(email),
+};
 const handleOutreach = outreachHandler(() => (process.env.MONGO_URI ? withMongo((db) => outreachReplies(db), { appName: "AtriveoTailorServer" }) : {}));
 const server = http.createServer(async (req, res) => {
   // permissive CORS so the Vite dev origin can reach us
@@ -1191,7 +1197,7 @@ const server = http.createServer(async (req, res) => {
   const agentTools = {
     outRoot: OUT_ROOT, generalResumes: GENERAL_RESUMES, pastedCollection: PASTED_COLLECTION, startPasted, listPasted, BuilderError,
     linkSecret: process.env.AGENT_LINK_SECRET || null, publicUrl: (process.env.AGENT_PUBLIC_URL || "").replace(/\/$/, "") || null,
-    buildCap: Number(process.env.AGENT_BUILD_CAP) || 25, withDb: agentDb,
+    buildCap: Number(process.env.AGENT_BUILD_CAP) || 25, withDb: agentDb, mail: AGENT_MAIL, jobResume,
   };
   if (await handleAgentMcp(req, res, reqUrl, {
     ...agentTools, keys: parseAgentKeys(process.env.AGENT_KEYS),
@@ -1214,7 +1220,7 @@ const server = http.createServer(async (req, res) => {
   })) return;
   if (await handleLoops(req, res, reqUrl, { withDb: process.env.MONGO_URI ? (fn) => withMongo(fn, { appName: "AtriveoTailorServer" }) : null })) return;
   // Agent workflow: drafts from Dots and Muse waiting for your tap, who they wait on, and what they did (scripts/agent-workflow.mjs).
-  if (await handleAgentWorkflow(req, res, reqUrl, { withDb: agentDb, generalResumes: GENERAL_RESUMES })) return;
+  if (await handleAgentWorkflow(req, res, reqUrl, { withDb: agentDb, generalResumes: GENERAL_RESUMES, outRoot: OUT_ROOT, mail: AGENT_MAIL, jobResume })) return;
   if (await handleOutreach(req, res, reqUrl)) return;
   if (await handleLucky(req, res, reqUrl, { withDb: process.env.MONGO_URI ? (fn) => withMongo(fn, { appName: "AtriveoTailorServer" }) : null })) return;
   // Open & Fill: the Atriveo Fill extension on this Mac only (never through the relay); see fill-routes.mjs.
@@ -2776,6 +2782,7 @@ server.listen(PORT, process.env.TAILOR_HOST?.trim() || "127.0.0.1", () => {
   startPhoneSummaries({ withMongo, log });
   startNetworkReminders({ withMongo, log });
   startPushEvents({ withMongo, log });
+  startAgentSender({ withMongo: (fn) => withMongo(fn, { appName: "AtriveoAgents" }), log, deps: { generalResumes: GENERAL_RESUMES, outRoot: OUT_ROOT, mail: AGENT_MAIL, jobResume } });
   log(`listening on http://localhost:${PORT}`);
   // Bound to loopback, so this only matters once cloudflared publishes it — but
   // then /scrape/start is reachable by anyone who knows the tunnel URL, and it
