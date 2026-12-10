@@ -15,7 +15,7 @@ import { handleRpc, serializeBuilds } from "./agent-mcp.mjs";
 export const WEB_PREFIX = "/integrations/agent/web/";
 const SESSION_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 const JOB_STALE_MS = 10 * 60 * 1000;
-const MAX_BODY = 200_000;
+const MAX_BODY = 1_000_000; // a long conversation goes in parts (save_conversation with the same conversation_key)
 const AGENT_NAME = /^[a-z][a-z0-9-]{0,30}$/;
 
 const rand = (bytes = 24) => crypto.randomBytes(bytes).toString("base64url");
@@ -69,7 +69,7 @@ export async function handleAgentWeb(req, res, url, deps) {
 
     if (op === "call" && req.method === "POST") {
       const { body, bad, tooLarge } = await readJson(req);
-      if (tooLarge) { json(res, 413, { ok: false, error: "Request too large" }); return true; }
+      if (tooLarge) { json(res, 413, { ok: false, error: "Request too large", message: "1 MB at most. Send a long conversation in parts: save_conversation again with the same conversation_key." }); return true; }
       if (bad) { json(res, 400, { ok: false, error: "Send JSON" }); return true; }
       const s = await deps.withDb((db) => session(db, body?.sid, now));
       if (!s) { json(res, 401, { ok: false, error: "session", message: "This agent's sign-in ended. Sign it in again." }); return true; }
