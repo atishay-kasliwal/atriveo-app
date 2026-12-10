@@ -44,7 +44,8 @@ test('every pinned bullet in TRACKS.yaml is a live wording the page marks as pri
     }
   }
   const ac001 = byId.get('AC-001');
-  assert.deepEqual(ac001.variants.find((v) => v.facet === 'fde').pinned.map((p) => p.set).sort(), ['default', 'infrastructure']);
+  // The FDE tested sets, plus the approved selection every FDE build uses (general_pinned, 2026-12-09).
+  assert.deepEqual(ac001.variants.find((v) => v.facet === 'fde').pinned.map((p) => p.set).sort(), ['default', 'general', 'infrastructure']);
   assert.deepEqual(ac001.variants.find((v) => v.facet === 'default').pinned, []);
 });
 
@@ -92,7 +93,7 @@ test('desktop: five columns on one screen, a card opens its wordings and the tra
     assert.equal(await page.evaluate(() => document.scrollingElement.scrollHeight <= window.innerHeight), true, 'no page scroll');
     const live = view.entries.filter((e) => !e.retired).flatMap((e) => e.variants.filter((v) => !v.retired));
     assert.match(await page.locator('.bk-bar').innerText(), new RegExp(`${live.filter((v) => v.strength >= 9).length} of ${live.length} wordings at 9\\+`));
-    assert.equal(await page.locator('nav a[aria-current="page"]').innerText(), 'Bank');
+    assert.equal(await page.locator('nav a[aria-current="page"]').innerText(), 'Resumes');  // the bank sits under Resumes in the nav
 
     await page.locator('.bk-col .bk-card', { hasText: 'AC-001' }).click();
     const detail = page.locator('.bk-detail');
@@ -109,7 +110,9 @@ test('desktop: five columns on one screen, a card opens its wordings and the tra
     // Under 9 and search narrow the board; the filters are remembered.
     await page.getByLabel('Under 9').check();
     const scores = await page.locator('.bk-cols .bk-card .bk-score').allTextContents();
-    assert.ok(scores.length > 0 && scores.every((s) => parseInt(s, 10) < 9), scores.join(' '));
+    assert.ok(scores.every((s) => parseInt(s, 10) < 9), scores.join(' '));
+    // Since bank v66 every git wording is 9+, so the filter may leave nothing; it must never hide one under 9.
+    if (!live.some((v) => v.strength < 9)) assert.equal(scores.length, 0);
     await page.getByLabel('Under 9').uncheck();
     await page.keyboard.press('/');
     await page.keyboard.type('Pinecone');
@@ -129,7 +132,7 @@ test('phone: columns stack, nothing wider than the screen, the detail is a full-
     await page.locator('.bk-col .bk-card').first().click();
     const box = await page.locator('.bk-detail').boundingBox();
     assert.ok(box && box.width >= 389 && box.height >= 840, JSON.stringify(box));
-    await page.getByRole('button', { name: 'Close' }).click();
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
     assert.equal(await page.locator('.bk-detail').count(), 0);
     assert.deepEqual(errors, []);
   } finally { await close(); }

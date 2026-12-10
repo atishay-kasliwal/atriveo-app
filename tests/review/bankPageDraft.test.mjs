@@ -87,9 +87,12 @@ test('give a fact, get checked drafts, use one: the wording and its score change
 });
 
 test('page: give the missing fact, see the drafts with their checks, use the one that passes', async () => {
-  // The git bank only: the test above left AC-010 at 10/10 in the overlay file.
-  fs.writeFileSync(process.env.AC_BANK_OVERLAY, JSON.stringify({ entries: [] }));
-  const view = bankView(loadBank(BANK), undefined, null);
+  // The test above left AC-010 at 10/10 in the overlay file. Every git wording is 9+ now (bank v66), so the page gets a
+  // weak one from an overlay score with a note, as the Bank page's own save writes.
+  fs.writeFileSync(process.env.AC_BANK_OVERLAY, JSON.stringify({ entries: [
+    { _id: 'score:AC-010:reliability', type: 'score', ac_id: 'AC-010', facet: 'reliability', strength: 7, note: 'How many abusive requests did the gateway block?', createdAt: '2026-12-10T12:00:00Z' },
+  ] }));
+  const view = bankView(loadBank(BANK));
   const server = http.createServer((req, res) => {
     const requested = path.join(root, 'dist-apply', req.url.split('?')[0]);
     const file = fs.existsSync(requested) && fs.statSync(requested).isFile() ? requested : path.join(root, 'dist-apply/index.html');
