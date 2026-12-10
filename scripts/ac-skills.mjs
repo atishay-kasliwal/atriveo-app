@@ -25,6 +25,21 @@ import {
 export const MIN_LINE_FILL = 0.8;
 /** Lines whose skills can finish a short Languages line ("Languages & Frameworks"). */
 const FRAMEWORK_LINES = new Set(["ML Frameworks", "Backend Frameworks", "Frontend"]);
+/**
+ * Combined skill names ("Agile/Scrum", "HTML/CSS") → the keys of their parts that are skills of their own ("agile";
+ * "html", "css"). The Skills section prints only one of a combined name and its parts.
+ */
+const skillKey = (name) => name.toLowerCase().replace(/[^a-z0-9+#.]/g, "");
+export const COMBINED_PARTS = (() => {
+  const names = new Set(SKILLS_LIBRARY.flatMap((c) => c.skills.map((s) => skillKey(s.displayName))));
+  const map = new Map();
+  for (const s of SKILLS_LIBRARY.flatMap((c) => c.skills)) {
+    if (!s.displayName.includes("/")) continue;
+    const parts = s.displayName.split("/").map(skillKey).filter((p) => names.has(p));
+    if (parts.length) map.set(skillKey(s.displayName), parts);
+  }
+  return map;
+})();
 
 function norm(text) {
   return String(text || "").toLowerCase().replace(/[^a-z0-9+#./ ]/g, " ").replace(/\s+/g, " ").trim();
@@ -266,9 +281,18 @@ export function buildSkillsFromComposition(composition, bank, jd, {
     .flatMap((s) => (s.bullets || []).map((b) => b.text || b.face?.text || "")).join(" ");
   const namedOnPage = (sk) => [sk.displayName, sk.name, ...(sk.aliases || [])].some((n) => n && new RegExp(`(^|[^A-Za-z0-9])${String(n).replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}($|[^A-Za-z0-9])`, "i").test(pageText));
   const keyOf = (name) => name.toLowerCase().replace(/[^a-z0-9+#.]/g, "");
-  // "HTML/CSS" says what "HTML" and "CSS" already say (and the reverse).
-  const shown = (key) => seen.has(key) || (key === "htmlcss" && (seen.has("html") || seen.has("css")))
-    || ((key === "html" || key === "css") && seen.has("htmlcss"));
+  // A combined name says what its parts say, and the reverse: "HTML/CSS" and "HTML" or "CSS", "Agile/Scrum" and "Agile"
+  // (2026-12-09: a master printed "Agile/Scrum, Agile").
+  const partsOf = (key) => COMBINED_PARTS.get(key) || [];
+  const overlaps = (a, b) => a === b || partsOf(a).includes(b) || partsOf(b).includes(a)
+    || partsOf(a).some((p) => partsOf(b).includes(p));
+  const shown = (key) => [...seen].some((s) => overlaps(s, key));
+  /** Keep the first of any names that say the same thing, in the order given (the line's ranking). */
+  const distinct = (skills) => {
+    const kept = [];
+    for (const s of skills) if (!kept.some((k) => overlaps(keyOf(k.displayName), keyOf(s.displayName)))) kept.push(s);
+    return kept;
+  };
   const isMust = (s) => must.has(s.name.toLowerCase()) || must.has(s.displayName.toLowerCase());
 
   // A category's skills still to print: evidenced, not shown yet, one entry per printed name (two library entries may
@@ -290,7 +314,7 @@ export function buildSkillsFromComposition(composition, bank, jd, {
         filler.push(s);
       }
     }
-    let capped = fitLine(label, [...top, ...filler].map((s) => s.displayName));
+    let capped = fitLine(label, distinct([...top, ...filler]).map((s) => s.displayName));
     // A must-print skill that didn't fit takes the place of the last skill on the line that isn't one.
     const mustNames = new Set(top.filter(isMust).map((s) => s.displayName));
     for (const name of mustNames) {

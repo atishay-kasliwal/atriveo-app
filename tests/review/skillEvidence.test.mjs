@@ -105,3 +105,21 @@ test("Prometheus evidence does not become a Grafana skill match", () => {
   const audit = buildSkillsEvidenceAudit(empty, { acs: [] }, "Grafana dashboards");
   assert.equal(audit.find((row) => row.canonical === "Prometheus").covered, false);
 });
+
+// 2026-12-09: a master printed "Software Engineering: ..., Agile/Scrum, Agile". A combined name and its parts say the
+// same thing, so a Skills section prints one of them (as HTML/CSS and HTML or CSS already did).
+test("a combined skill name and its own parts never print together", async () => {
+  const { loadBank } = await import("../../scripts/ac-bank.mjs");
+  const { COMBINED_PARTS } = await import("../../scripts/ac-skills.mjs");
+  assert.deepEqual([...COMBINED_PARTS.keys()].sort(), ["agilescrum", "htmlcss"]);
+  const bank = loadBank();
+  const ac = bank.acs.find((a) => a.role === "accolite" && (a.ats_keywords || []).length);
+  const named = { ...ac, id: "AC-T1", ats_keywords: [...ac.ats_keywords, "Agile"] };
+  const b = { ...bank, acs: [...bank.acs.filter((a) => a.id !== ac.id), named] };
+  const comp = { experience: [{ role: "accolite", bullets: [{ ac_id: "AC-T1", text: named.variants[0].text, ac: named }] }], projects: [] };
+  const jd = "Software engineer. Code review, distributed systems, microservices. You work in an Agile Scrum team with two week sprints.";
+  const names = buildSkillsFromComposition(comp, b, jd).flatMap((l) => l.split(": ").slice(1).join(": ").split(", "));
+  assert.ok(names.includes("Agile/Scrum") || names.includes("Agile"), names.join(", "));
+  assert.ok(!(names.includes("Agile/Scrum") && names.includes("Agile")), names.join(", "));
+  assert.ok(!(names.includes("HTML/CSS") && (names.includes("HTML") || names.includes("CSS"))), names.join(", "));
+});
