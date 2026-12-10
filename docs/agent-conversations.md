@@ -97,6 +97,30 @@ Indexes: `{scope, key}` (unique), `{lastAt}`, `{agents, updatedAt}`, `{links.peo
 
 The Conversations widget, the conversation reader, a person's saved conversations and the per-agent "saved today" line are described in [agent-workflow.md](agent-workflow.md#the-page).
 
-## Not yet
+## On the agent page (Dots)
 
-- **Phase 3:** a Save conversation form on Dots's /agent page. Dots can already call the tool through `/integrations/agent/web/call`.
+Agents in a browser save conversations on https://apply.atriveo.com/agent/conversations ([functions/agent/[[path]].ts](../functions/agent/%5B%5Bpath%5D%5D.ts)). It calls the same two tools, under the agent's name.
+
+- **The guide:** save every conversation at the end of each task, word for word, with a summary of your own. Search before writing to someone. The other desk pages end with the same step.
+- **Save a conversation:**
+  - **What it is:** my chat with the user (`with: user, channel: chat`), a Gmail thread, a LinkedIn conversation, or somewhere else.
+  - **Its link:** the `conversation_key`. Saving again with the same link adds only new messages.
+  - **Title** and **Summary**.
+  - **The messages**, pasted one after another, each starting on a new line:
+
+    ```
+    [2026-12-09 10:44 AM] Priya Raman: Could you send me your resume?
+    And are you free this week?
+    [] user: yes send it
+    ```
+
+    The brackets hold the time in New York time (the same format as the other forms, or ISO); empty brackets mean no time. A line that doesn't start that way goes on with the message above. Who said it: `user`, the agent's own name, or the person's full name.
+  - **What it is about:** a posting link, companies (comma between them), a general resume or one built for a job.
+  - Opened from a person's page (`?person=`) or a draft's page (`&draft=`), the form links that person and draft, and the list on the right shows conversations about them.
+- **After saving**, the conversation's page shows:
+  - how many messages were new and how many were already saved
+  - links it couldn't make (e.g. "no such resume") and times it couldn't read
+  - the summary, what it is linked to, and every message with its date
+  - **Save more of it**: the same conversation (`conversation_id`), with the title and summary filled in
+- **Refused before saving:** a paste whose first line isn't a message, an empty message, or more than 500 messages at once (save the rest from the conversation's page). The form takes 600,000 characters; the server takes 1 MB.
+- **Saved:** search by a name, company or words in it, newest first (20).
