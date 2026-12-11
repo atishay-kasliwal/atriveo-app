@@ -402,10 +402,31 @@ function PickCard({ x, agent, mode, on, now, onToggle }: {
         {x.applied ? <span className="aw-pc-done">✓ Applied{x.appliedAt ? ` · ${stamp(x.appliedAt, now)}` : ""}</span>
           : mode === "review" ? <button type="button" className={`aw-pc-toggle ${on ? "is-on" : ""}`} aria-pressed={on} onClick={onToggle}>{on ? "✓ In this batch" : "Left out"}</button>
           : x.removed ? <span className="aw-pc-muted">You left it out</span>
-          : href ? <Link to={href} className="aw-pc-apply">Apply in Matching →</Link> : <span className="aw-pc-muted">No posting link</span>}
+          : href ? <Link to={href} target="_blank" rel="noopener" className="aw-pc-apply">Open in Matching ↗</Link> : <span className="aw-pc-muted">No posting link</span>}
         {x.url ? <a className="aw-pc-posting" href={x.url} target="_blank" rel="noreferrer" aria-label={`${x.company} posting`}>Posting ↗</a> : null}
       </div>
     </article>
+  );
+}
+
+/**
+ * Opens each job in its own Matching tab, to apply one after another. A browser lets one click open only one tab unless
+ * pop-ups are allowed for this site, so when it blocked some, it says how to allow them; then the same click opens all.
+ */
+function OpenTabs({ items, className = "aw-next" }: { items: { url: string | null }[]; className?: string }) {
+  const [blocked, setBlocked] = useState(0);
+  const hrefs = items.map(matchingHref).filter((h): h is string => Boolean(h));
+  if (!hrefs.length) return null;
+  const go = () => {
+    let b = 0;
+    for (const h of hrefs) { const w = window.open(h, "_blank"); if (w) w.opener = null; else b += 1; }
+    setBlocked(b);
+  };
+  return (
+    <span className="aw-tabs-open">
+      <button type="button" className={className} onClick={go}>{hrefs.length === 1 ? "Open in Matching ↗" : `Open all ${hrefs.length} in Matching ↗`}</button>
+      {blocked ? <span className="aw-tabs-note" role="status">Your browser blocked {blocked} of {hrefs.length} tabs. Allow pop-ups for this site (the blocked pop-up icon at the right of the address bar → Always allow), then press it again.</span> : null}
+    </span>
   );
 }
 
@@ -415,9 +436,9 @@ function PickLine({ x, live }: { x: WfPickItem; live: boolean }) {
   const inner = <>
     <CompanyLogo company={x.company} size="sm" />
     <span className="aw-pl-id"><b>{x.company}</b><span>{x.title}</span></span>
-    <span className={`aw-pl-state ${x.applied ? "is-done" : ""}`}>{x.applied ? `✓ Applied${x.appliedAt ? ` · ${fmtTime(x.appliedAt)}` : ""}` : x.removed ? "Left out" : href ? "Apply →" : "Not applied"}</span>
+    <span className={`aw-pl-state ${x.applied ? "is-done" : ""}`}>{x.applied ? `✓ Applied${x.appliedAt ? ` · ${fmtTime(x.appliedAt)}` : ""}` : x.removed ? "Left out" : href ? "Open ↗" : "Not applied"}</span>
   </>;
-  return href ? <Link to={href} className="aw-pl is-link" title={x.why}>{inner}</Link> : <div className={`aw-pl ${x.applied ? "is-applied" : ""}`} title={x.why}>{inner}</div>;
+  return href ? <Link to={href} target="_blank" rel="noopener" className="aw-pl is-link" title={x.why}>{inner}</Link> : <div className={`aw-pl ${x.applied ? "is-applied" : ""}`} title={x.why}>{inner}</div>;
 }
 
 /**
@@ -471,6 +492,7 @@ function PicksDialog({ picks, now, busy, onClose, onDecide }: {
                 <button type="button" className="aw-ghost" disabled={busy} onClick={() => onDecide(list, "skip", [])}>Not now</button>
                 <button type="button" className="aw-approve" disabled={busy || toApply === 0} onClick={() => onDecide(list, "approve", [...drop])}>Approve {toApply}</button>
               </> : <>
+                {list.status === "approved" ? <OpenTabs items={list.picks.filter((x) => !x.applied && !x.removed)} /> : null}
                 <span className="aw-picks-state">{decidedWords(list)}{list.userWords ? `: “${list.userWords}”` : ""}{list.decidedAt ? ` · ${stamp(list.decidedAt, now)}` : ""}</span>
                 <button type="button" className="aw-ghost" disabled={busy || list.day !== picks.day} onClick={() => onDecide(list, "undo", [])}>Undo</button>
               </>}
@@ -502,6 +524,7 @@ function PicksDialog({ picks, now, busy, onClose, onDecide }: {
               <section key={l.id} className="aw-pk-day">
                 <h3><AgentMark agent={l.agent} size={16} /> {fmtTime(l.createdAt)} · {name(l.agent)} · {l.picks.length} picks <span className={`aw-pk-chip is-${l.status}`}>{decidedWords(l)}</span>{l.status === "approved" ? <span className="aw-pk-count">{l.picks.filter((p) => p.applied).length} applied</span> : null}</h3>
                 <div className="aw-pl-list">{[...l.picks].sort((a, b) => Number(!!a.applied) - Number(!!b.applied)).map((x) => <PickLine key={x.id} x={x} live={l.status === "approved"} />)}</div>
+                {l.status === "approved" ? <OpenTabs items={l.picks.filter((x) => !x.applied && !x.removed)} className="aw-ghost" /> : null}
               </section>
             )) : <p className="aw-empty">No batches today yet.</p>}
           </div>
@@ -759,15 +782,16 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
             <span className="aw-pk-logos" aria-hidden="true">{picks.pending.picks.slice(0, 4).map((x) => <CompanyLogo key={x.id} company={x.company} size="sm" />)}{picks.pending.picks.length > 4 ? <i>+{picks.pending.picks.length - 4}</i> : null}</span>
           </button>
         ) : null}
+        {pickedToday.filter((x) => !x.applied).length > 1 ? <OpenTabs items={pickedToday.filter((x) => !x.applied)} className="aw-next aw-tabs-wide" /> : null}
         {pickedToday.filter((x) => !x.applied).map((x) => {
           const href = matchingHref(x);
           const inner = <>
             <CompanyLogo company={x.company} size="sm" />
             <span className="aw-pl-id"><b>{x.company}</b><span>{x.title}</span></span>
             {x.score != null ? <span className="aw-pk-fit">{x.score}</span> : null}
-            <span className="aw-pl-state">Apply →</span>
+            <span className="aw-pl-state">Open ↗</span>
           </>;
-          return href ? <Link key={x.id} to={href} className="aw-pl is-link is-stack" title={`Open in Matching · ${x.why}`}>{inner}</Link> : <div key={x.id} className="aw-pl is-stack" title={x.why}>{inner}</div>;
+          return href ? <Link key={x.id} to={href} target="_blank" rel="noopener" className="aw-pl is-link is-stack" title={`Open in Matching · ${x.why}`}>{inner}</Link> : <div key={x.id} className="aw-pl is-stack" title={x.why}>{inner}</div>;
         })}
         {appliedToday ? <button type="button" className="aw-pk-donebar" onClick={() => setPicksOpen(true)}><span className="aw-pk-tick" aria-hidden="true">✓</span>{appliedToday} applied today</button> : null}
         {!picks.pending && !pickedToday.length ? <p className="aw-empty">No picks yet today. Dots and Muse pick about 10 jobs every 3 hours; you approve a batch, then each job opens in Matching to apply.</p> : null}
