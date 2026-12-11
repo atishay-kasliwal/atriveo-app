@@ -122,6 +122,7 @@ test("today's picks: list Today's jobs, pick with reasons, approve in chat or on
   let order = await get('/agent-workflow/picks');
   assert.deepEqual(order.picks.map((p) => [p.id, p.agent, p.why]), [[LI(1), 'muse', 'Backend, top fit'], [LI(4), 'muse', 'AI Engineer, Easy Apply']]);
   assert.deepEqual(order.skips.map((s) => s.id), [LI(3)]);
+  assert.ok(order.picks.every((p) => typeof p.url === 'string' && p.url.startsWith('https://')), 'each pick carries its posting, so Matching can show who picked it');
   assert.equal((await call('list_todays_jobs', {})).jobs.find((j) => j.company === 'Northwind Labs').already, 'picked by Muse');
 
   // The page: applied picks show as applied; undo puts the list back, approve with a job unticked, skip a decided list: refused.
@@ -129,8 +130,13 @@ test("today's picks: list Today's jobs, pick with reasons, approve in chat or on
   board = await get('/agent-workflow');
   assert.equal(board.picks.pending, null);
   assert.deepEqual(board.picks.today.map((p) => [p.company, p.applied]), [['Northwind Labs', true], ['Umbrella AI', false]]);
+  // When you applied rides along (the row says "Applied · Thu, Dec 10 · 4:05 PM"), on the list itself too.
+  assert.match(board.picks.today[0].appliedAt, /^\d{4}-\d\d-\d\dT/);
+  assert.equal(board.picks.today[1].appliedAt, null);
+  assert.deepEqual(board.picks.approved[0].picks.filter((p) => p.applied).map((p) => p.company), ['Northwind Labs']);
   assert.equal(board.picks.approved[0].userWords, 'go, but not Acme');
   assert.equal((await post('/agent-workflow/picks', { id: muse.pick_list_id, action: 'undo' })).status, 'pending');
+  assert.equal((await get('/agent-workflow')).picks.pending.picks.find((p) => p.id === LI(1)).applied, true, 'a waiting list shows what you already applied to');
   assert.equal((await get('/agent-workflow/picks')).picks.length, 0);
   const again = await post('/agent-workflow/picks', { id: muse.pick_list_id, action: 'approve', drop: [LI(4), LI(3)] });
   assert.deepEqual([again.code, again.status], [200, 'approved']);

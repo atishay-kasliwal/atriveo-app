@@ -286,15 +286,26 @@ const consoleList = (l) => { const drop = new Set(l.dropped ?? []); return {
   approvedVia: l.approvedVia ?? null, userWords: l.userWords ?? null, picks: l.picks.map((x) => cardOf(x, drop)), skips: l.skips.map((x) => cardOf(x, drop)),
 }; };
 
-/** Which approved picks are applied already: an application marked applied, or a posting you marked applied. */
-async function appliedOf(db, ids) {
-  const urls = ids.filter((id) => id.startsWith("https://")), apps = ids.filter((id) => !id.startsWith("https://"));
+/**
+ * Which picks are applied already, and when (null when unknown): an application marked applied, or a posting marked
+ * applied (Matching's "I applied", Today's Mark applied). Keyed by the pick's id; a pick is also matched by its posting URL.
+ */
+async function appliedOf(db, items) {
+  const ids = items.map((x) => x.id), urls = [...new Set(items.flatMap((x) => [x.id, x.url]).filter((u) => typeof u === "string" && u.startsWith("https://")))];
+  const apps = ids.filter((id) => !id.startsWith("https://"));
   const [a, s, viaUrl] = await Promise.all([
-    apps.length ? db.collection("applications").find({ _id: { $in: apps }, status: "APPLIED" }, { projection: { _id: 1 } }).toArray() : [],
-    urls.length ? db.collection("job_swipes").find({ job_url: { $in: urls }, direction: "applied" }, { projection: { job_url: 1 } }).toArray() : [],
-    urls.length ? db.collection("applications").find({ jobUrls: { $in: urls }, status: "APPLIED" }, { projection: { jobUrls: 1 } }).toArray() : [],
+    apps.length ? db.collection("applications").find({ _id: { $in: apps }, status: "APPLIED" }, { projection: { _id: 1, "lifecycle.appliedAt": 1, updatedAt: 1 } }).toArray() : [],
+    urls.length ? db.collection("job_swipes").find({ job_url: { $in: urls }, direction: "applied" }, { projection: { job_url: 1, applied_at: 1, swiped_at: 1 } }).toArray() : [],
+    urls.length ? db.collection("applications").find({ jobUrls: { $in: urls }, status: "APPLIED" }, { projection: { jobUrls: 1, "lifecycle.appliedAt": 1 } }).toArray() : [],
   ]);
-  return new Set([...a.map((x) => String(x._id)), ...s.map((x) => x.job_url), ...viaUrl.flatMap((x) => x.jobUrls ?? []).filter((u) => urls.includes(u))]);
+  const at = (v) => (v instanceof Date ? v.toISOString() : typeof v === "string" ? v : null);
+  const byKey = new Map();
+  for (const x of a) byKey.set(String(x._id), at(x.lifecycle?.appliedAt) ?? at(x.updatedAt));
+  for (const x of s) byKey.set(x.job_url, at(x.applied_at) ?? at(x.swiped_at));
+  for (const x of viaUrl) for (const u of x.jobUrls ?? []) if (urls.includes(u) && !byKey.has(u)) byKey.set(u, at(x.lifecycle?.appliedAt));
+  const out = new Map();
+  for (const x of items) for (const k of [x.id, x.url]) if (k && byKey.has(k)) { out.set(x.id, byKey.get(k)); break; }
+  return out;
 }
 
 /** For the Agents page: the list waiting for you, and today's approved picks (with which are applied). */
@@ -304,12 +315,15 @@ export async function picksBoard(db, { now = new Date() } = {}) {
   const approved = lists.filter((l) => l.status === "approved");
   const picks = [], seen = new Set();
   for (const l of [...approved].reverse()) for (const p of kept(l).picks) if (!seen.has(p.id)) { seen.add(p.id); picks.push({ ...cardOf(p, new Set()), agent: l.agent, listId: l._id }); }
-  const done = await appliedOf(db, picks.map((p) => p.id));
+  const shown = [pending, ...approved].filter(Boolean).flatMap((l) => [...l.picks, ...l.skips]);
+  const done = await appliedOf(db, [...picks, ...shown]);
+  const mark = (x) => ({ ...x, applied: done.has(x.id), appliedAt: done.get(x.id) ?? null });
+  const withApplied = (l) => ({ ...l, picks: l.picks.map(mark), skips: l.skips.map(mark) });
   return {
     picks: {
-      goal, day: nyDay(now), pending: pending ? consoleList(pending) : null,
-      approved: approved.map(consoleList),
-      today: picks.map((p) => ({ ...p, applied: done.has(p.id) })),
+      goal, day: nyDay(now), pending: pending ? withApplied(consoleList(pending)) : null,
+      approved: approved.map((l) => withApplied(consoleList(l))),
+      today: picks.map(mark),
       skipped: approved.reduce((n, l) => n + kept(l).skips.length, 0),
     },
   };
@@ -321,8 +335,8 @@ export async function todaysPicks(db, { now = new Date() } = {}) {
   const picks = new Map(), skips = new Map();
   for (const l of lists) {
     const k = kept(l);
-    for (const p of k.picks) { picks.set(p.id, { id: p.id, agent: l.agent, why: p.why }); skips.delete(p.id); }
-    for (const s of k.skips) if (!picks.has(s.id)) skips.set(s.id, { id: s.id, agent: l.agent, why: s.why });
+    for (const p of k.picks) { picks.set(p.id, { id: p.id, url: p.url ?? null, agent: l.agent, why: p.why }); skips.delete(p.id); }
+    for (const s of k.skips) if (!picks.has(s.id)) skips.set(s.id, { id: s.id, url: s.url ?? null, agent: l.agent, why: s.why });
   }
   return { day: nyDay(now), picks: [...picks.values()], skips: [...skips.values()] };
 }

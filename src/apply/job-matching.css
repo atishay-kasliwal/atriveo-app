@@ -504,3 +504,8 @@
 @media(max-width:1500px){.jm-rhead>b:first-child{display:none}}
 /* Short screens: the filter rail's ten tools end above the bottom bar. */
 @media(max-height:780px){.jm-filter-tool>summary,.jm-reset-tool,.jm-filter-trigger{min-height:44px;gap:3px;padding:5px 2px}.jm-filter-rail{gap:4px}}
+
+/* A job an agent picked today (Agents page → Matching): who picked it and why, under the title. */
+.jm-picked { display: flex; align-items: center; gap: 6px; margin: 4px 0 2px; font-size: 13px; color: var(--muted-fg); min-width: 0; }
+.jm-picked span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jm-picked b { color: var(--foreground); font-weight: 600; }

@@ -15,6 +15,8 @@ import { getTailorServerBase } from '../utils/tailorServer';
 import './review-pages.css';
 import './job-matching.css';
 import { LuckyStrip } from './LuckyNav';
+import { AgentMark } from './AgentMark';
+import { loadTodaysPicks, type TodayPick } from './agentWorkflow';
 
 type Decision = 'skip'|'apply'|'later';
 type Tab = 'Overview'|'Skill match'|'Evidence'|'Description'|'Company'|'Answer';
@@ -42,7 +44,9 @@ const ROLES:[string,string][]=[['software-engineer','Software engineer'],['ai-en
 const SOURCES=Object.keys(PLATFORM_LABEL) as Platform[];
 /** "general" is not a site: it is the jobs with no readable posting, applied to with your general resume for the role. It stands alone. */
 const GENERAL='general';
-function initialFilters():Filters{const p=new URLSearchParams(location.search);return {period:['today','yesterday','7d','all'].includes(p.get('period')||'')?p.get('period')!:'7d',sources:((p.get('sources')||'').split(',').includes(GENERAL)?[GENERAL]:(p.get('sources')||'').split(',').filter(s=>SOURCES.includes(s as Platform))),role:(p.get('role')||'').split(',').filter(r=>ROLES.some(([id])=>id===r)).join(','),query:(p.get('q')||'').slice(0,200),sort:p.get('sort')==='fit'?'fit':'latest'};}
+/** A pick from the Agents page (?job=<posting>&from=picks): that job, whatever the saved filters would hide. */
+const jumpJob=()=>{const j=new URLSearchParams(location.search).get('job');return j&&j.startsWith('https://')?j:undefined;};
+function initialFilters():Filters{const p=new URLSearchParams(location.search);if(jumpJob())return {period:'all',sources:[],role:'',query:'',sort:'latest'};return {period:['today','yesterday','7d','all'].includes(p.get('period')||'')?p.get('period')!:'7d',sources:((p.get('sources')||'').split(',').includes(GENERAL)?[GENERAL]:(p.get('sources')||'').split(',').filter(s=>SOURCES.includes(s as Platform))),role:(p.get('role')||'').split(',').filter(r=>ROLES.some(([id])=>id===r)).join(','),query:(p.get('q')||'').slice(0,200),sort:p.get('sort')==='fit'?'fit':'latest'};}
 interface PendingApplication {id:string;title:string;company:string}
 function readPending():PendingApplication|null{try{const j=JSON.parse(localStorage.getItem('matching-pending-application')||'null');return j&&typeof j.id==='string'&&j.id.startsWith('https://')&&typeof j.title==='string'&&typeof j.company==='string'?j:null;}catch{return null;}}
 
@@ -55,13 +59,17 @@ export default function JobMatchingPage({header}:{header?:ReactNode}){
  useEffect(()=>{if(!notice||toastHold)return;const t=window.setTimeout(()=>setNoticeText(''),notice.length>80?8000:3000);return()=>window.clearTimeout(t);},[notice,noticeAt,toastHold]);
  const closeRef=useRef<(()=>void)|null>(null);
  const railPos=useRef<{key:string;list:string[]}>({key:'',list:[]});
- const seen=useRef(new Set<string>()),request=useRef(0),fetching=useRef(false),applyButton=useRef<HTMLButtonElement>(null),dialog=useRef<HTMLDivElement>(null),fullButton=useRef<HTMLButtonElement>(null),pendingJump=useRef<string|undefined>(undefined),pendingRandom=useRef(false);
+ const seen=useRef(new Set<string>()),request=useRef(0),fetching=useRef(false),applyButton=useRef<HTMLButtonElement>(null),dialog=useRef<HTMLDivElement>(null),fullButton=useRef<HTMLButtonElement>(null),pendingJump=useRef<string|undefined>(jumpJob()),pendingRandom=useRef(false);
  const [filters,setFilters]=useState(initialFilters),[savedView,setSavedView]=useState(()=>new URLSearchParams(location.search).get('saved')==='1'),[search,setSearch]=useState(()=>initialFilters().query),[pending,setPending]=useState<PendingApplication|null>(readPending);
  const roleList=filters.role?filters.role.split(','):[];
  const roleCaption=roleList.length===0?'Roles':roleList.length===1?(TRACK_LABEL[roleList[0]!]||'Role'):`Roles · ${roleList.length}`;
  const timeZone=Intl.DateTimeFormat().resolvedOptions().timeZone;
  const job=queue[0];
  const [companion,setCompanion]=useState(false);
+ // Today's approved picks by posting URL: a picked job says who picked it and why (docs/agent-workflow.md#todays-picks).
+ const [picked,setPicked]=useState<Map<string,TodayPick>>(()=>new Map());
+ useEffect(()=>{let alive=true;loadTodaysPicks().then(r=>{if(alive)setPicked(new Map(r.picks.flatMap(p=>[[p.id,p],...(p.url?[[p.url,p] as [string,TodayPick]]:[])])));}).catch(()=>{});return()=>{alive=false;};},[]);
+ const wanted=useRef(jumpJob());
  const [followSeconds,setFollowSeconds]=useState(readFollowSeconds);
  useEffect(()=>{let current=true;if(job)void warmApplicationCompanion(job).then(ready=>{if(current)setCompanion(ready);});return()=>{current=false;};},[job?.id,job?.resumeSha256]);
  // Coming back to this tab (the extension may have woken or been reloaded meanwhile): check again instead of trusting an old answer.
@@ -77,6 +85,8 @@ export default function JobMatchingPage({header}:{header?:ReactNode}){
  },[company,learn,filters,timeZone,savedView]);
  useEffect(()=>{const target=pendingJump.current,random=pendingRandom.current;pendingJump.current=undefined;pendingRandom.current=false;void load(true,company,target,random);},[company,learn,filters,savedView]); // queue scope is intentionally reset only by these controls
  useEffect(()=>{if(!loading&&queue.length>0&&queue.length<=3)void load();},[queue.length,loading,load]);
+ // Opened from a pick: if that job isn't in the queue any more, say so instead of quietly showing another one.
+ useEffect(()=>{const w=wanted.current;if(loading||!w)return;wanted.current=undefined;if(queue[0]?.id!==w)setNotice('That job isn’t in Matching any more: you applied to it, closed it or hid its company.');},[loading,queue,setNotice]);
  useEffect(()=>{setTab('Overview');setProof(null);setImgOk(true);if(job)event('viewed',job);},[job?.id,event]);
  useEffect(()=>{for(const j of queue.slice(1,3))new Image().src=imageUrl(j);},[queue]);
  useEffect(()=>{if(full)dialog.current?.focus();else fullButton.current?.focus({preventScroll:true});},[full]);
@@ -145,7 +155,7 @@ export default function JobMatchingPage({header}:{header?:ReactNode}){
     <section className={`jm-job-block jb hx is-${tone}`} aria-label="Job summary and fit">
      <div className="hx-top"><CompanyLogo company={job.company} size="sm"/><span className="hx-company">{job.company}</span><KnownHere company={job.company} jobUrl={job.id}/>{job.source&&<span className="hx-source" data-platform={job.source}>{PLATFORM_LABEL[job.source]}</span>}{ago(job.postedAt??job.foundAt)&&<span className="hx-ago">{ago(job.postedAt??job.foundAt)}</span>}<span className="hx-spacer"/><span className="jb-position hx-position">Job {job.position||1} of {meta?.total??'—'}</span><a className="hx-icon" href={job.postingUrl} target="_blank" rel="noreferrer" title="Original posting" aria-label="Open original posting">↗</a><button type="button" className="jm-hide-company hx-icon" onClick={()=>void hideCompany()} disabled={busy} title={`Not interested in ${job.company}: hide it from Matching until you restore it`} aria-label={`Not interested in ${job.company}`}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.600 6.100A9.800 9.800 0 0 1 12 6c5 0 8.500 4.500 9.500 6a14 14 0 0 1-2.800 3.100M6.600 6.700A14 14 0 0 0 2.500 12C3.500 13.500 7 18 12 18c1.400 0 2.700-.4 3.800-.9M9.900 9.900a3 3 0 0 0 4.200 4.200"/></svg></button></div>
      <div className="hx-main">
-      <div className="hx-id"><h1 title={job.title}>{job.title}</h1><ul className="hx-facts">{[job.level,job.jd.kind,job.jd.work&&job.jd.work!==formatLocation(job.location)?job.jd.work:null,job.track?`${TRACK_LABEL[job.track]||job.track} track`:null,job.jd.salary,formatLocation(job.location)].filter(Boolean).map((v,i)=><li key={i}>{v}</li>)}</ul></div>
+      <div className="hx-id"><h1 title={job.title}>{job.title}</h1>{picked.get(job.id)?<p className="jm-picked"><AgentMark agent={picked.get(job.id)!.agent} size={16}/><span><b>Picked by {picked.get(job.id)!.agent.replace(/^./,c=>c.toUpperCase())}</b> · {picked.get(job.id)!.why}</span></p>:null}<ul className="hx-facts">{[job.level,job.jd.kind,job.jd.work&&job.jd.work!==formatLocation(job.location)?job.jd.work:null,job.track?`${TRACK_LABEL[job.track]||job.track} track`:null,job.jd.salary,formatLocation(job.location)].filter(Boolean).map((v,i)=><li key={i}>{v}</li>)}</ul></div>
       <div className="jm-decision-strip hx-score" role="group" aria-label="Decision summary">
        <div className="hx-fit" style={{'--score':`${score??0}%`} as React.CSSProperties}><strong>{score!=null?Math.round(score):'—'}</strong><span>Bank fit</span><i aria-hidden="true"/></div>
        <div className="hx-side"><b className={`hx-verdict is-${tone}`}><i aria-hidden="true">{tone==='clear'?'✓':tone==='caution'?'!':'✕'}</i>{verdict}<em className="jm-sr-only"> ({toneLabel})</em></b><span className="hx-conf" title={job.fit?.confidence_reasons.join('. ')}><span className={`jm-confidence-bars is-${job.fit?.confidence??'pending'}`} aria-hidden="true"><i/><i/><i/></span>Confidence {job.fit?.confidence??'pending'}</span>
