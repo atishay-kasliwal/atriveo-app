@@ -214,6 +214,10 @@ if [ -n "$CHANGED" ]; then
     say "Housekeeping (the disk filled up on Nov 2: build cache and old images are cleared after every good ship)"
     # Kept: this ship's images, the previous ones (for --rollback) and any image a container still uses. Build cache younger than
     # three days stays, so ships close together are still quick.
+    # A flatbase-* tag is never removed (only ship-* tags are): it keeps an image to flatten onto (from_of) for good. The first
+    # good ship without one tags the image base_of finds for the new image, or the new image itself when there is none.
+    "${SSH[@]}" "$BASE_OF; fb() { docker image inspect \$2 >/dev/null 2>&1 && return 0; b=\$(base_of \$1 \$3); docker tag \${b:-\$1} \$2 && echo \"  kept \${b:-\$1} as \$2, the image a deep one is flattened onto\"; }; \
+      fb $NEW_DASH_IMAGE atriveo-dashboard:flatbase-dash $INIT_DASH_IMAGE; fb $NEW_WORK_IMAGE atriveo-dashboard:flatbase-workers $INIT_WORK_IMAGE" || echo "  flatbase tags failed (the ship itself is fine)"
     "${SSH[@]}" "keep=\" $NEW_DASH_IMAGE $NEW_WORK_IMAGE $DASH_IMAGE $WORK_IMAGE \$(docker ps -a --format '{{.Image}}' | tr '\n' ' ') \"; \
       for img in \$(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^atriveo-dashboard:(workers-)?ship-'); do case \"\$keep\" in *\" \$img \"*) ;; *) docker rmi \"\$img\" >/dev/null 2>&1 && echo \"  removed \$img\";; esac; done; \
       docker builder prune -f --filter until=72h >/dev/null; docker image prune -f >/dev/null; df -h / | tail -1 | awk '{print \"  disk: \" \$5 \" used, \" \$4 \" free\"}'" || echo "  housekeeping failed (the ship itself is fine)"
