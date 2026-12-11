@@ -183,8 +183,16 @@ if [ -n "$CHANGED" ]; then
   if echo "$CHANGED" | grep -q '^package.json$'; then
     DASH_DEPS='USER 0\nCOPY package.json package-lock.json /app/\nWORKDIR /app\nRUN npm ci --ignore-scripts\nUSER 1001:1001\n'
   fi
-  OVERLAY="cd $ROOT_REMOTE/staging/ship-$COMMIT && mkdir -p scripts data deploy && printf 'FROM %s\nCOPY scripts /app/scripts\nCOPY data /app/data\nCOPY deploy /app/deploy\n%b' '$DASH_IMAGE' '$DASH_DEPS' > Dockerfile.dash && docker build -q -f Dockerfile.dash -t $NEW_DASH_IMAGE . \
-    && printf 'FROM %s\nCOPY scripts /app/scripts\nCOPY data /app/data\n' '$WORK_IMAGE' > Dockerfile.work && docker build -q -f Dockerfile.work -t $NEW_WORK_IMAGE . \
+  # Each ship adds layers on top of the last one; past ~100 the overlay mount fails ("mount options is too long", Dec 10).
+  # When an image has grown FLAT_AFTER layers past its first image, the new one is built flat instead: the first image,
+  # then the whole /app of the running one copied in one layer. A flattened image must keep the old one's settings
+  # (user, workdir, env, command) and its non-root files in /app, or the ship stops before anything is switched.
+  FLAT_AFTER=30
+  # $1 running image, $2 its first image, $3 Dockerfile; prints the FROM lines for it into the Dockerfile.
+  FROM_OF="from_of() { L=\$(docker image inspect -f '{{len .RootFS.Layers}}' \$1); B=\$(docker image inspect -f '{{len .RootFS.Layers}}' \$2 2>/dev/null || echo 0); if [ \"\$B\" -gt 0 ] && [ \$((L-B)) -gt $FLAT_AFTER ]; then echo \"flattening \$1 (\$L layers) onto \$2\" >&2; printf 'FROM %s AS prev\nFROM %s\nCOPY --from=prev /app /app\n' \$1 \$2 > \$3; touch \$3.flat; else printf 'FROM %s\n' \$1 > \$3; rm -f \$3.flat; fi; }"
+  SAME_AS="same_as() { [ -e \$3.flat ] || return 0; c() { docker image inspect -f '{{json .Config.User}}{{json .Config.WorkingDir}}{{json .Config.Env}}{{json .Config.Cmd}}{{json .Config.Entrypoint}}' \$1; }; o() { docker run --rm --entrypoint sh \$1 -c 'find /app ! -user 0 2>/dev/null | wc -l'; }; [ \"\$(c \$1)\" = \"\$(c \$2)\" ] || { echo \"flattened \$2 has other settings than \$1: not shipping\" >&2; return 1; }; [ \"\$(o \$1)\" = \"\$(o \$2)\" ] || { echo \"flattened \$2 owns /app files differently from \$1: not shipping\" >&2; return 1; }; echo \"flattened \$2: same settings and owners as \$1\" >&2; }"
+  OVERLAY="$FROM_OF; $SAME_AS; cd $ROOT_REMOTE/staging/ship-$COMMIT && mkdir -p scripts data deploy && from_of $DASH_IMAGE $INIT_DASH_IMAGE Dockerfile.dash && printf 'COPY scripts /app/scripts\nCOPY data /app/data\nCOPY deploy /app/deploy\n%b' '$DASH_DEPS' >> Dockerfile.dash && docker build -q -f Dockerfile.dash -t $NEW_DASH_IMAGE . && same_as $DASH_IMAGE $NEW_DASH_IMAGE Dockerfile.dash \
+    && from_of $WORK_IMAGE $INIT_WORK_IMAGE Dockerfile.work && printf 'COPY scripts /app/scripts\nCOPY data /app/data\n' >> Dockerfile.work && docker build -q -f Dockerfile.work -t $NEW_WORK_IMAGE . && same_as $WORK_IMAGE $NEW_WORK_IMAGE Dockerfile.work \
     && cd ~/$ROOT_REMOTE && sed -e 's#$DASH_IMAGE#$NEW_DASH_IMAGE#' -e '/max-size=/!s#docker run -d #docker run -d $LOG_CAP #' $DASH_START > $NEW_DASH_START && chmod +x $NEW_DASH_START"
   i=0; for old in $WORK_STARTS; do i=$((i+1)); new="$(echo "$NEW_WORK_STARTS" | cut -d' ' -f$i)"; OVERLAY="$OVERLAY && sed -e 's#$WORK_IMAGE#$NEW_WORK_IMAGE#' -e '/max-size=/!s#docker run -d #docker run -d $LOG_CAP #' $old > $new && chmod +x $new"; done
   run_remote "$OVERLAY"
