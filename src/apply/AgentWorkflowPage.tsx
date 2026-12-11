@@ -385,10 +385,10 @@ const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { tim
 const decidedWords = (l: WfPickList) => l.status === "approved" ? (l.approvedVia === "chat" ? `Approved in ${name(l.agent)}'s chat` : "Approved") : l.status === "skipped" ? "You said no" : "Waiting for you";
 
 /** One picked job as a card: logo, company and title, fit, the agent's reason, and what you can do with it now. */
-function PickCard({ x, agent, mode, on, now, onToggle }: {
-  x: WfPickItem; agent: string; mode: "review" | "approved"; on: boolean; now: Date; onToggle?: () => void;
+function PickCard({ x, agent, mode, on, now, onToggle, onOpen }: {
+  x: WfPickItem; agent: string; mode: "review" | "approved"; on: boolean; now: Date; onToggle?: () => void; onOpen?: () => void;
 }) {
-  const href = mode === "approved" && !x.applied && !x.removed ? matchingHref(x) : null;
+  const href = !x.applied && !x.removed && on ? matchingHref(x) : null;
   return (
     <article className={`aw-pc ${x.applied ? "is-applied" : ""} ${on ? "" : "is-off"}`} aria-label={`${x.company}, ${x.title}`}>
       <div className="aw-pc-head">
@@ -400,9 +400,10 @@ function PickCard({ x, agent, mode, on, now, onToggle }: {
       <p className="aw-pc-meta">{[x.stage, x.location].filter(Boolean).join(" · ")}</p>
       <div className="aw-pc-foot">
         {x.applied ? <span className="aw-pc-done">✓ Applied{x.appliedAt ? ` · ${stamp(x.appliedAt, now)}` : ""}</span>
-          : mode === "review" ? <button type="button" className={`aw-pc-toggle ${on ? "is-on" : ""}`} aria-pressed={on} onClick={onToggle}>{on ? "✓ In this batch" : "Left out"}</button>
+          : mode === "review" && !on ? <span className="aw-pc-left"><span className="aw-pc-muted">Left out</span><button type="button" className="aw-pc-leave" onClick={onToggle}>Put back</button></span>
           : x.removed ? <span className="aw-pc-muted">You left it out</span>
-          : href ? <Link to={href} target="_blank" rel="noopener" className="aw-pc-apply">Open in Matching ↗</Link> : <span className="aw-pc-muted">No posting link</span>}
+          : href ? <span className="aw-pc-left"><Link to={href} target="_blank" rel="noopener" className="aw-pc-apply" onClick={onOpen}>Open in Matching ↗</Link>{mode === "review" ? <button type="button" className="aw-pc-leave" onClick={onToggle}>Leave out</button> : null}</span>
+          : <span className="aw-pc-muted">No posting link</span>}
         {x.url ? <a className="aw-pc-posting" href={x.url} target="_blank" rel="noreferrer" aria-label={`${x.company} posting`}>Posting ↗</a> : null}
       </div>
     </article>
@@ -413,7 +414,7 @@ function PickCard({ x, agent, mode, on, now, onToggle }: {
  * Opens each job in its own Matching tab, to apply one after another. A browser lets one click open only one tab unless
  * pop-ups are allowed for this site, so when it blocked some, it says how to allow them; then the same click opens all.
  */
-function OpenTabs({ items, className = "aw-next" }: { items: { url: string | null }[]; className?: string }) {
+function OpenTabs({ items, className = "aw-next", onOpened }: { items: { url: string | null }[]; className?: string; onOpened?: () => void }) {
   const [blocked, setBlocked] = useState(0);
   const hrefs = items.map(matchingHref).filter((h): h is string => Boolean(h));
   if (!hrefs.length) return null;
@@ -421,6 +422,7 @@ function OpenTabs({ items, className = "aw-next" }: { items: { url: string | nul
     let b = 0;
     for (const h of hrefs) { const w = window.open(h, "_blank"); if (w) w.opener = null; else b += 1; }
     setBlocked(b);
+    onOpened?.();
   };
   return (
     <span className="aw-tabs-open">
@@ -447,7 +449,7 @@ function PickLine({ x, live }: { x: WfPickItem; live: boolean }) {
  * every batch of today; History the last 14 days, with what you applied to. Applied jobs are done: greyed, a green tick.
  */
 function PicksDialog({ picks, now, busy, onClose, onDecide }: {
-  picks: WfPicks; now: Date; busy: boolean; onClose: () => void; onDecide: (list: WfPickList, action: "approve" | "skip" | "undo", drop: string[]) => void;
+  picks: WfPicks; now: Date; busy: boolean; onClose: () => void; onDecide: (list: WfPickList, action: "approve" | "skip" | "undo", drop: string[], keepOpen?: boolean) => void;
 }) {
   const list = picks.pending ?? picks.approved.at(-1) ?? null;
   const [tab, setTab] = useState<PicksTab>("batch");
@@ -457,7 +459,8 @@ function PicksDialog({ picks, now, busy, onClose, onDecide }: {
   useEffect(() => { loadPicksHistory().then((r) => setHistory(r.history), (e) => setHistoryError(e instanceof Error ? e.message : "Couldn't load the history.")); }, []);
   const open = list?.status === "pending";
   const toggle = (id: string) => setDrop((d) => { const n = new Set(d); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const toApply = list ? list.picks.filter((x) => !drop.has(x.id) && !x.applied).length : 0;
+  // Opening a waiting batch's jobs in Matching approves it (Dec 11: open, not approve), without the ones left out.
+  const openWaiting = () => { if (list && open) onDecide(list, "approve", [...drop], true); };
   const ordered = list ? [...list.picks].sort((a, b) => Number(!!a.applied) - Number(!!b.applied)) : [];
   const appliedToday = picks.today.filter((p) => p.applied).length;
   const todayLists = history?.find((d) => d.day === picks.day)?.lists ?? [];
@@ -485,12 +488,12 @@ function PicksDialog({ picks, now, busy, onClose, onDecide }: {
             <AgentMark agent={list.agent} size={22} />
             <div className="aw-pk-bar-text">
               <b>{name(list.agent)} picked {list.picks.length}{list.skips.length ? ` · suggests skipping ${list.skips.length}` : ""}</b>
-              <span>{stamp(list.createdAt, now)}{list.note ? ` · “${list.note}”` : ""}</span>
+              <span>{stamp(list.createdAt, now)}{list.note ? ` · “${list.note}”` : ""}{open ? " · opening a job approves the batch" : ""}</span>
             </div>
             <div className="aw-pk-actions">
               {open ? <>
                 <button type="button" className="aw-ghost" disabled={busy} onClick={() => onDecide(list, "skip", [])}>Not now</button>
-                <button type="button" className="aw-approve" disabled={busy || toApply === 0} onClick={() => onDecide(list, "approve", [...drop])}>Approve {toApply}</button>
+                <OpenTabs items={list.picks.filter((x) => !drop.has(x.id) && !x.applied)} className="aw-approve" onOpened={openWaiting} />
               </> : <>
                 {list.status === "approved" ? <OpenTabs items={list.picks.filter((x) => !x.applied && !x.removed)} /> : null}
                 <span className="aw-picks-state">{decidedWords(list)}{list.userWords ? `: “${list.userWords}”` : ""}{list.decidedAt ? ` · ${stamp(list.decidedAt, now)}` : ""}</span>
@@ -500,7 +503,7 @@ function PicksDialog({ picks, now, busy, onClose, onDecide }: {
           </div>
           <div className="aw-pk-scroll">
             <div className="aw-pk-grid">
-              {ordered.map((x) => <PickCard key={x.id} x={x} agent={list.agent} mode={open ? "review" : "approved"} on={open ? !drop.has(x.id) : !x.removed} now={now} onToggle={() => toggle(x.id)} />)}
+              {ordered.map((x) => <PickCard key={x.id} x={x} agent={list.agent} mode={open ? "review" : "approved"} on={open ? !drop.has(x.id) : !x.removed} now={now} onToggle={() => toggle(x.id)} onOpen={openWaiting} />)}
             </div>
             {list.skips.length ? (
               <details className="aw-pk-skips">
@@ -690,9 +693,9 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
     finally { setBusy((s) => { const n = new Set(s); n.delete(d.id); return n; }); }
   };
   const approveAll = async () => { for (const d of openHere) await run(d, "approve"); };
-  const runPicks = async (list: WfPickList, action: "approve" | "skip" | "undo", drop: string[]) => {
+  const runPicks = async (list: WfPickList, action: "approve" | "skip" | "undo", drop: string[], keepOpen = false) => {
     setBusy((s) => new Set(s).add(list.id));
-    try { await decidePicks(list.id, action, drop); setError(""); if (action !== "undo") setPicksOpen(false); }
+    try { await decidePicks(list.id, action, drop); setError(""); if (action !== "undo" && !keepOpen) setPicksOpen(false); }
     catch (err) { setError(err instanceof Error ? err.message : "That didn't save."); }
     finally { setBusy((s) => { const n = new Set(s); n.delete(list.id); return n; }); void load(); }
   };
@@ -704,6 +707,10 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
   const picks = board?.picks;
   const pickedToday = picks?.today ?? [];
   const appliedToday = pickedToday.filter((p) => p.applied).length;
+  // The box opens a waiting batch's jobs straight away (opening approves it), then approved picks not applied yet.
+  const waiting = new Set((picks?.pending?.picks ?? []).filter((x) => !x.applied).map((x) => x.id));
+  const toOpen = [...(picks?.pending?.picks ?? []).filter((x) => !x.applied), ...pickedToday.filter((x) => !x.applied && !waiting.has(x.id))];
+  const openPending = () => { if (picks?.pending) void runPicks(picks.pending, "approve", [], true); };
   // Drafts you approved or skipped today (New York), for Your turn's "3 of 7 handled today".
   const handledToday = (board?.drafts ?? []).filter((d) => d.status !== "pending" && d.status !== "replaced" && d.decidedAt && day(d.decidedAt) === day(now.toISOString())).length;
 
@@ -766,7 +773,7 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
       <>
     <div className="aw-w-head">
       <h2>Picks {picks?.pending ? <span className="aw-w-count is-wait">{picks.pending.picks.length} waiting</span> : null}</h2>
-      <button type="button" className={picks?.pending ? "aw-next" : "aw-ghost"} onClick={() => setPicksOpen(true)}>{picks?.pending ? "Review" : "All picks"}</button>
+      <button type="button" className="aw-ghost" onClick={() => setPicksOpen(true)}>{picks?.pending ? "See all" : "All picks"}</button>
     </div>
     <div className="aw-w-body aw-pk-w">
       {board == null || !picks ? <p className="aw-empty">Loading…</p> : <>
@@ -778,12 +785,12 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
         {picks.pending ? (
           <button type="button" className="aw-pk-wait" onClick={() => setPicksOpen(true)}>
             <AgentMark agent={picks.pending.agent} size={20} />
-            <span className="aw-pk-wait-text"><b>{name(picks.pending.agent)} picked {picks.pending.picks.length}</b><span>{stamp(picks.pending.createdAt, now)} · waiting for you</span></span>
+            <span className="aw-pk-wait-text"><b>{name(picks.pending.agent)} picked {picks.pending.picks.length}</b><span>{stamp(picks.pending.createdAt, now)} · open them to apply</span></span>
             <span className="aw-pk-logos" aria-hidden="true">{picks.pending.picks.slice(0, 4).map((x) => <CompanyLogo key={x.id} company={x.company} size="sm" />)}{picks.pending.picks.length > 4 ? <i>+{picks.pending.picks.length - 4}</i> : null}</span>
           </button>
         ) : null}
-        {pickedToday.filter((x) => !x.applied).length > 1 ? <OpenTabs items={pickedToday.filter((x) => !x.applied)} className="aw-next aw-tabs-wide" /> : null}
-        {pickedToday.filter((x) => !x.applied).map((x) => {
+        {toOpen.length > 1 ? <OpenTabs items={toOpen} className="aw-next aw-tabs-wide" onOpened={openPending} /> : null}
+        {toOpen.map((x) => {
           const href = matchingHref(x);
           const inner = <>
             <CompanyLogo company={x.company} size="sm" />
@@ -791,10 +798,10 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
             {x.score != null ? <span className="aw-pk-fit">{x.score}</span> : null}
             <span className="aw-pl-state">Open ↗</span>
           </>;
-          return href ? <Link key={x.id} to={href} target="_blank" rel="noopener" className="aw-pl is-link is-stack" title={`Open in Matching · ${x.why}`}>{inner}</Link> : <div key={x.id} className="aw-pl is-stack" title={x.why}>{inner}</div>;
+          return href ? <Link key={x.id} to={href} target="_blank" rel="noopener" className="aw-pl is-link is-stack" title={`Open in Matching · ${x.why}`} onClick={waiting.has(x.id) ? openPending : undefined}>{inner}</Link> : <div key={x.id} className="aw-pl is-stack" title={x.why}>{inner}</div>;
         })}
         {appliedToday ? <button type="button" className="aw-pk-donebar" onClick={() => setPicksOpen(true)}><span className="aw-pk-tick" aria-hidden="true">✓</span>{appliedToday} applied today</button> : null}
-        {!picks.pending && !pickedToday.length ? <p className="aw-empty">No picks yet today. Dots and Muse pick about 10 jobs every 3 hours; you approve a batch, then each job opens in Matching to apply.</p> : null}
+        {!picks.pending && !pickedToday.length ? <p className="aw-empty">No picks yet today. Dots and Muse pick about 10 jobs every 3 hours; open them in Matching to apply.</p> : null}
       </>}
     </div>
       </>
@@ -1015,7 +1022,7 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
           </section>
         </Popup>
       ) : null}
-      {picksOpen && picks ? <PicksDialog key={picks.pending?.id ?? picks.approved.at(-1)?.id ?? "none"} picks={picks} now={now} busy={busy.size > 0} onClose={() => setPicksOpen(false)} onDecide={(l, a, d) => void runPicks(l, a, d)} /> : null}
+      {picksOpen && picks ? <PicksDialog key={picks.pending?.id ?? picks.approved.at(-1)?.id ?? "none"} picks={picks} now={now} busy={busy.size > 0} onClose={() => setPicksOpen(false)} onDecide={(l, a, d, k) => void runPicks(l, a, d, k)} /> : null}
       {bankOpen ? (
         <Popup label="Resume bank" className="aw-pop-bank" onClose={() => setBankOpen(false)}>
           <div className="aw-pk-pop">

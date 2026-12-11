@@ -533,3 +533,8 @@ button.aw-wait:hover { background: var(--accent-bg); }
 .aw-tabs-note { font-size: 12px; line-height: 1.4; color: #fbbf24; text-align: right; }
 .aw-pk-w .aw-tabs-open, .aw-pk-day .aw-tabs-open { display: flex; align-items: stretch; max-width: none; margin: 2px 0 4px; }
 .aw-pk-w .aw-tabs-note, .aw-pk-day .aw-tabs-note { text-align: left; }
+
+/* A pick's card: Open in Matching, and the small Leave out / Put back beside it (opening approves a waiting batch). */
+.aw-pc-left { display: inline-flex; align-items: center; gap: 10px; }
+.aw-pc-leave { padding: 0; border: 0; background: none; color: var(--muted-fg); font: inherit; font-size: 12px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.aw-pc-leave:hover { color: var(--foreground); }
