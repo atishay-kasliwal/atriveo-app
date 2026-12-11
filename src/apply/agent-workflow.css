@@ -526,3 +526,10 @@ button.aw-wait:hover { background: var(--accent-bg); }
 .aw-bank-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
 @media (max-width: 900px) { .aw-pop-bank { width: 100vw; height: 100dvh; max-height: 100dvh; } }
 @media (max-width: 600px) { .aw-pl-tag { display: none; } }
+
+/* Open all in Matching: one tab per pick; a note when the browser blocked some (pop-ups not allowed for this site). */
+.aw-tabs-open { display: inline-flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: 340px; }
+.aw-tabs-open button { min-height: 34px; padding: 0 14px; font-size: 13px; white-space: nowrap; }
+.aw-tabs-note { font-size: 12px; line-height: 1.4; color: #fbbf24; text-align: right; }
+.aw-pk-w .aw-tabs-open, .aw-pk-day .aw-tabs-open { display: flex; align-items: stretch; max-width: none; margin: 2px 0 4px; }
+.aw-pk-w .aw-tabs-note, .aw-pk-day .aw-tabs-note { text-align: left; }
