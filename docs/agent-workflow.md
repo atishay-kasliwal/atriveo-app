@@ -64,7 +64,7 @@ The `first_messages` prompt gives agents these steps in order.
 The page is a set of **widgets**. Each widget is a short summary; clicking it opens a **pop-up** with the whole thing. Esc, the × or a click outside closes a pop-up.
 
 - **Header:** each agent with its picture, whether it is active, and "14 tool calls today · 3 saved" (conversations saved today). If an agent worked but saved nothing for 2 hours, the line turns amber ("nothing saved in 2 h: reminded"). One line under the title says how many messages wait for you and how many conversations were saved this week.
-- **Today's picks:** the agent's list for today. While it waits: the jobs with the agent's reason and **Review**. Once approved: each pick with a tick when you applied, and "2 of 5 applied". See [Today's picks](#todays-picks).
+- **Picks:** "3 of 15 applied today · next batch 4:00 PM" with a bar. A batch waiting for you shows as one card ("Muse picked 10", when, logos) that opens **Review**. Once approved, each pick you have not applied to yet is a row (logo, company, title, fit, **Apply →**) that opens Matching; "✓ 3 applied today" opens the pop-up. See [Today's picks](#todays-picks).
 - **Loops:** first any loop an agent thinks is done, with the agent's reason and **Done** / **Not yet**; then loops an agent added from your chat, waiting for you to confirm; then your open loops, longest waiting first, with the agent's last note. A row opens it on the Loops page. See [Loops](#loops).
 - **Resume bank** (wide): each wording Dots or Muse proposed, side by side: the entry, the score before → after, the new wording (the old one in its tooltip), the agent's reason, and **Use it** / **Not this**. **Open bank** goes to the Bank page, where the same cards show the old wording struck through. See [Resume bank](#resume-bank).
 - **Your turn** (wide): one row per waiting draft (photo, channel, why, the text, "Dots drafted · Thu, Dec 10 · 2:12 PM"). A row, or **Review side by side**, opens the Your turn pop-up at that card.
@@ -136,24 +136,29 @@ To add one (say, today's interviews):
 
 ## Today's picks
 
-Dots or Muse picks which of today's jobs to apply to. You approve the list, then apply yourself. **Agents never apply.**
+Dots or Muse picks which of today's jobs to apply to: **a batch of up to 10 about every 3 hours**. You approve each batch, then apply yourself. **Agents never apply.**
 
-1. The agent calls `list_todays_jobs`. It returns exactly what Today shows, in Today's order:
+1. The agent calls `list_todays_jobs` (from your scheduled task every 3 hours, or when you ask). It returns exactly what Today shows, in Today's order:
    - jobs ready to submit, to approve, to fill, and On LinkedIn
-   - not jobs you already applied to or dismissed
+   - not jobs you already applied to or dismissed, and not jobs already decided in an approved batch today (`left_out_already_decided` counts them), so each batch is new jobs
+   - jobs in a batch still waiting for you are marked "in a batch waiting for the user (Dots)"
    - each with fit, resume ready or not, Resume match (or `resume_match_stale` when the saved score is for an older PDF), where, when posted, and Easy Apply
-   - the daily goal (`app_settings` `{_id: "agent_workflow", dailyPicks}`, default 15) and how many it picked today
-2. It calls `pick_todays_jobs` with up to 40 picks, each with a short reason ("Backend, fit 88, resume ready, NYC"), and optionally jobs it thinks you should skip, each with a reason. Every id must be on Today. A new list replaces one still waiting from earlier that day.
+   - the daily goal (`app_settings` `{_id: "agent_workflow", dailyPicks}`, default 15, at most 40), how many it picked today, and `batch`: `size` 10, `every_hours` 3, `last_at`, `next_due_at` and `due`. When a batch is not due yet, `next` says when it is.
+2. It calls `pick_todays_jobs` with up to 10 picks, each with a short reason ("Backend, fit 88, resume ready, NYC"), and optionally jobs it thinks you should skip, each with a reason. Every id must be on Today. A new batch replaces one still waiting.
 3. You approve it in one of two places:
-   - **The Agents page:** the Today's picks box → **Review**. Untick any job you don't want, then **Approve N picks**, or **Not today**. **Undo** works for the rest of the day, unless a newer list is waiting.
-   - **The agent's own chat:** the agent shows you the same list. When you say yes (or "yes, but not Wayne"), it calls `record_picks_approval` with your words exactly and the jobs you left out. The box shows "Approved in chat" with your words.
+   - **The Agents page:** the Picks box → **Review** opens the pop-up at the waiting batch: one card per job (logo, company, title, fit, the agent's reason, where). Click **✓ In this batch** on a card to leave it out, then **Approve N**, or **Not now**. **Undo** works for the rest of the day, unless a newer batch is waiting.
+   - **The agent's own chat:** the agent shows you the same batch. When you say yes (or "yes, but not Wayne"), it calls `record_picks_approval` with your words exactly and the jobs you left out. The pop-up shows "Approved in chat" with your words.
 4. **On Today:**
    - approved picks come first (after "Later"), in the agent's order, tagged "Picked by Muse" with the reason under the title
    - approved skips are hidden behind **Skipped by agents N** at the bottom. Nothing is dismissed or deleted; click it to see them, tagged "Muse suggested skipping"
-5. **Applying from a pick.** Every pick (in the box once approved, and in the pop-up, waiting or approved) opens **Matching** on that job (`/job-matching?job=<posting>&from=picks`): its resume, fit and **Apply**, with "Picked by Muse · reason" under the title. The saved Matching filters are set aside for it. A job that has left Matching (applied, closed, company hidden) says so instead of showing another one.
-6. **Applied picks are done.** Once you apply (Matching's "I applied", Today's Mark applied, or an application marked applied), the pick loses its checkbox, gets a green tick and "Applied · Thu, Dec 10 · 4:05 PM", is greyed and moves to the end of the list; the box counts "3 of 5 applied". A waiting list shows what you already applied to the same way.
+5. **Applying from a pick.** Every approved pick (a row in the box, **Apply in Matching →** on its card, **Apply →** on Today's tab) opens **Matching** on that job (`/job-matching?job=<posting>&from=picks`): its resume, fit and **Apply**, with "Picked by Muse · reason" under the title. The saved Matching filters are set aside for it. A job that has left Matching (applied, closed, company hidden) says so instead of showing another one. **Posting ↗** opens the posting itself.
+6. **Applied picks are done.** Once you apply (Matching's "I applied", Today's Mark applied, or an application marked applied), the pick shows "✓ Applied · Thu, Dec 10 · 4:05 PM" in green, is greyed and moves to the end; it leaves the box's rows and counts toward "3 of 15 applied today". A waiting batch shows what you already applied to the same way.
+7. **The pop-up's tabs:**
+   - **Waiting · N** (or **Latest batch**): the batch as cards, as above
+   - **Today · N**: every batch today, newest first, one row per job with Apply → or ✓ Applied
+   - **History**: the last 14 days, one line per day ("2 of 5 applied · 2 batches" with a bar); open a day to see each batch, who picked it, whether you approved it, and which jobs you applied to
 
-Picks are per day, New York time. Tomorrow starts empty.
+Picks are per day, New York time. Tomorrow starts empty; History keeps the rest.
 
 On the /agent page, Dots uses **Today's jobs** (/agent/jobs): today's jobs with **Pick** / **Skip** and a reason for each, and **Your list today** with **The user approved it in my chat**.
 
@@ -209,7 +214,7 @@ Picking today's jobs:
 | Tool | Changes anything? | What it does |
 |---|---|---|
 | `list_todays_jobs` | No | Today's jobs in Today's order. `track?` (swe, ai, ds, da, fde), `query?` (company or title), `limit` (1–150, default 60). |
-| `pick_todays_jobs` | Adds a pick list | `picks` (1–40, each `job_id` and `why`), `skips?` (up to 60), `note?`. Every id must be on Today, once. Replaces this agent's earlier list still waiting today. |
+| `pick_todays_jobs` | Adds a pick list | `picks` (1–10, each `job_id` and `why`), `skips?` (up to 60), `note?`. Every id must be on Today, once. Replaces this agent's earlier list still waiting today. |
 | `check_picks` | No | The agent's list: waiting, approved (with what you left out) or skipped. |
 | `record_picks_approval` | List → approved (in chat) | `pick_list_id`, `user_words` (your reply word for word), `drop?` (job ids you left out). Only the agent's own waiting list. Your words never go into the call log. |
 
@@ -309,7 +314,8 @@ Each new draft is pushed once to the Atriveo app on your phone: "Dots drafted a 
 - `GET /agent-workflow/person?id=`: one person's whole history (the pop-up), with their conversations.
 - `GET /agent-workflow/conversations?q=&with=&agent=&person=`: up to 80 conversations, newest first. `with` is `user` or `others`.
 - `GET /agent-workflow/conversation?id=`: one conversation word for word (last 500 messages) with its links. A deleted one answers 400 "That conversation is gone. Reload the page."
-- `GET /agent-workflow`: also carries `picks` (`goal`, `day`, `pending`, `approved`, `today` with `applied` per job).
+- `GET /agent-workflow`: also carries `picks` (`goal`, `day`, `pending`, `approved`, `today` with `applied` per job, and `batch`: `size`, `hours`, `lastAt`, `nextAt`, `due`).
+- `GET /agent-workflow/picks/history`: the last 14 days of batches (`{history: [{day, lists, picked, applied}]}`, newest first; each pick has `applied` / `appliedAt`).
 - `GET /agent-workflow/picks`: today's approved picks and skips for Today (`{day, picks: [{id, agent, why}], skips}`).
 - `POST /agent-workflow/picks`: `{id, action: approve | skip | undo, drop?}`.
 - `POST /api/loops/<id>/not-done` (the Loops API, your sign-in): Not yet on an agent's suggestion. Done is the Loops API's usual `/done`.
@@ -334,7 +340,7 @@ Each new draft is pushed once to the Atriveo app on your phone: "Dots drafted a 
   - first messages: who to write to, invite notes, the per-company limit, a first email Atriveo sends after the undo window
   - Atriveo sending: Gmail not connected, refused, unconfirmed
   - the history pop-up
-- `tests/agent/picks.test.mjs`: today's picks: what the list holds, picking, replacing, approving on the page (with jobs left out) and in chat, undo, skips on Today, the applied count, and wrong ids.
+- `tests/agent/picks.test.mjs`: today's picks: what the list holds, picking, replacing, approving on the page (with jobs left out) and in chat, undo, skips on Today, the applied count, batches of 10 every 3 hours (decided jobs leave the list), history, and wrong ids.
 - `tests/agent/loops.test.mjs`: loops: the open list, adding from the user's words (once, waiting to be confirmed), notes, a suggested done answered with Not yet and then Done, wrong ids and states, and no user yet.
 - `tests/agent/bank.test.mjs`: the resume bank: weak wordings and what they lack, keeping your fact once, a proposal refused for an invented number or a skill not in the facts, replacing, Use it (the wording and score change, the note clears), Not this, a changed wording refused, and skill gaps.
 - `tests/agent/web.test.mjs`: People & messages, First messages, Today's jobs, Loops and Bank on the /agent page, with dates shown.

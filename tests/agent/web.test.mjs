@@ -402,7 +402,7 @@ test("Today's jobs on the page: Dots picks with reasons, the user approves in Do
   assert.equal(picked.status, 303); assert.equal(picked.headers.get('location'), '/agent/jobs#mine');
   const waiting = await (await open('/agent/jobs', { cookie })).text();
   assert.match(waiting, /Waiting for the user\./); assert.match(waiting, /The user approved it in my chat/);
-  assert.match(waiting, /in a list waiting for the user by Dots/, 'the rows say what is already in a list');
+  assert.match(waiting, /in a batch waiting for the user \(Dots\)/, 'the rows say what is already in a batch');
   const id = /name="pick_list_id" value="(pk_[a-f0-9]{16})"/.exec(waiting)[1];
 
   // The user said yes in Dots's chat but wants the Initech job left on Today: Dots unticks it.
