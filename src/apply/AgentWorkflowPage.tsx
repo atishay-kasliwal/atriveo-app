@@ -537,6 +537,36 @@ function PicksDialog({ picks, now, busy, onClose, onDecide }: {
  * in the page. A row should add up to 12. Rows share the screen's height; past what fits, the widgets scroll inside the
  * page instead of squeezing. Below 1180 px wide every widget is half the width, below 900 px the full width.
  */
+/**
+ * The pieces every box is built from (the Picks box's look, Dec 10): a line with a thin bar saying where you stand, one amber
+ * card for what waits on you (it opens where you decide), then compact rows with a picture, a name over one line, and one action.
+ */
+function WSum({ pct, children }: { pct?: number | null; children: ReactNode }) {
+  return (
+    <div className="aw-pk-goal">
+      {pct != null ? <span className="aw-pk-meter" aria-hidden="true"><i style={{ width: `${Math.max(0, Math.min(100, Math.round(pct)))}%` }} /></span> : null}
+      <span className="aw-pk-goal-text">{children}</span>
+    </div>
+  );
+}
+function WWait({ lead, title, sub, faces, onClick, children }: { lead: ReactNode; title: ReactNode; sub: ReactNode; faces?: ReactNode[]; onClick?: () => void; children?: ReactNode }) {
+  const end = children ?? (faces?.length ? <span className="aw-pk-logos" aria-hidden="true">{faces.slice(0, 4)}{faces.length > 4 ? <i>+{faces.length - 4}</i> : null}</span> : null);
+  const body = <>{lead}<span className="aw-pk-wait-text"><b>{title}</b><span>{sub}</span></span>{end}</>;
+  return onClick ? <button type="button" className="aw-pk-wait" onClick={onClick}>{body}</button> : <div className={`aw-pk-wait is-static${children ? " has-acts" : ""}`}>{body}</div>;
+}
+function WLine({ lead, title, sub, meta, act, to, onClick, tip, wrap }: {
+  lead: ReactNode; title: ReactNode; sub?: ReactNode; meta?: ReactNode; act?: string; to?: string; onClick?: () => void; tip?: string; wrap?: boolean;
+}) {
+  const inner = <>{lead}<span className="aw-pl-id"><b>{title}</b>{sub ? <span>{sub}</span> : null}</span>{meta != null ? <span className="aw-pl-meta">{meta}</span> : <span />}{act ? <span className="aw-pl-state">{act}</span> : <span />}</>;
+  const cls = `aw-pl is-stack${to || onClick ? " is-link" : ""}${wrap ? " is-wrap" : ""}`;
+  if (to) return <Link to={to} className={cls} title={tip}>{inner}</Link>;
+  if (onClick) return <button type="button" className={`${cls} aw-pl-btn`} onClick={onClick} title={tip}>{inner}</button>;
+  return <div className={cls} title={tip}>{inner}</div>;
+}
+function Marks({ agents }: { agents: string[] }) {
+  return <span className="aw-marks">{agents.map((a) => <AgentMark key={a} agent={a} size={20} />)}</span>;
+}
+
 type WidgetId = "turn" | "picks" | "loops" | "bank" | "activity" | "conversations" | "waiting" | "people";
 const WIDGETS: { id: WidgetId; title: string; cols: number; tall?: boolean }[] = [
   { id: "turn", title: "Your turn", cols: 6 },
@@ -568,6 +598,7 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
   const [convId, setConvId] = useState<string | null>(null);
   const [turnOpen, setTurnOpen] = useState(false);
   const [picksOpen, setPicksOpen] = useState(false);
+  const [bankOpen, setBankOpen] = useState(false);
   const [convKind, setConvKind] = useState<ConvKind>("all");
   const [now, setNow] = useState(() => new Date());
   const first = useRef(true);
@@ -650,6 +681,8 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
   const picks = board?.picks;
   const pickedToday = picks?.today ?? [];
   const appliedToday = pickedToday.filter((p) => p.applied).length;
+  // Drafts you approved or skipped today (New York), for Your turn's "3 of 7 handled today".
+  const handledToday = (board?.drafts ?? []).filter((d) => d.status !== "pending" && d.status !== "replaced" && d.decidedAt && day(d.decidedAt) === day(now.toISOString())).length;
 
   /** The Your turn pop-up, opened at this draft's card. */
   const openDraft = (id: string | null) => {
@@ -687,19 +720,22 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
       <h2>Your turn {pendingAll.length ? <span className="aw-w-count is-wait">{pendingAll.length} waiting</span> : null}</h2>
       <button type="button" className={pendingAll.length ? "aw-next" : "aw-ghost"} onClick={() => setTurnOpen(true)} disabled={!board}>{pendingAll.length ? "Review side by side" : "Open"}</button>
     </div>
-    <div className="aw-w-body">
-      {board == null ? <p className="aw-empty">Loading…</p> : pendingAll.length ? pendingAll.map((d) => (
-        <button key={d.id} type="button" className="aw-row aw-turn-row" onClick={() => openDraft(d.id)}>
-          <Avatar person={d.person} size={40} agent={d.agent} />
-          <span className="aw-row-main">
-            <span className="aw-row-top"><b>{d.person.name}</b>{d.kind === "first" ? <span className="aw-chip is-first">First message</span> : null}<span className={`aw-chip is-${d.channel}`}>{FORM[d.form]}</span><span className="aw-chip is-why">{d.why}</span></span>
-            <span className="aw-row-text">{d.text}</span>
-          </span>
-          <span className="aw-row-when">{name(d.agent)} drafted<br />{stamp(d.createdAt, now)}</span>
-        </button>
-      )) : (
-        <div className="aw-w-done"><span className="aw-done-check" aria-hidden="true">✓</span><b>All caught up</b><p>New drafts from Dots and Muse show up here and on your phone. Nothing is sent until you approve it.</p></div>
-      )}
+    <div className="aw-w-body aw-pk-w">
+      {board == null ? <p className="aw-empty">Loading…</p> : <>
+        <WSum pct={(handledToday / Math.max(1, handledToday + pendingAll.length)) * 100}><b>{handledToday}</b> of {handledToday + pendingAll.length} handled today{pendingAll.length ? ` · ${[kindCount.first ? `${kindCount.first} first ${kindCount.first === 1 ? "message" : "messages"}` : "", kindCount.reply ? `${kindCount.reply} ${kindCount.reply === 1 ? "reply" : "replies"}` : ""].filter(Boolean).join(", ")}` : ""}</WSum>
+        {pendingAll.length ? <>
+          <WWait onClick={() => openDraft(pendingAll[0]!.id)} lead={<Marks agents={[...new Set(pendingAll.map((d) => d.agent))]} />}
+            title={`${[...new Set(pendingAll.map((d) => name(d.agent)))].join(" and ")} drafted ${pendingAll.length}`}
+            sub={<>{stamp(pendingAll[0]!.createdAt, now)} · waiting for you</>}
+            faces={pendingAll.map((d) => <Avatar key={d.id} person={d.person} size={28} />)} />
+          <div className="aw-wl">
+            {pendingAll.map((d) => (
+              <WLine key={d.id} onClick={() => openDraft(d.id)} tip={d.why} lead={<Avatar person={d.person} size={32} agent={d.agent} />}
+                title={<>{d.person.name}<i className="aw-pl-tag">{d.kind === "first" ? "First message" : d.why}</i></>} sub={d.text} meta={FORM[d.form]} act="Review →" />
+            ))}
+          </div>
+        </> : <div className="aw-pk-donebar is-static"><span className="aw-pk-tick" aria-hidden="true">✓</span>All caught up. New drafts from Dots and Muse show up here and on your phone; nothing is sent until you approve it.</div>}
+      </>}
     </div>
       </>
     ),
@@ -745,36 +781,32 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
       <h2>Loops {proposed.length ? <span className="aw-w-count is-wait">{proposed.length} {proposed.length === 1 ? "looks" : "look"} done</span> : loops ? <span className="aw-w-count">{loops.open.length} open</span> : null}</h2>
       <Link to="/loops" className="aw-ghost aw-link-btn">All loops</Link>
     </div>
-    <div className="aw-w-body">
+    <div className="aw-w-body aw-pk-w">
       {loopError ? <p className="aw-empty aw-err" role="alert">{loopError}</p> : null}
       {loops == null ? <p className="aw-empty">Loading…</p> : <>
+        <WSum pct={loops.open.length ? (proposed.length / loops.open.length) * 100 : null}><b>{loops.open.length}</b> open{proposed.length ? ` · ${proposed.length} ${proposed.length === 1 ? "looks" : "look"} done` : ""}{toConfirm.length ? ` · ${toConfirm.length} to confirm` : ""}</WSum>
         {proposed.map((c) => {
           const p = c.proposedDone!, task = p.taskId ? c.tasks.find((t) => t.id === p.taskId)?.title : null;
           return (
-            <div key={c.id} className="aw-loop is-proposed">
-              <Link to={`/loops?id=${encodeURIComponent(c.id)}`} className="aw-loop-main">
-                <span className="aw-row-top"><AgentMark agent={p.agent} size={16} /><b>{loopTitle(c)}</b></span>
-                <span className="aw-loop-why">{name(p.agent)} thinks {task ? <>“{task}” is</> : "it is"} done: {p.why}</span>
-              </Link>
-              <div className="aw-two">
+            <WWait key={c.id} lead={<AgentMark agent={p.agent} size={20} />} title={<Link to={`/loops?id=${encodeURIComponent(c.id)}`} className="aw-wait-link">{loopTitle(c)}</Link>}
+              sub={<>{name(p.agent)} thinks {task ? <>“{task}” is</> : "it is"} done: {p.why}</>}>
+              <span className="aw-wait-acts">
                 <button type="button" className="aw-approve" disabled={loopBusy === c.id} onClick={() => void answerLoop(c, true)}>Done</button>
                 <button type="button" className="aw-ghost" disabled={loopBusy === c.id} onClick={() => void answerLoop(c, false)}>Not yet</button>
-              </div>
-            </div>
+              </span>
+            </WWait>
           );
         })}
-        {toConfirm.map((c) => (
-          <Link key={c.id} to={`/loops?id=${encodeURIComponent(c.id)}`} className="aw-row aw-loop-row">
-            <span className="aw-row-main"><span className="aw-row-top">{c.addedBy ? <AgentMark agent={c.addedBy} size={16} /> : null}<b>{loopTitle(c)}</b></span><span className="aw-row-text">{c.addedBy ? `${name(c.addedBy)} added it from your chat` : "Read by your Mac"} · confirm to start reminders</span></span>
-            <span className="aw-chip is-why">Confirm</span>
-          </Link>
-        ))}
-        {openLoops.map((c) => (
-          <Link key={c.id} to={`/loops?id=${encodeURIComponent(c.id)}`} className="aw-row aw-loop-row">
-            <span className="aw-row-main"><b className="aw-row-title">{loopTitle(c)}</b><span className="aw-row-text">{c.lastNote ? `${name(c.lastNote.agent)}: ${c.lastNote.text}` : c.tasks.find((t) => !t.done)?.title ?? ""}</span></span>
-            <span className="aw-row-when">waiting<br />{waited(c.confirmedAt ?? c.createdAt, now)}</span>
-          </Link>
-        ))}
+        <div className="aw-wl">
+          {toConfirm.map((c) => (
+            <WLine key={c.id} to={`/loops?id=${encodeURIComponent(c.id)}`} lead={c.addedBy ? <AgentMark agent={c.addedBy} size={26} /> : <span className="aw-loop-dot" aria-hidden="true" />}
+              title={loopTitle(c)} sub={`${c.addedBy ? `${name(c.addedBy)} added it from your chat` : "Read by your Mac"} · confirm to start reminders`} act="Confirm →" />
+          ))}
+          {openLoops.map((c) => (
+            <WLine key={c.id} to={`/loops?id=${encodeURIComponent(c.id)}`} lead={<span className="aw-loop-dot" aria-hidden="true" />}
+              title={loopTitle(c)} sub={c.lastNote ? `${name(c.lastNote.agent)}: ${c.lastNote.text}` : c.tasks.find((t) => !t.done)?.title ?? ""} meta={waited(c.confirmedAt ?? c.createdAt, now)} act="→" />
+          ))}
+        </div>
         {!proposed.length && !toConfirm.length && !openLoops.length ? <p className="aw-empty">Nothing open. Tell Dots or Muse something to do later, or capture a thought; it stays here until you tap Done.</p> : null}
       </>}
     </div>
@@ -784,11 +816,24 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
       <>
     <div className="aw-w-head">
       <h2>Resume bank {bankWaiting.length ? <span className="aw-w-count is-wait">{bankWaiting.length} to look at</span> : null}</h2>
-      <Link to="/bank" className="aw-ghost aw-link-btn">Open bank</Link>
+      {bankWaiting.length ? <button type="button" className="aw-next" onClick={() => setBankOpen(true)}>Review</button> : <Link to="/bank" className="aw-ghost aw-link-btn">Open bank</Link>}
     </div>
-    <div className="aw-w-body aw-bank-list">
-      {board == null ? <p className="aw-empty">Loading…</p> : bankWaiting.length ? bankWaiting.map((p) => <BankProposal key={p.id} p={p} compact onDone={() => void load()} />)
-        : <p className="aw-empty">{bankDone.length ? `${bankDone.length} decided today. ` : ""}Nothing to look at. Ask Dots or Muse to work on your resume bullets: they ask you for missing numbers in their chat, and new wordings wait here until you use them.</p>}
+    <div className="aw-w-body aw-pk-w">
+      {board == null ? <p className="aw-empty">Loading…</p> : <>
+        <WSum pct={bankDone.length + bankWaiting.length ? (bankDone.length / (bankDone.length + bankWaiting.length)) * 100 : null}><b>{bankDone.length}</b> of {bankDone.length + bankWaiting.length} new wordings decided{bankWaiting.length ? " · nothing changes on a resume until you tap Use it" : ""}</WSum>
+        {bankWaiting.length ? <>
+          <WWait onClick={() => setBankOpen(true)} lead={<Marks agents={[...new Set(bankWaiting.map((p) => p.agent))]} />}
+            title={`${[...new Set(bankWaiting.map((p) => name(p.agent)))].join(" and ")} proposed ${bankWaiting.length} ${bankWaiting.length === 1 ? "wording" : "wordings"}`}
+            sub={<>{stamp(bankWaiting[0]!.createdAt, now)} · waiting for you</>}
+            faces={[...new Set(bankWaiting.map((p) => p.employer))].map((e) => <CompanyLogo key={e} company={e} size="sm" />)} />
+          <div className="aw-wl">
+            {bankWaiting.map((p) => (
+              <WLine key={p.id} onClick={() => setBankOpen(true)} tip={`Now: ${p.oldText}\n\nNew: ${p.text}\n\n${name(p.agent)}: ${p.why}`} lead={<CompanyLogo company={p.employer} size="sm" />}
+                title={<>{p.employer}<i className="aw-pl-tag">{p.acId}</i></>} sub={p.text} meta={<span className="aw-pk-fit">{p.oldScore != null ? `${p.oldScore} → ` : ""}{p.score}</span>} act="Review →" />
+            ))}
+          </div>
+        </> : <p className="aw-empty">{bankDone.length ? `${bankDone.length} decided today. ` : ""}Nothing to look at. Ask Dots or Muse to work on your resume bullets: they ask you for missing numbers in their chat, and new wordings wait here until you use them.</p>}
+      </>}
     </div>
       </>
     ),
@@ -798,50 +843,56 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
       <h2>Conversations {board ? <span className="aw-w-count">{board.conversations.week} this week</span> : null}</h2>
       <button type="button" className="aw-ghost" disabled={!board?.conversations.recent.length} onClick={() => setConvId(board?.conversations.recent[0]?.id ?? null)}>Search all</button>
     </div>
-    <div className="aw-filter aw-w-filter" role="group" aria-label="Show conversations">
-      {(["all", "user", "others"] as const).map((k) => <button key={k} type="button" aria-pressed={convKind === k} onClick={() => setConvKind(k)}>{KIND_LABEL[k]}</button>)}
-    </div>
-    <div className="aw-w-body">
-      {board == null ? <p className="aw-empty">Loading…</p> : convRows.length ? convRows.map((c) => (
-        <button key={c.id} type="button" className="aw-row aw-conv-wrow" onClick={() => setConvId(c.id)}>
-          <ConvIcon c={c} size={34} />
-          <span className="aw-row-main"><b className="aw-row-title">{c.title}</b><span className="aw-row-text">{c.summary}</span><i className="aw-row-meta">{convMeta(c, now)}</i></span>
-        </button>
-      )) : <p className="aw-empty">No conversations saved yet. Dots and Muse save each chat with you and each Gmail or LinkedIn thread here, word for word.</p>}
+    <div className="aw-w-body aw-pk-w">
+      {board == null ? <p className="aw-empty">Loading…</p> : <>
+        <WSum><b>{board.conversations.week}</b> saved this week · {board.conversations.recent.filter((c) => c.with === "user").length} with you, {board.conversations.recent.filter((c) => c.with === "others").length} on Gmail and LinkedIn</WSum>
+        <div className="aw-filter aw-wl-filter" role="group" aria-label="Show conversations">
+          {(["all", "user", "others"] as const).map((k) => <button key={k} type="button" aria-pressed={convKind === k} onClick={() => setConvKind(k)}>{KIND_LABEL[k]}</button>)}
+        </div>
+        <div className="aw-wl">
+          {convRows.length ? convRows.map((c) => (
+            <WLine key={c.id} onClick={() => setConvId(c.id)} tip={convMeta(c, now)} lead={<ConvIcon c={c} size={32} />} title={c.title} sub={c.summary} act="→" />
+          )) : <p className="aw-empty">No conversations saved yet. Dots and Muse save each chat with you and each Gmail or LinkedIn thread here, word for word.</p>}
+        </div>
+      </>}
     </div>
       </>
     ),
     waiting: (
       <>
-    <div className="aw-w-head"><h2>Waiting on them</h2><span className="aw-w-note">agents check for you</span></div>
-    <div className="aw-w-body aw-waiting-list">
-      {board?.waiting.length ? board.waiting.map((w) => {
-        const pct = Math.min(100, Math.round((w.elapsedHours / w.hours) * 100));
-        const label = w.channel === "gmail" ? `day ${Math.min(7, Math.floor(w.elapsedHours / 24) + 1)} of 7` : `${Math.round(w.elapsedHours)} of ${w.hours} h`;
-        return (
-          <button type="button" key={w.person.id + w.sentAt} className="aw-wait" onClick={() => setHistoryId(w.person.id)} title={`Everything with ${w.person.name}`}>
-            <Avatar person={w.person} size={32} />
-            <div>
-              <div className="aw-wait-top"><b>{w.person.name}</b><span>{label}</span></div>
-              <div className="aw-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${w.person.name}: ${label}`}><i style={{ width: `${pct}%`, background: pct > 80 ? "#fbbf24" : agentColor(w.agent) }} /></div>
-              <span className="aw-wait-sub">Sent {stamp(w.sentAt, now)} by {name(w.agent)} on {CHANNEL[w.channel]}</span>
-            </div>
-          </button>
-        );
-      }) : <p className="aw-empty">{board ? "Nobody yet. After a message goes out, its person waits here until they reply." : "…"}</p>}
+    <div className="aw-w-head"><h2>Waiting on them {board?.waiting.length ? <span className="aw-w-count">{board.waiting.length}</span> : null}</h2><span className="aw-w-note">agents check for you</span></div>
+    <div className="aw-w-body aw-pk-w">
+      {board == null ? <p className="aw-empty">…</p> : <>
+        <WSum><b>{board.waiting.length}</b> not replied yet · Dots and Muse follow up when the wait is up</WSum>
+        <div className="aw-wl">
+          {board.waiting.length ? board.waiting.map((w) => {
+            const pct = Math.min(100, Math.round((w.elapsedHours / w.hours) * 100));
+            const label = w.channel === "gmail" ? `day ${Math.min(7, Math.floor(w.elapsedHours / 24) + 1)} of 7` : `${Math.round(w.elapsedHours)} of ${w.hours} h`;
+            return (
+              <WLine key={w.person.id + w.sentAt} onClick={() => setHistoryId(w.person.id)} tip={`Everything with ${w.person.name}`} lead={<Avatar person={w.person} size={32} agent={w.agent} />}
+                title={w.person.name}
+                sub={<><span className="aw-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={`${w.person.name}: ${label}`}><i style={{ width: `${pct}%`, background: pct > 80 ? "#fbbf24" : agentColor(w.agent) }} /></span>Sent {stamp(w.sentAt, now)} by {name(w.agent)} on {CHANNEL[w.channel]}</>}
+                meta={label} />
+            );
+          }) : <p className="aw-empty">Nobody yet. After a message goes out, its person waits here until they reply.</p>}
+        </div>
+      </>}
     </div>
       </>
     ),
     people: (
       <>
-    <div className="aw-w-head"><h2>People this week</h2><span className="aw-w-note">click for everything</span></div>
-    <div className="aw-w-body aw-people">
-      {board?.peopleWeek.length ? board.peopleWeek.map(({ person, conversations, drafts }) => (
-        <button key={person.id} type="button" className="aw-person" onClick={() => setHistoryId(person.id)} title={`Everything with ${person.name}`}>
-          <Avatar person={person} size={34} />
-          <span><b>{person.name}</b><i>{[conversations ? `${conversations} ${conversations === 1 ? "conversation" : "conversations"}` : "", drafts ? `${drafts} ${drafts === 1 ? "draft" : "drafts"}` : ""].filter(Boolean).join(" · ")}</i></span>
-        </button>
-      )) : <p className="aw-empty">{board ? "Nobody this week yet." : "…"}</p>}
+    <div className="aw-w-head"><h2>People this week {board?.peopleWeek.length ? <span className="aw-w-count">{board.peopleWeek.length}</span> : null}</h2><span className="aw-w-note">click for everything</span></div>
+    <div className="aw-w-body aw-pk-w">
+      {board == null ? <p className="aw-empty">…</p> : <>
+        <WSum><b>{board.peopleWeek.length}</b> {board.peopleWeek.length === 1 ? "person" : "people"} · {board.peopleWeek.reduce((n, p) => n + p.conversations, 0)} conversations · {board.peopleWeek.reduce((n, p) => n + p.drafts, 0)} drafts</WSum>
+        <div className="aw-wl aw-wl-two">
+          {board.peopleWeek.length ? board.peopleWeek.map(({ person, conversations, drafts }) => (
+            <WLine key={person.id} onClick={() => setHistoryId(person.id)} tip={`Everything with ${person.name}`} lead={<Avatar person={person} size={32} />} title={person.name}
+              sub={[conversations ? `${conversations} ${conversations === 1 ? "conversation" : "conversations"}` : "", drafts ? `${drafts} ${drafts === 1 ? "draft" : "drafts"}` : ""].filter(Boolean).join(" · ")} act="→" />
+          )) : <p className="aw-empty">Nobody this week yet.</p>}
+        </div>
+      </>}
     </div>
       </>
     ),
@@ -855,19 +906,18 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
         </div>
       ) : null}
     </div>
-    <div className="aw-feed">
-      {activity.length ? activity.map((e) => {
-        // A person's row opens everything with them; a row with only a draft opens its card.
-        const go = e.person ? () => setHistoryId(e.person!.id) : e.draftId ? () => openDraft(e.draftId) : e.loopId ? () => navigate(`/loops?id=${encodeURIComponent(e.loopId!)}`) : null;
-        const Row = go ? "button" : "div";
-        return (
-          <Row key={e.id} className="aw-event" {...(go ? { type: "button" as const, onClick: go } : {})}>
-            {e.person ? <Avatar person={e.person} size={30} agent={e.agent} /> : <AgentMark agent={e.agent} size={30} />}
-            <span className="aw-event-text"><b style={{ color: agentColor(e.agent) }}>{name(e.agent)}</b> {e.text}</span>
-            <time dateTime={e.at}>{stamp(e.at, now)}</time>
-          </Row>
-        );
-      }) : <p className="aw-empty">{board ? "Nothing yet. When Dots or Muse log a reply, write a draft or save a conversation, it shows here." : "…"}</p>}
+    <div className="aw-w-body aw-pk-w aw-feed">
+      {board ? <WSum><b>{(board.saving ?? []).reduce((n, s) => n + s.callsToday, 0)}</b> tool calls today · {(board.saving ?? []).reduce((n, s) => n + s.savedToday, 0)} conversations saved</WSum> : null}
+      <div className="aw-wl">
+        {activity.length ? activity.map((e) => {
+          // A person's row opens everything with them; a row with only a draft opens its card.
+          const go = e.person ? () => setHistoryId(e.person!.id) : e.draftId ? () => openDraft(e.draftId) : e.loopId ? () => navigate(`/loops?id=${encodeURIComponent(e.loopId!)}`) : undefined;
+          return (
+            <WLine key={e.id} onClick={go} lead={e.person ? <Avatar person={e.person} size={30} agent={e.agent} /> : <AgentMark agent={e.agent} size={30} />}
+              title={<><b style={{ color: agentColor(e.agent) }}>{name(e.agent)}</b> {e.text}</>} sub={<time dateTime={e.at}>{stamp(e.at, now)}</time>} wrap />
+          );
+        }) : <p className="aw-empty">{board ? "Nothing yet. When Dots or Muse log a reply, write a draft or save a conversation, it shows here." : "…"}</p>}
+      </div>
     </div>
       </>
     ),
@@ -942,6 +992,20 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
         </Popup>
       ) : null}
       {picksOpen && picks ? <PicksDialog key={picks.pending?.id ?? picks.approved.at(-1)?.id ?? "none"} picks={picks} now={now} busy={busy.size > 0} onClose={() => setPicksOpen(false)} onDecide={(l, a, d) => void runPicks(l, a, d)} /> : null}
+      {bankOpen ? (
+        <Popup label="Resume bank" className="aw-pop-bank" onClose={() => setBankOpen(false)}>
+          <div className="aw-pk-pop">
+            <header className="aw-pk-top">
+              <div className="aw-pk-title"><h2>Resume bank</h2><p>{bankWaiting.length ? `${bankWaiting.length} new ${bankWaiting.length === 1 ? "wording" : "wordings"} waiting · the old one struck through, the new one under it` : "Nothing waiting"}</p></div>
+              <Link to="/bank" className="aw-ghost aw-link-btn">Open bank</Link>
+            </header>
+            <div className="aw-pk-scroll">
+              {bankWaiting.length ? <div className="aw-bank-grid">{bankWaiting.map((p) => <BankProposal key={p.id} p={p} onDone={() => void load()} />)}</div>
+                : <div className="aw-done"><div className="aw-done-check" aria-hidden="true">✓</div><b>All decided</b><p>New wordings from Dots and Muse wait here until you use them.</p></div>}
+            </div>
+          </div>
+        </Popup>
+      ) : null}
       {convId ? <ConversationDialog key={convId} id={convId} now={now} busy={busy} onClose={() => setConvId(null)} onPick={setConvId} onPerson={(pid) => { setConvId(null); setHistoryId(pid); }} onDraft={draftFromConversation} /> : null}
       {historyId ? <HistoryDialog key={historyId} id={historyId} onClose={() => setHistoryId(null)} onShowDraft={(id) => { setHistoryId(null); openDraft(id); }} onOpenConversation={(id) => { setHistoryId(null); setConvId(id); }} /> : null}
     </div>
