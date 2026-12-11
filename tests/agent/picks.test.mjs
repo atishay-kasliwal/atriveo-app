@@ -98,7 +98,12 @@ test("today's picks: list Today's jobs, pick with reasons, approve in chat or on
   const dots = await call('pick_todays_jobs', { picks: [{ job_id: LI(1), why: 'Backend, 88 fit, resume match 84' }, { job_id: LI(2), why: 'ML role posted today' }], skips: [{ job_id: LI(3), why: 'Senior Staff: too senior' }], note: 'Strong backend day.' });
   assert.deepEqual([dots.status, dots.picks, dots.skips], ['pending', 2, 1]);
   assert.match(dots.next, /Show the user the whole list in your chat/);
-  assert.equal((await call('list_todays_jobs', {})).jobs.find((j) => j.company === 'Initech').already, 'suggested to skip by Dots');
+  const waitingList = await call('list_todays_jobs', {});
+  assert.equal(waitingList.jobs.find((j) => j.company === 'Initech').already, 'suggested to skip in a waiting batch (Dots)');
+  // Batches: 10 every 3 hours. One was just made, so the next is due 3 hours after it.
+  assert.deepEqual([waitingList.batch.size, waitingList.batch.every_hours, waitingList.batch.due], [10, 3, false]);
+  assert.equal(Date.parse(waitingList.batch.next_due_at) - Date.parse(waitingList.batch.last_at), 3 * 3_600_000);
+  assert.match(waitingList.next, /next batch is due/);
   assert.deepEqual((await get('/agent-workflow/picks')).picks, [], 'nothing on Today before the user approves');
 
   // Muse's newer list replaces Dots's waiting one.
@@ -123,7 +128,10 @@ test("today's picks: list Today's jobs, pick with reasons, approve in chat or on
   assert.deepEqual(order.picks.map((p) => [p.id, p.agent, p.why]), [[LI(1), 'muse', 'Backend, top fit'], [LI(4), 'muse', 'AI Engineer, Easy Apply']]);
   assert.deepEqual(order.skips.map((s) => s.id), [LI(3)]);
   assert.ok(order.picks.every((p) => typeof p.url === 'string' && p.url.startsWith('https://')), 'each pick carries its posting, so Matching can show who picked it');
-  assert.equal((await call('list_todays_jobs', {})).jobs.find((j) => j.company === 'Northwind Labs').already, 'picked by Muse');
+  // An approved batch's jobs leave the list, so the next batch is new jobs.
+  const after = await call('list_todays_jobs', {});
+  assert.equal(after.jobs.some((j) => j.company === 'Northwind Labs'), false);
+  assert.ok(after.left_out_already_decided >= 2);
 
   // The page: applied picks show as applied; undo puts the list back, approve with a job unticked, skip a decided list: refused.
   await markJobApplied(db, LI(1));
@@ -155,4 +163,15 @@ test("today's picks: list Today's jobs, pick with reasons, approve in chat or on
   assert.equal((await call('check_picks', { pick_list_id: third.pick_list_id })).status, 'skipped');
   const logged = await db.collection('agent_calls').findOne({ tool: 'pick_todays_jobs', ok: true });
   assert.equal(logged.args.picksCount, 2); assert.equal('picks' in logged.args, false); assert.equal('note' in logged.args, false);
+
+  // History: today's batches newest first (the approved one and the one said no to; never a replaced one), each job
+  // marked applied, and the day's totals; an older day comes after it.
+  await db.collection('agent_picks').insertOne({ _id: 'pk_00000000000000aa', day: '2026-12-01', agent: 'dots', status: 'approved', picks: [{ id: 'old1', kind: 'linkedin', company: 'Old Co', title: 'Engineer', location: null, track: null, score: 70, url: null, why: 'Fit 70' }], skips: [], note: null, createdAt: '2026-12-01T15:00:00.000Z' });
+  const h = await get('/agent-workflow/picks/history');
+  assert.equal(h.ok, true);
+  const day0 = h.history[0];
+  assert.deepEqual(day0.lists.map((l) => l.status), ['skipped', 'approved']);
+  assert.deepEqual([day0.picked, day0.applied], [2, 1]);
+  assert.equal(day0.lists[1].picks.find((p) => p.id === LI(1)).applied, true);
+  assert.equal(h.history.some((d) => d.day === '2026-12-01'), new Date() - Date.parse('2026-12-01') < 14 * 86_400_000);
 });

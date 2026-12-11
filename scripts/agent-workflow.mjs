@@ -11,6 +11,7 @@
 //                                          POST /agent-workflow/decide    approve | skip | undo (one draft)
 //                                          GET  /agent-workflow/picks     today's approved picks and skips (Today's order)
 //                                          POST /agent-workflow/picks     approve | skip | undo (a list of picks: scripts/agent-picks.mjs)
+//                                          GET  /agent-workflow/picks/history  the last 14 days of batches, with what you applied to
 //                                          GET  /agent-workflow/bank      proposed bank wordings waiting, and decided today
 //                                          POST /agent-workflow/bank      use | skip (a proposed bank wording: scripts/agent-bank.mjs)
 //   Phone:                                 tickAgentDrafts() pushes each new draft once (push-events.mjs)
@@ -28,7 +29,7 @@ import { listReminders } from "./network-reminders.mjs";
 import { sameCompany } from "./network-jobs.mjs";
 import { loadAppliedRows } from "./applied-history.mjs";
 import { conversationDetail, conversationsAbout, conversationSummary, listConversations } from "./agent-conversations.mjs";
-import { decidePicks, picksBoard, todaysPicks } from "./agent-picks.mjs";
+import { decidePicks, picksBoard, picksHistory, todaysPicks } from "./agent-picks.mjs";
 import { bankBoard, decideBankProposal } from "./agent-bank.mjs";
 
 export const DRAFTS = "agent_drafts";
@@ -838,7 +839,7 @@ export async function ensureWorkflowIndexes(db) {
 
 /** GET /agent-workflow and POST /agent-workflow/decide (the console, behind the dashboard token). */
 export async function handleAgentWorkflow(req, res, url, opts = {}) {
-  if (!["/agent-workflow", "/agent-workflow/decide", "/agent-workflow/person", "/agent-workflow/conversations", "/agent-workflow/conversation", "/agent-workflow/picks", "/agent-workflow/bank"].includes(url.pathname)) return false;
+  if (!["/agent-workflow", "/agent-workflow/decide", "/agent-workflow/person", "/agent-workflow/conversations", "/agent-workflow/conversation", "/agent-workflow/picks", "/agent-workflow/picks/history", "/agent-workflow/bank"].includes(url.pathname)) return false;
   const send = (code, body) => { res.writeHead(code, { "Content-Type": "application/json", "Cache-Control": "no-store" }); res.end(JSON.stringify(body)); };
   try {
     if (!opts.withDb) throw new NetworkError("MONGO_URI not configured");
@@ -870,6 +871,10 @@ export async function handleAgentWorkflow(req, res, url, opts = {}) {
     }
     if (req.method === "GET" && url.pathname === "/agent-workflow/picks") {
       send(200, { ok: true, ...(await opts.withDb((db) => todaysPicks(db))) });
+      return true;
+    }
+    if (req.method === "GET" && url.pathname === "/agent-workflow/picks/history") {
+      send(200, { ok: true, ...(await opts.withDb((db) => picksHistory(db))) });
       return true;
     }
     if (req.method === "POST" && ["/agent-workflow/decide", "/agent-workflow/picks", "/agent-workflow/bank"].includes(url.pathname)) {

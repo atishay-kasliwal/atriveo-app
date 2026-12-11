@@ -13,8 +13,12 @@ import { AgentToolError } from "./agent-errors.mjs";
 import { reviewQueue } from "./applications-analytics.mjs";
 
 export const PICKS = "agent_picks";
-export const DEFAULT_GOAL = 15;          // picks to aim for: app_settings agent_workflow.dailyPicks (Today's goals are 10-25)
-const MAX_PICKS = 40, MAX_SKIPS = 60;
+export const DEFAULT_GOAL = 15;          // applications a day to aim for: app_settings agent_workflow.dailyPicks (Today's goals are 10-25)
+// Picks come in batches: about 10 jobs every 3 hours (2026-12-10, Atishay), each batch approved on its own. The agent's own
+// schedule runs it; Atriveo says when the next batch is due.
+export const BATCH_SIZE = 10, BATCH_HOURS = 3;
+const MAX_PICKS = BATCH_SIZE, MAX_SKIPS = 60, GOAL_MAX = 40;
+const HISTORY_DAYS = 14;
 const LIST_DEFAULT = 60, LIST_MAX = 150;
 const PICK_ID = /^pk_[a-f0-9]{16}$/;
 const TZ = "America/New_York";
@@ -56,11 +60,11 @@ export const PICK_TOOLS = [
   {
     name: "pick_todays_jobs",
     title: "Pick today's jobs (the user approves)",
-    description: "Propose which of today's jobs the user should apply to today, each with a short reason, and optionally which to skip, each with a reason. About the user's daily goal (list_todays_jobs). Nothing changes on Today until the user approves the list, on Atriveo or in your chat (record_picks_approval). A new list replaces one that is still waiting. You never apply to jobs.",
+    description: "Propose which of today's jobs the user should apply to today, each with a short reason, and optionally which to skip, each with a reason. A batch of up to 10, about every 3 hours (list_todays_jobs says when the next is due). Nothing changes on Today until the user approves the list, on Atriveo or in your chat (record_picks_approval). A new list replaces one that is still waiting. You never apply to jobs.",
     inputSchema: {
       type: "object",
       properties: {
-        picks: { type: "array", items: ITEM, minItems: 1, maxItems: MAX_PICKS, description: "The jobs to apply to today, best first." },
+        picks: { type: "array", items: ITEM, minItems: 1, maxItems: MAX_PICKS, description: "This batch: up to 10 jobs to apply to, best first." },
         skips: { type: "array", items: ITEM, maxItems: MAX_SKIPS, description: "Jobs that are clearly not worth it (wrong role, place or level), with why. Approved skips are only hidden on Today, never discarded." },
         note: str(500, { description: "One or two lines for the user about the list as a whole." }),
       },
@@ -98,10 +102,10 @@ export const PICK_TOOL_NAMES = new Set(PICK_TOOLS.map((t) => t.name));
 export const PICK_FLOW = {
   pick_todays_jobs: {
     title: "Pick today's jobs",
-    description: "The user asks you to pick today's jobs, or it is the start of the user's day.",
+    description: "Every 3 hours (your scheduled task), or when the user asks you to pick jobs: a batch of 10.",
     steps: [
-      "Call list_todays_jobs. It gives today's jobs in Today's order, the user's daily `goal`, and what is already picked.",
-      "Pick about `goal` jobs worth applying to today, best first, each with one short reason from what the list shows: fit, resume match, Resume Ready, location, how fresh, the role. Prefer jobs whose resume is ready. Never invent facts about a job.",
+      "Call list_todays_jobs. It gives today's jobs in Today's order without the ones an approved batch already decided, the user's daily `goal`, and `batch` (size 10, every 3 hours, when the next is due).",
+      "Pick 10 jobs worth applying to (fewer only if fewer are worth it), best first, each with one short reason from what the list shows: fit, resume match, Resume Ready, location, how fresh, the role. Prefer jobs whose resume is ready. Never invent facts about a job.",
       "Only for clear misfits (wrong role, place or level), suggest skips with a reason. Leave the rest alone.",
       "Call pick_todays_jobs.",
       "Show the user the whole list in your chat: company, title and why for each pick, then the skips. If the user says yes (perhaps without some), call record_picks_approval with the user's reply word for word and the job_ids they removed. Otherwise the user approves on Atriveo.",
@@ -160,7 +164,7 @@ const itemOf = (j, why) => ({ id: j.id, kind: j.kind, company: j.company, title:
 export async function picksSettings(db) {
   const doc = (await db.collection("app_settings").findOne({ _id: "agent_workflow" })) ?? {};
   const n = Number(doc.dailyPicks);
-  return { goal: Number.isInteger(n) && n >= 1 && n <= MAX_PICKS ? n : DEFAULT_GOAL };
+  return { goal: Number.isInteger(n) && n >= 1 && n <= GOAL_MAX ? n : DEFAULT_GOAL };
 }
 
 /** Lists of today (New York): what is picked or skipped already, and by which list. */
@@ -168,6 +172,12 @@ async function todaysLists(db, now) {
   return db.collection(PICKS).find({ day: nyDay(now), status: { $in: ["pending", "approved"] } }).sort({ createdAt: 1 }).toArray();
 }
 const kept = (list) => { const drop = new Set(list.dropped ?? []); return { picks: list.picks.filter((p) => !drop.has(p.id)), skips: list.skips.filter((s) => !drop.has(s.id)) }; };
+/** The batch rhythm: when the last batch was made today, when the next is due (3 hours later), and whether it is due now. */
+function batchOf(lists, now) {
+  const last = lists.map((l) => l.createdAt).sort().at(-1) ?? null;
+  const next = last ? new Date(Date.parse(last) + BATCH_HOURS * 3_600_000).toISOString() : null;
+  return { lastAt: last, nextAt: next, due: !next || Date.parse(next) <= +now };
+}
 
 // ─── Running a tool ─────────────────────────────────────────────────────────
 
@@ -194,21 +204,27 @@ export async function ensurePickIndexes(db) {
 async function run(db, name, args, agent, now) {
   if (name === "list_todays_jobs") {
     const [all, lists, { goal }] = await Promise.all([todaysJobs(db, { now }), todaysLists(db, now), picksSettings(db)]);
-    const state = new Map();
+    // Jobs an approved batch already picked or skipped today are left out, so each batch is new jobs; a batch still
+    // waiting for the user marks its jobs (a new batch replaces it).
+    const state = new Map(), decided = new Set();
     for (const l of lists) {
       const k = kept(l), who = displayAgent(l.agent);
-      for (const p of k.picks) state.set(p.id, `${l.status === "approved" ? "picked" : "in a list waiting for the user"} by ${who}`);
-      for (const s of k.skips) state.set(s.id, `${l.status === "approved" ? "skipped" : "suggested to skip"} by ${who}`);
+      for (const p of k.picks) l.status === "approved" ? decided.add(p.id) : state.set(p.id, `in a batch waiting for the user (${who})`);
+      for (const s of k.skips) l.status === "approved" ? decided.add(s.id) : state.set(s.id, `suggested to skip in a waiting batch (${who})`);
     }
     const words = clean(args.query, 120).toLowerCase().split(" ").filter(Boolean);
-    const found = all.filter((j) => (!args.track || j.track === args.track) && words.every((w) => `${j.company} ${j.title}`.toLowerCase().includes(w)));
+    const found = all.filter((j) => !decided.has(j.id) && (!args.track || j.track === args.track) && words.every((w) => `${j.company} ${j.title}`.toLowerCase().includes(w)));
     const shown = await addDetails(db, found.slice(0, args.limit ?? LIST_DEFAULT), now);
     const approved = lists.filter((l) => l.status === "approved").reduce((n, l) => n + kept(l).picks.length, 0);
+    const batch = batchOf(lists, now);
     return {
-      day: nyDay(now), goal, total_on_today: all.length, matching: found.length, picked_today: approved,
+      day: nyDay(now), goal, total_on_today: all.length, matching: found.length, picked_today: approved, left_out_already_decided: decided.size,
+      batch: { size: BATCH_SIZE, every_hours: BATCH_HOURS, last_at: batch.lastAt, next_due_at: batch.nextAt, due: batch.due },
       jobs: shown.map((j) => jobOut(j, state.get(j.id))),
       ...(found.length > shown.length ? { more: `${found.length - shown.length} more match; raise limit or filter by track or query.` } : {}),
-      next: `Pick about ${Math.max(0, goal - approved)} with pick_todays_jobs, each with a short reason. Show the user the list in your chat.`,
+      next: batch.due
+        ? `Pick ${BATCH_SIZE} with pick_todays_jobs, best first, each with a short reason. Show the user the batch in your chat.`
+        : `The next batch is due at ${batch.nextAt}. Pick now only if the user asked; otherwise wait for your next scheduled run.`,
     };
   }
 
@@ -324,8 +340,32 @@ export async function picksBoard(db, { now = new Date() } = {}) {
       goal, day: nyDay(now), pending: pending ? withApplied(consoleList(pending)) : null,
       approved: approved.map((l) => withApplied(consoleList(l))),
       today: picks.map(mark),
+      batch: { size: BATCH_SIZE, hours: BATCH_HOURS, ...batchOf(lists, now) },
       skipped: approved.reduce((n, l) => n + kept(l).skips.length, 0),
     },
+  };
+}
+
+/**
+ * The last 14 days of picks, newest first (the pop-up's History): each day's batches (approved, said no to, or still
+ * waiting; never the replaced ones), each job marked applied and when, and the day's totals.
+ */
+export async function picksHistory(db, { now = new Date(), days = HISTORY_DAYS } = {}) {
+  const since = nyDay(new Date(+now - (days - 1) * 86_400_000));
+  const lists = await db.collection(PICKS).find({ day: { $gte: since }, status: { $in: ["pending", "approved", "skipped"] } }).sort({ createdAt: -1 }).limit(days * 12).toArray();
+  const done = await appliedOf(db, lists.flatMap((l) => [...l.picks, ...l.skips]));
+  const mark = (x) => ({ ...x, applied: done.has(x.id), appliedAt: done.get(x.id) ?? null });
+  const byDay = new Map();
+  for (const l of lists) {
+    const c = consoleList(l), out = { ...c, picks: c.picks.map(mark), skips: c.skips.map(mark) };
+    if (!byDay.has(l.day)) byDay.set(l.day, []);
+    byDay.get(l.day).push(out);
+  }
+  return {
+    history: [...byDay.entries()].map(([day, ls]) => {
+      const live = ls.filter((l) => l.status === "approved").flatMap((l) => l.picks.filter((p) => !p.removed));
+      return { day, lists: ls, picked: live.length, applied: live.filter((p) => p.applied).length };
+    }),
   };
 }
 

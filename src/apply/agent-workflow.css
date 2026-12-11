@@ -325,7 +325,7 @@ button.aw-wait:hover { background: var(--accent-bg); }
 .aw-pick-row.is-applied .aw-pick-tick { background: #4ade80; border-color: #4ade80; }
 .aw-pick-row.is-applied b { text-decoration: line-through; text-decoration-color: var(--muted-fg); }
 .aw-chip.is-done { background: #0d2a17; color: #4ade80; }
-.aw-pop-picks { width: min(980px, calc(100vw - 48px)); }
+.aw-pop-picks { width: min(1180px, calc(100vw - 48px)); }
 .aw-picks { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 18px 20px 20px; gap: 14px; }
 .aw-picks-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding-right: 48px; }
 .aw-picks-head h2 { margin: 0 0 4px; font-size: 18px; }
@@ -395,3 +395,101 @@ button.aw-wait:hover { background: var(--accent-bg); }
 /* Resume bank box: the proposals side by side when there is room. */
 .aw-bank-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; align-content: start; padding: 0 12px 12px; }
 .aw-bank-list > .aw-empty { grid-column: 1 / -1; padding: 4px 4px 14px; }
+
+/* ── Picks (box and pop-up): batches of about 10 jobs every 3 hours; a job opens Matching; applied ones are done. ── */
+.aw-pk-w { display: flex; flex-direction: column; gap: 6px; padding: 0 12px 12px; }
+.aw-pk-goal { display: grid; gap: 6px; padding: 2px 2px 6px; }
+.aw-pk-meter { position: relative; display: block; height: 6px; border-radius: 99px; background: color-mix(in srgb, var(--foreground) 8%, transparent); overflow: hidden; }
+.aw-pk-meter i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: #4ade80; }
+.aw-pk-goal-text { font-size: 12px; color: var(--muted-fg); }
+.aw-pk-goal-text b { color: var(--foreground); font-weight: 600; }
+.aw-pk-wait { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid color-mix(in srgb, #facc15 40%, var(--border-col)); border-radius: 12px; background: color-mix(in srgb, #facc15 6%, transparent); color: var(--foreground); font: inherit; text-align: left; cursor: pointer; }
+.aw-pk-wait:hover { background: color-mix(in srgb, #facc15 10%, transparent); }
+.aw-pk-wait-text { display: grid; min-width: 0; }
+.aw-pk-wait-text b { font-size: 14px; }
+.aw-pk-wait-text span { font-size: 12px; color: var(--muted-fg); }
+.aw-pk-logos { display: flex; align-items: center; }
+.aw-pk-logos > * { margin-left: -6px; box-shadow: 0 0 0 2px var(--card-bg); }
+.aw-pk-logos i { margin-left: 4px; font-style: normal; font-size: 12px; color: var(--muted-fg); box-shadow: none; }
+/* One job on a line: logo, company and title, fit, then Apply → (a link to Matching) or ✓ Applied. */
+.aw-pl { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 10px; color: var(--foreground); text-decoration: none; }
+.aw-w a.aw-pl, .aw-pop a.aw-pl { color: var(--foreground); text-decoration: none; }
+.aw-pl.is-link:hover { background: color-mix(in srgb, var(--foreground) 5%, transparent); }
+.aw-pl.is-link:hover .aw-pl-state { color: #4ade80; }
+.aw-pl-id { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.aw-pl-id b { flex: none; font-size: 14px; font-weight: 600; }
+.aw-pl-id span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--muted-fg); }
+.aw-pl-state { font-size: 12px; color: var(--muted-fg); white-space: nowrap; }
+.aw-pl-state.is-done { color: #4ade80; }
+.aw-pl.is-applied .aw-pl-id { opacity: .55; }
+.aw-pl.is-stack .aw-pl-id { display: grid; gap: 1px; }
+.aw-pl.is-stack .aw-pl-id b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aw-pk-fit { min-width: 30px; padding: 2px 6px; border-radius: 7px; background: color-mix(in srgb, var(--foreground) 7%, transparent); font: 600 12px "Geist Mono", ui-monospace, monospace; text-align: center; }
+.aw-pk-donebar { display: flex; align-items: center; gap: 8px; margin-top: 2px; padding: 8px; border: 0; border-top: 1px solid var(--border-col); background: none; color: var(--muted-fg); font: inherit; font-size: 13px; cursor: pointer; text-align: left; }
+.aw-pk-donebar:hover { color: var(--foreground); }
+.aw-pk-tick { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #4ade80; color: #052e16; font-size: 11px; font-weight: 700; }
+
+/* The pop-up: a header with the day's progress and three tabs, then the batch as equal cards. */
+.aw-pk-pop { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.aw-pk-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 18px 64px 14px 22px; border-bottom: 1px solid var(--border-col); }
+.aw-pk-title h2 { margin: 0; font-size: 20px; }
+.aw-pk-title p { margin: 2px 0 0; font-size: 13px; color: var(--muted-fg); }
+.aw-pk-tabs { display: flex; gap: 2px; padding: 3px; border-radius: 11px; background: color-mix(in srgb, var(--foreground) 6%, transparent); }
+.aw-pk-tabs button { padding: 6px 14px; border: 0; border-radius: 8px; background: none; color: var(--muted-fg); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+.aw-pk-tabs button.is-on { background: var(--card-bg); color: var(--foreground); box-shadow: 0 0 0 1px var(--border-col); }
+.aw-pk-bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 14px 22px; border-bottom: 1px solid var(--border-col); }
+.aw-pk-bar-text { display: grid; min-width: 0; }
+.aw-pk-bar-text b { font-size: 15px; }
+.aw-pk-bar-text span { font-size: 13px; color: var(--muted-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aw-pk-actions { display: flex; align-items: center; gap: 8px; }
+.aw-pk-scroll { flex: 1; min-height: 0; overflow: auto; padding: 16px 22px 22px; }
+.aw-pk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; }
+.aw-pc { display: grid; grid-template-rows: auto auto 1fr auto; align-content: start; gap: 10px; padding: 14px; border: 1px solid var(--border-col); border-radius: 14px; background: var(--background); min-width: 0; }
+.aw-pc:hover { border-color: color-mix(in srgb, var(--foreground) 22%, var(--border-col)); }
+.aw-pc.is-off { opacity: .45; }
+.aw-pc.is-applied { background: transparent; }
+.aw-pc.is-applied .aw-pc-head, .aw-pc.is-applied .aw-pc-why, .aw-pc.is-applied .aw-pc-meta { opacity: .55; }
+.aw-pc-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.aw-pc-id { display: grid; min-width: 0; }
+.aw-pc-id b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aw-pc-id span { font-size: 13px; color: var(--muted-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aw-pc-fit { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; border: 2px solid #4ade80; font: 700 13px "Geist Mono", ui-monospace, monospace; }
+.aw-pc-why { margin: 0; padding-left: 10px; border-left: 3px solid var(--agent, var(--border-col)); font-size: 13px; line-height: 1.45; }
+.aw-pc-meta { margin: 0; font-size: 12px; color: var(--muted-fg); }
+.aw-pc-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 10px; border-top: 1px solid var(--border-col); }
+.aw-pop a.aw-pc-apply, .aw-pc-apply { display: inline-flex; align-items: center; min-height: 34px; padding: 0 14px; border-radius: 9px; background: var(--foreground); color: var(--background); font-size: 13px; font-weight: 600; text-decoration: none; }
+.aw-pc-apply:hover { filter: brightness(.92); }
+.aw-pc-toggle { min-height: 34px; padding: 0 12px; border: 1px solid var(--border-col); border-radius: 9px; background: none; color: var(--muted-fg); font: inherit; font-size: 13px; cursor: pointer; }
+.aw-pc-toggle.is-on { border-color: color-mix(in srgb, #4ade80 55%, var(--border-col)); background: color-mix(in srgb, #4ade80 10%, transparent); color: #4ade80; font-weight: 600; }
+.aw-pc-done { color: #4ade80; font-size: 13px; font-weight: 600; }
+.aw-pc-muted { color: var(--muted-fg); font-size: 13px; }
+.aw-pop a.aw-pc-posting, .aw-pc-posting { font-size: 12px; color: var(--muted-fg); text-decoration: none; }
+.aw-pop a.aw-pc-posting:hover { color: var(--foreground); }
+.aw-pk-skips { margin-top: 16px; border: 1px solid var(--border-col); border-radius: 12px; padding: 10px 14px; }
+.aw-pk-skips summary { cursor: pointer; font-size: 14px; font-weight: 600; }
+.aw-pk-skips summary span { margin-left: 8px; font-weight: 400; font-size: 12px; color: var(--muted-fg); }
+.aw-pk-skips ul { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.aw-pk-skips li { display: flex; align-items: baseline; gap: 8px; font-size: 13px; }
+.aw-pk-skips li span { color: var(--muted-fg); }
+.aw-pk-skips li em { margin-left: auto; font-style: normal; color: var(--muted-fg); font-size: 12px; }
+.aw-pk-skips li.is-off { opacity: .45; }
+.aw-pk-day { margin-bottom: 16px; }
+.aw-pk-day h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+.aw-pk-chip { padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 600; background: color-mix(in srgb, var(--foreground) 8%, transparent); color: var(--muted-fg); }
+.aw-pk-chip.is-approved { background: #0d2a17; color: #4ade80; }
+.aw-pk-chip.is-pending { background: color-mix(in srgb, #facc15 14%, transparent); color: #facc15; }
+.aw-pk-count { margin-left: auto; font-size: 12px; font-weight: 500; color: #4ade80; }
+.aw-pl-list { display: grid; gap: 2px; border: 1px solid var(--border-col); border-radius: 12px; padding: 4px; }
+.aw-pk-hday { border-bottom: 1px solid var(--border-col); padding: 10px 0; }
+.aw-pk-hday summary { display: grid; grid-template-columns: 120px minmax(80px, 240px) auto; align-items: center; gap: 14px; cursor: pointer; font-size: 14px; list-style: none; }
+.aw-pk-hday summary::-webkit-details-marker { display: none; }
+.aw-pk-hday summary > span:last-child { font-size: 13px; color: var(--muted-fg); }
+.aw-pk-hday[open] summary { margin-bottom: 12px; }
+@media (max-width: 760px) {
+  .aw-pk-top { flex-direction: column; align-items: stretch; padding: 16px 56px 12px 16px; }
+  .aw-pk-bar { grid-template-columns: auto minmax(0, 1fr); padding: 12px 16px; }
+  .aw-pk-actions { grid-column: 1 / -1; justify-content: flex-end; }
+  .aw-pk-scroll { padding: 12px 16px 18px; }
+  .aw-pk-grid { grid-template-columns: 1fr; }
+  .aw-pk-hday summary { grid-template-columns: 1fr; gap: 6px; }
+}

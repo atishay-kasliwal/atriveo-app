@@ -53,7 +53,11 @@ export interface WfPickList {
 export interface WfPicks {
   goal: number; day: string; pending: WfPickList | null; approved: WfPickList[];
   today: (WfPickItem & { agent: string; listId: string; applied: boolean; appliedAt: string | null })[]; skipped: number;
+  /** Batches: about `size` jobs every `hours` hours; when the last came today and when the next is due. */
+  batch?: { size: number; hours: number; lastAt: string | null; nextAt: string | null; due: boolean };
 }
+/** One day of picks (the pop-up's Today and History): its batches newest first, and what you applied to. */
+export interface WfPicksDay { day: string; lists: WfPickList[]; picked: number; applied: number }
 export interface WfBoard {
   now: string; drafts: WfDraft[]; waiting: WfWaiting[]; activity: WfEvent[]; agents: WfAgent[]; gmail: { connected: boolean; from: string };
   conversations: { week: number; recent: WfConvRow[] }; peopleWeek: { person: WfPerson; conversations: number; drafts: number }[]; saving: WfSaving[];
@@ -99,6 +103,7 @@ export async function decidePicks(id: string, action: "approve" | "skip" | "undo
 }
 /** Today's order: approved picks (first on Today, with their reason) and approved skips (hidden behind a switch). */
 export interface TodayPick { id: string; url: string | null; agent: string; why: string }
+export const loadPicksHistory = () => getJson<{ history: WfPicksDay[] } & ApiBody>("/agent-workflow/picks/history");
 export const loadTodaysPicks = () => getJson<{ day: string; picks: TodayPick[]; skips: TodayPick[] } & ApiBody>("/agent-workflow/picks");
 /** Where a pick opens: Matching on that job, with its resume and Apply (null without a posting link). */
 export const matchingHref = (x: { url: string | null }) => (x.url ? `/job-matching?job=${encodeURIComponent(x.url)}&from=picks` : null);

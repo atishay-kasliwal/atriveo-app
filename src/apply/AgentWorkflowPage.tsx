@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { dayGroup, decide, decidePicks, matchingHref, listConversations, loadBoard, loadConversation, loadHistory, stamp, type WfBoard, type WfConvRow, type WfConversation, type WfDraft, type WfHistory, type WfPerson, type WfPickItem, type WfPickList, type WfPicks } from "./agentWorkflow";
+import { dayGroup, decide, decidePicks, loadPicksHistory, matchingHref, listConversations, loadBoard, loadConversation, loadHistory, stamp, type WfBoard, type WfConvRow, type WfConversation, type WfDraft, type WfHistory, type WfPerson, type WfPickItem, type WfPickList, type WfPicks, type WfPicksDay } from "./agentWorkflow";
 import { Link, useNavigate } from "react-router-dom";
 import { listLoops, loopDone, loopNotDone, type Loop } from "./loops";
 import { imageUrl, PALETTE } from "./network";
 import { AgentMark } from "./AgentMark";
+import CompanyLogo from "../components/CompanyLogo";
 import { agentColor, hash } from "./agentColors";
 import BankProposal from "./BankProposal";
 import "./agent-workflow.css";
@@ -379,70 +380,152 @@ function ConversationDialog({ id, now, onClose, onPick, onPerson, onDraft, busy 
   );
 }
 
+type PicksTab = "batch" | "today" | "history";
+const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" });
+const decidedWords = (l: WfPickList) => l.status === "approved" ? (l.approvedVia === "chat" ? `Approved in ${name(l.agent)}'s chat` : "Approved") : l.status === "skipped" ? "You said no" : "Waiting for you";
+
+/** One picked job as a card: logo, company and title, fit, the agent's reason, and what you can do with it now. */
+function PickCard({ x, agent, mode, on, now, onToggle }: {
+  x: WfPickItem; agent: string; mode: "review" | "approved"; on: boolean; now: Date; onToggle?: () => void;
+}) {
+  const href = mode === "approved" && !x.applied && !x.removed ? matchingHref(x) : null;
+  return (
+    <article className={`aw-pc ${x.applied ? "is-applied" : ""} ${on ? "" : "is-off"}`} aria-label={`${x.company}, ${x.title}`}>
+      <div className="aw-pc-head">
+        <CompanyLogo company={x.company} size="md" />
+        <span className="aw-pc-id"><b>{x.company}</b><span>{x.title}</span></span>
+        {x.score != null ? <span className="aw-pc-fit" title="Bank fit">{x.score}</span> : null}
+      </div>
+      <p className="aw-pc-why" style={{ "--agent": agentColor(agent) } as CSSProperties}>{x.why}</p>
+      <p className="aw-pc-meta">{[x.stage, x.location].filter(Boolean).join(" · ")}</p>
+      <div className="aw-pc-foot">
+        {x.applied ? <span className="aw-pc-done">✓ Applied{x.appliedAt ? ` · ${stamp(x.appliedAt, now)}` : ""}</span>
+          : mode === "review" ? <button type="button" className={`aw-pc-toggle ${on ? "is-on" : ""}`} aria-pressed={on} onClick={onToggle}>{on ? "✓ In this batch" : "Left out"}</button>
+          : x.removed ? <span className="aw-pc-muted">You left it out</span>
+          : href ? <Link to={href} className="aw-pc-apply">Apply in Matching →</Link> : <span className="aw-pc-muted">No posting link</span>}
+        {x.url ? <a className="aw-pc-posting" href={x.url} target="_blank" rel="noreferrer" aria-label={`${x.company} posting`}>Posting ↗</a> : null}
+      </div>
+    </article>
+  );
+}
+
+/** A compact row for Today and History: logo, company and title, and applied or a link to apply. */
+function PickLine({ x, live }: { x: WfPickItem; live: boolean }) {
+  const href = live && !x.applied && !x.removed ? matchingHref(x) : null;
+  const inner = <>
+    <CompanyLogo company={x.company} size="sm" />
+    <span className="aw-pl-id"><b>{x.company}</b><span>{x.title}</span></span>
+    <span className={`aw-pl-state ${x.applied ? "is-done" : ""}`}>{x.applied ? `✓ Applied${x.appliedAt ? ` · ${fmtTime(x.appliedAt)}` : ""}` : x.removed ? "Left out" : href ? "Apply →" : "Not applied"}</span>
+  </>;
+  return href ? <Link to={href} className="aw-pl is-link" title={x.why}>{inner}</Link> : <div className={`aw-pl ${x.applied ? "is-applied" : ""}`} title={x.why}>{inner}</div>;
+}
+
 /**
- * Today's picks: the agent's list for today, each job with its reason. Untick a job to leave it out; Approve puts the picks
- * first on Today and hides the skips there (never discards them). "Not today" says no to the whole list. Undo works today.
+ * Picks (docs/agent-workflow.md#todays-picks): Dots or Muse pick about 10 jobs every 3 hours. Batch is the one waiting
+ * (tick off what you don't want, then Approve) or the latest approved, as cards that open Matching to apply. Today is
+ * every batch of today; History the last 14 days, with what you applied to. Applied jobs are done: greyed, a green tick.
  */
 function PicksDialog({ picks, now, busy, onClose, onDecide }: {
   picks: WfPicks; now: Date; busy: boolean; onClose: () => void; onDecide: (list: WfPickList, action: "approve" | "skip" | "undo", drop: string[]) => void;
 }) {
   const list = picks.pending ?? picks.approved.at(-1) ?? null;
+  const [tab, setTab] = useState<PicksTab>("batch");
   const [drop, setDrop] = useState<Set<string>>(() => new Set());
+  const [history, setHistory] = useState<WfPicksDay[] | null>(null);
+  const [historyError, setHistoryError] = useState("");
+  useEffect(() => { loadPicksHistory().then((r) => setHistory(r.history), (e) => setHistoryError(e instanceof Error ? e.message : "Couldn't load the history.")); }, []);
   const open = list?.status === "pending";
   const toggle = (id: string) => setDrop((d) => { const n = new Set(d); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const kept = (items: WfPickItem[]) => items.filter((x) => (open ? !drop.has(x.id) : !x.removed)).length;
-  const appliedOf = (x: WfPickItem) => { const t = picks.today.find((p) => p.id === x.id); return { applied: !!(x.applied ?? t?.applied), at: x.appliedAt ?? t?.appliedAt ?? null }; };
-  // A pick opens Matching on that job (its resume, fit and Apply). Once applied it is done: no box to tick, greyed, last.
-  const row = (x: WfPickItem, i: number | null, skip: boolean) => {
-    const on = open ? !drop.has(x.id) : !x.removed;
-    const { applied, at } = appliedOf(x);
-    const href = !skip && !applied ? matchingHref(x) : null;
-    const main = <>
-      <span className="aw-pick-top"><b>{x.company}</b><span>{x.title}</span>{x.stage && !applied ? <span className="aw-chip">{x.stage}</span> : null}{applied ? <span className="aw-chip is-done">Applied{at ? ` · ${stamp(at, now)}` : ""}</span> : null}{!open && x.removed ? <span className="aw-chip">You left it out</span> : null}</span>
-      <span className="aw-pick-why">{x.why}</span>
-      <span className="aw-pick-meta">{[x.location, x.score != null ? `fit ${x.score}` : ""].filter(Boolean).join(" · ")}{href ? <span className="aw-pick-go"> · Open in Matching →</span> : null}</span>
-    </>;
-    return (
-      <li key={x.id} className={`aw-pick ${on ? "" : "is-off"} ${skip ? "is-skip" : ""} ${applied ? "is-applied" : ""}`}>
-        {applied ? <span className="aw-pick-mark is-done" aria-label="Applied">✓</span> : open ? <input type="checkbox" checked={on} onChange={() => toggle(x.id)} aria-label={`${skip ? "Hide" : "Pick"} ${x.company}, ${x.title}`} /> : <span className="aw-pick-mark" aria-hidden="true">{on ? "•" : "–"}</span>}
-        {i != null ? <span className="aw-pick-n">{i + 1}</span> : null}
-        {href ? <Link to={href} className="aw-pick-main aw-pick-link" title="Open in Matching: the resume, the fit and Apply">{main}</Link> : <span className="aw-pick-main">{main}</span>}
-        {x.url ? <a className="aw-pick-posting" href={x.url} target="_blank" rel="noreferrer" aria-label={`${x.company} posting`}>posting ↗</a> : null}
-      </li>
-    );
-  };
-  /** Applied ones last, each keeping its number. */
-  const ordered = (items: WfPickItem[]) => items.map((x, i) => ({ x, i })).sort((a, b) => Number(appliedOf(a.x).applied) - Number(appliedOf(b.x).applied));
-  const appliedCount = (items: WfPickItem[]) => items.filter((x) => appliedOf(x).applied).length;
+  const toApply = list ? list.picks.filter((x) => !drop.has(x.id) && !x.applied).length : 0;
+  const ordered = list ? [...list.picks].sort((a, b) => Number(!!a.applied) - Number(!!b.applied)) : [];
+  const appliedToday = picks.today.filter((p) => p.applied).length;
+  const todayLists = history?.find((d) => d.day === picks.day)?.lists ?? [];
+  const pastDays = (history ?? []).filter((d) => d.day !== picks.day);
+  const next = picks.batch?.nextAt && !picks.batch.due ? fmtTime(picks.batch.nextAt) : null;
   return (
-    <Popup label="Today's picks" className="aw-pop-picks" onClose={onClose}>
-      <div className="aw-picks">
-        <div className="aw-picks-head">
-          <div>
-            <h2>Today's picks</h2>
-            {list ? <p><AgentMark agent={list.agent} size={18} /> {name(list.agent)} picked {list.picks.length} for {day(list.createdAt)}{list.skips.length ? ` and suggests skipping ${list.skips.length}` : ""} · {stamp(list.createdAt, now)} · your goal is {picks.goal}</p> : <p>No picks yet.</p>}
-            {list?.note ? <p className="aw-picks-note">“{list.note}”</p> : null}
+    <Popup label="Picks" className="aw-pop-picks" onClose={onClose}>
+      <div className="aw-pk-pop">
+        <header className="aw-pk-top">
+          <div className="aw-pk-title">
+            <h2>Picks</h2>
+            <p>{appliedToday} of {picks.goal} applied today{next ? ` · next batch around ${next}` : picks.batch ? " · a new batch is due" : ""}</p>
           </div>
-          {list ? (
-            <div className="aw-center-actions">
+          <div className="aw-pk-tabs" role="tablist" aria-label="Picks">
+            {(["batch", "today", "history"] as PicksTab[]).map((t) => (
+              <button key={t} type="button" role="tab" aria-selected={tab === t} className={tab === t ? "is-on" : ""} onClick={() => setTab(t)}>
+                {t === "batch" ? (open ? `Waiting · ${list!.picks.length}` : "Latest batch") : t === "today" ? `Today · ${picks.today.length}` : "History"}
+              </button>
+            ))}
+          </div>
+        </header>
+
+        {tab === "batch" ? (list ? <>
+          <div className="aw-pk-bar">
+            <AgentMark agent={list.agent} size={22} />
+            <div className="aw-pk-bar-text">
+              <b>{name(list.agent)} picked {list.picks.length}{list.skips.length ? ` · suggests skipping ${list.skips.length}` : ""}</b>
+              <span>{stamp(list.createdAt, now)}{list.note ? ` · “${list.note}”` : ""}</span>
+            </div>
+            <div className="aw-pk-actions">
               {open ? <>
-                <button type="button" className="aw-ghost" disabled={busy} onClick={() => onDecide(list, "skip", [])}>Not today</button>
-                <button type="button" className="aw-approve" disabled={busy || kept(list.picks) === 0} onClick={() => onDecide(list, "approve", [...drop])}>Approve {kept(list.picks)} {kept(list.picks) === 1 ? "pick" : "picks"}</button>
+                <button type="button" className="aw-ghost" disabled={busy} onClick={() => onDecide(list, "skip", [])}>Not now</button>
+                <button type="button" className="aw-approve" disabled={busy || toApply === 0} onClick={() => onDecide(list, "approve", [...drop])}>Approve {toApply}</button>
               </> : <>
-                <span className="aw-picks-state">{list.status === "approved" ? (list.approvedVia === "chat" ? `Approved in ${name(list.agent)}'s chat${list.userWords ? `: “${list.userWords}”` : ""}` : "Approved") : "You said no to this list"} · {list.decidedAt ? stamp(list.decidedAt, now) : ""}</span>
+                <span className="aw-picks-state">{decidedWords(list)}{list.userWords ? `: “${list.userWords}”` : ""}{list.decidedAt ? ` · ${stamp(list.decidedAt, now)}` : ""}</span>
                 <button type="button" className="aw-ghost" disabled={busy || list.day !== picks.day} onClick={() => onDecide(list, "undo", [])}>Undo</button>
               </>}
             </div>
-          ) : null}
-        </div>
-        {list ? (
-          <div className="aw-picks-body">
-            <section aria-label="Picks"><h3>Apply today <span className="aw-w-count">{kept(list.picks)} of {list.picks.length}</span>{appliedCount(list.picks) ? <span className="aw-w-count is-done">{appliedCount(list.picks)} applied</span> : null}</h3><ol className="aw-pick-list">{ordered(list.picks).map(({ x, i }) => row(x, i, false))}</ol></section>
-            {list.skips.length ? <section aria-label="Suggested skips"><h3>Hide on Today <span className="aw-w-count">{kept(list.skips)} of {list.skips.length}</span></h3><p className="aw-picks-hint">Approved skips only move behind “Skipped by {name(list.agent)}” on Today. Nothing is discarded.</p><ul className="aw-pick-list">{list.skips.map((x) => row(x, null, true))}</ul></section> : null}
           </div>
-        ) : (
-          <div className="aw-done"><div className="aw-done-check" aria-hidden="true">✓</div><b>Nothing picked yet</b><p>Ask Dots or Muse to pick today's jobs. You approve the list here or in their chat, then the picks come first on Today.</p></div>
-        )}
+          <div className="aw-pk-scroll">
+            <div className="aw-pk-grid">
+              {ordered.map((x) => <PickCard key={x.id} x={x} agent={list.agent} mode={open ? "review" : "approved"} on={open ? !drop.has(x.id) : !x.removed} now={now} onToggle={() => toggle(x.id)} />)}
+            </div>
+            {list.skips.length ? (
+              <details className="aw-pk-skips">
+                <summary>Hide on Today · {list.skips.length} <span>Approved skips only move behind “Skipped by {name(list.agent)}” on Today. Nothing is discarded.</span></summary>
+                <ul>{list.skips.map((x) => (
+                  <li key={x.id} className={(open ? drop.has(x.id) : x.removed) ? "is-off" : ""}>
+                    {open ? <input type="checkbox" checked={!drop.has(x.id)} onChange={() => toggle(x.id)} aria-label={`Hide ${x.company}, ${x.title}`} /> : null}
+                    <b>{x.company}</b><span>{x.title}</span><em>{x.why}</em>
+                  </li>
+                ))}</ul>
+              </details>
+            ) : null}
+          </div>
+        </> : (
+          <div className="aw-done"><div className="aw-done-check" aria-hidden="true">✓</div><b>No picks yet</b><p>Dots and Muse pick about 10 jobs every 3 hours. You approve a batch here or in their chat; each job then opens in Matching to apply.</p></div>
+        )) : null}
+
+        {tab === "today" ? (
+          <div className="aw-pk-scroll">
+            {history == null ? <p className="aw-empty">{historyError || "Loading…"}</p> : todayLists.length ? todayLists.map((l) => (
+              <section key={l.id} className="aw-pk-day">
+                <h3><AgentMark agent={l.agent} size={16} /> {fmtTime(l.createdAt)} · {name(l.agent)} · {l.picks.length} picks <span className={`aw-pk-chip is-${l.status}`}>{decidedWords(l)}</span>{l.status === "approved" ? <span className="aw-pk-count">{l.picks.filter((p) => p.applied).length} applied</span> : null}</h3>
+                <div className="aw-pl-list">{[...l.picks].sort((a, b) => Number(!!a.applied) - Number(!!b.applied)).map((x) => <PickLine key={x.id} x={x} live={l.status === "approved"} />)}</div>
+              </section>
+            )) : <p className="aw-empty">No batches today yet.</p>}
+          </div>
+        ) : null}
+
+        {tab === "history" ? (
+          <div className="aw-pk-scroll">
+            {history == null ? <p className="aw-empty">{historyError || "Loading…"}</p> : pastDays.length ? pastDays.map((d) => (
+              <details key={d.day} className="aw-pk-hday">
+                <summary>
+                  <b>{day(`${d.day}T12:00:00-05:00`)}</b>
+                  <span className="aw-pk-meter" aria-hidden="true"><i style={{ width: `${d.picked ? Math.round((d.applied / d.picked) * 100) : 0}%` }} /></span>
+                  <span>{d.applied} of {d.picked} applied · {d.lists.length} {d.lists.length === 1 ? "batch" : "batches"}</span>
+                </summary>
+                {d.lists.map((l) => (
+                  <section key={l.id} className="aw-pk-day">
+                    <h3><AgentMark agent={l.agent} size={16} /> {fmtTime(l.createdAt)} · {name(l.agent)} <span className={`aw-pk-chip is-${l.status}`}>{decidedWords(l)}</span></h3>
+                    <div className="aw-pl-list">{l.picks.map((x) => <PickLine key={x.id} x={x} live={false} />)}</div>
+                  </section>
+                ))}
+              </details>
+            )) : <p className="aw-empty">Nothing before today yet. The last 14 days show here.</p>}
+          </div>
+        ) : null}
       </div>
     </Popup>
   );
@@ -457,7 +540,7 @@ function PicksDialog({ picks, now, busy, onClose, onDecide }: {
 type WidgetId = "turn" | "picks" | "loops" | "bank" | "activity" | "conversations" | "waiting" | "people";
 const WIDGETS: { id: WidgetId; title: string; cols: number; tall?: boolean }[] = [
   { id: "turn", title: "Your turn", cols: 6 },
-  { id: "picks", title: "Today's picks", cols: 3 },
+  { id: "picks", title: "Picks", cols: 3 },
   { id: "loops", title: "Loops", cols: 3 },
   { id: "bank", title: "Resume bank", cols: 6 },
   { id: "conversations", title: "Conversations", cols: 3 },
@@ -623,28 +706,36 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
     picks: (
       <>
     <div className="aw-w-head">
-      <h2>Today's picks {picks?.pending ? <span className="aw-w-count is-wait">{picks.pending.picks.length} waiting</span> : pickedToday.length ? <span className="aw-w-count">{appliedToday} of {pickedToday.length} applied</span> : null}</h2>
-      <button type="button" className={picks?.pending ? "aw-next" : "aw-ghost"} disabled={!picks?.pending && !picks?.approved.length} onClick={() => setPicksOpen(true)}>{picks?.pending ? "Review" : "Open"}</button>
+      <h2>Picks {picks?.pending ? <span className="aw-w-count is-wait">{picks.pending.picks.length} waiting</span> : null}</h2>
+      <button type="button" className={picks?.pending ? "aw-next" : "aw-ghost"} onClick={() => setPicksOpen(true)}>{picks?.pending ? "Review" : "All picks"}</button>
     </div>
-    <div className="aw-w-body">
-      {board == null ? <p className="aw-empty">Loading…</p> : picks?.pending ? <>
-        <p className="aw-w-line"><AgentMark agent={picks.pending.agent} size={16} /> {name(picks.pending.agent)} picked {picks.pending.picks.length}{picks.pending.skips.length ? ` · ${picks.pending.skips.length} to skip` : ""} · {stamp(picks.pending.createdAt, now)}</p>
-        {picks.pending.picks.map((x) => (
-          <button key={x.id} type="button" className="aw-row aw-pick-row" onClick={() => setPicksOpen(true)}>
-            <span className="aw-row-main"><span className="aw-row-top"><b>{x.company}</b><span className="aw-pick-title">{x.title}</span></span><span className="aw-row-text">{x.why}</span></span>
+    <div className="aw-w-body aw-pk-w">
+      {board == null || !picks ? <p className="aw-empty">Loading…</p> : <>
+        {/* Applied today against your goal, and when the next batch of 10 is due. */}
+        <div className="aw-pk-goal">
+          <span className="aw-pk-meter" aria-hidden="true"><i style={{ width: `${Math.min(100, Math.round((appliedToday / Math.max(1, picks.goal)) * 100))}%` }} /></span>
+          <span className="aw-pk-goal-text"><b>{appliedToday}</b> of {picks.goal} applied today{picks.batch?.nextAt && !picks.batch.due ? <> · next batch {new Date(picks.batch.nextAt).toLocaleTimeString("en-US", { timeZone: "America/New_York", hour: "numeric", minute: "2-digit" })}</> : null}</span>
+        </div>
+        {picks.pending ? (
+          <button type="button" className="aw-pk-wait" onClick={() => setPicksOpen(true)}>
+            <AgentMark agent={picks.pending.agent} size={20} />
+            <span className="aw-pk-wait-text"><b>{name(picks.pending.agent)} picked {picks.pending.picks.length}</b><span>{stamp(picks.pending.createdAt, now)} · waiting for you</span></span>
+            <span className="aw-pk-logos" aria-hidden="true">{picks.pending.picks.slice(0, 4).map((x) => <CompanyLogo key={x.id} company={x.company} size="sm" />)}{picks.pending.picks.length > 4 ? <i>+{picks.pending.picks.length - 4}</i> : null}</span>
           </button>
-        ))}
-      </> : pickedToday.length ? [...pickedToday].sort((a, b) => Number(a.applied) - Number(b.applied)).map((x) => {
-        // Not applied yet: straight to Matching (the resume and Apply). Applied: done, greyed, last; it opens the list.
-        const href = x.applied ? null : matchingHref(x);
-        const inner = <>
-          <span className="aw-pick-tick" aria-label={x.applied ? "Applied" : "Not applied yet"}>{x.applied ? "✓" : ""}</span>
-          <span className="aw-row-main"><span className="aw-row-top"><b>{x.company}</b><span className="aw-pick-title">{x.title}</span></span><span className="aw-row-text">{x.applied ? `Applied${x.appliedAt ? ` · ${stamp(x.appliedAt, now)}` : ""}` : x.why}</span></span>
-        </>;
-        return href
-          ? <Link key={x.id} to={href} className="aw-row aw-pick-row" title="Open in Matching: the resume, the fit and Apply">{inner}</Link>
-          : <button key={x.id} type="button" className={`aw-row aw-pick-row ${x.applied ? "is-applied" : ""}`} onClick={() => setPicksOpen(true)}>{inner}</button>;
-      }) : <p className="aw-empty">Nothing picked today. Ask Dots or Muse to pick today's jobs; you approve the list here or in their chat, then the picks come first on Today.</p>}
+        ) : null}
+        {pickedToday.filter((x) => !x.applied).map((x) => {
+          const href = matchingHref(x);
+          const inner = <>
+            <CompanyLogo company={x.company} size="sm" />
+            <span className="aw-pl-id"><b>{x.company}</b><span>{x.title}</span></span>
+            {x.score != null ? <span className="aw-pk-fit">{x.score}</span> : null}
+            <span className="aw-pl-state">Apply →</span>
+          </>;
+          return href ? <Link key={x.id} to={href} className="aw-pl is-link is-stack" title={`Open in Matching · ${x.why}`}>{inner}</Link> : <div key={x.id} className="aw-pl is-stack" title={x.why}>{inner}</div>;
+        })}
+        {appliedToday ? <button type="button" className="aw-pk-donebar" onClick={() => setPicksOpen(true)}><span className="aw-pk-tick" aria-hidden="true">✓</span>{appliedToday} applied today</button> : null}
+        {!picks.pending && !pickedToday.length ? <p className="aw-empty">No picks yet today. Dots and Muse pick about 10 jobs every 3 hours; you approve a batch, then each job opens in Matching to apply.</p> : null}
+      </>}
     </div>
       </>
     ),
