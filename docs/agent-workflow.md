@@ -150,7 +150,8 @@ Dots or Muse picks which of today's jobs to apply to. You approve the list, then
 4. **On Today:**
    - approved picks come first (after "Later"), in the agent's order, tagged "Picked by Muse" with the reason under the title
    - approved skips are hidden behind **Skipped by agents N** at the bottom. Nothing is dismissed or deleted; click it to see them, tagged "Muse suggested skipping"
-5. The box ticks each pick off as you apply: "3 of 5 applied".
+5. **Applying from a pick.** Every pick (in the box once approved, and in the pop-up, waiting or approved) opens **Matching** on that job (`/job-matching?job=<posting>&from=picks`): its resume, fit and **Apply**, with "Picked by Muse · reason" under the title. The saved Matching filters are set aside for it. A job that has left Matching (applied, closed, company hidden) says so instead of showing another one.
+6. **Applied picks are done.** Once you apply (Matching's "I applied", Today's Mark applied, or an application marked applied), the pick loses its checkbox, gets a green tick and "Applied · Thu, Dec 10 · 4:05 PM", is greyed and moves to the end of the list; the box counts "3 of 5 applied". A waiting list shows what you already applied to the same way.
 
 Picks are per day, New York time. Tomorrow starts empty.
 

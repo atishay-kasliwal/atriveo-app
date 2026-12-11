@@ -43,7 +43,7 @@ export interface WfConversation extends WfConvRow {
 /** Per agent: tool calls and conversations saved today; `reminded` when it works without saving. */
 export interface WfSaving { agent: string; callsToday: number; savedToday: number; lastSaveAt: string | null; reminded: boolean }
 /** One job in a list of picks (scripts/agent-picks.mjs): `id` is Today's card id (an application id or a LinkedIn job link). */
-export interface WfPickItem { id: string; kind: string; stage: string | null; company: string; title: string; location: string | null; track: string | null; score: number | null; url: string | null; why: string; removed: boolean }
+export interface WfPickItem { id: string; kind: string; stage: string | null; company: string; title: string; location: string | null; track: string | null; score: number | null; url: string | null; why: string; removed: boolean; applied?: boolean; appliedAt?: string | null }
 export type WfPickStatus = "pending" | "approved" | "skipped" | "replaced";
 export interface WfPickList {
   id: string; agent: string; day: string; status: WfPickStatus; note: string | null; createdAt: string; decidedAt: string | null;
@@ -52,7 +52,7 @@ export interface WfPickList {
 /** Today's picks: the list waiting for you, today's approved lists, and the picks on Today (with which you applied to). */
 export interface WfPicks {
   goal: number; day: string; pending: WfPickList | null; approved: WfPickList[];
-  today: (WfPickItem & { agent: string; listId: string; applied: boolean })[]; skipped: number;
+  today: (WfPickItem & { agent: string; listId: string; applied: boolean; appliedAt: string | null })[]; skipped: number;
 }
 export interface WfBoard {
   now: string; drafts: WfDraft[]; waiting: WfWaiting[]; activity: WfEvent[]; agents: WfAgent[]; gmail: { connected: boolean; from: string };
@@ -98,8 +98,10 @@ export async function decidePicks(id: string, action: "approve" | "skip" | "undo
   return json;
 }
 /** Today's order: approved picks (first on Today, with their reason) and approved skips (hidden behind a switch). */
-export interface TodayPick { id: string; agent: string; why: string }
+export interface TodayPick { id: string; url: string | null; agent: string; why: string }
 export const loadTodaysPicks = () => getJson<{ day: string; picks: TodayPick[]; skips: TodayPick[] } & ApiBody>("/agent-workflow/picks");
+/** Where a pick opens: Matching on that job, with its resume and Apply (null without a posting link). */
+export const matchingHref = (x: { url: string | null }) => (x.url ? `/job-matching?job=${encodeURIComponent(x.url)}&from=picks` : null);
 
 /** A new wording for one resume bank bullet, proposed by an agent; nothing changes until you use it. */
 export interface WfBankProposal {

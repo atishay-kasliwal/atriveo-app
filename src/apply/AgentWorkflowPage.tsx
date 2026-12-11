@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { dayGroup, decide, decidePicks, listConversations, loadBoard, loadConversation, loadHistory, stamp, type WfBoard, type WfConvRow, type WfConversation, type WfDraft, type WfHistory, type WfPerson, type WfPickItem, type WfPickList, type WfPicks } from "./agentWorkflow";
+import { dayGroup, decide, decidePicks, matchingHref, listConversations, loadBoard, loadConversation, loadHistory, stamp, type WfBoard, type WfConvRow, type WfConversation, type WfDraft, type WfHistory, type WfPerson, type WfPickItem, type WfPickList, type WfPicks } from "./agentWorkflow";
 import { Link, useNavigate } from "react-router-dom";
 import { listLoops, loopDone, loopNotDone, type Loop } from "./loops";
 import { imageUrl, PALETTE } from "./network";
@@ -391,21 +391,29 @@ function PicksDialog({ picks, now, busy, onClose, onDecide }: {
   const open = list?.status === "pending";
   const toggle = (id: string) => setDrop((d) => { const n = new Set(d); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const kept = (items: WfPickItem[]) => items.filter((x) => (open ? !drop.has(x.id) : !x.removed)).length;
+  const appliedOf = (x: WfPickItem) => { const t = picks.today.find((p) => p.id === x.id); return { applied: !!(x.applied ?? t?.applied), at: x.appliedAt ?? t?.appliedAt ?? null }; };
+  // A pick opens Matching on that job (its resume, fit and Apply). Once applied it is done: no box to tick, greyed, last.
   const row = (x: WfPickItem, i: number | null, skip: boolean) => {
     const on = open ? !drop.has(x.id) : !x.removed;
-    const applied = picks.today.find((t) => t.id === x.id)?.applied;
+    const { applied, at } = appliedOf(x);
+    const href = !skip && !applied ? matchingHref(x) : null;
+    const main = <>
+      <span className="aw-pick-top"><b>{x.company}</b><span>{x.title}</span>{x.stage && !applied ? <span className="aw-chip">{x.stage}</span> : null}{applied ? <span className="aw-chip is-done">Applied{at ? ` · ${stamp(at, now)}` : ""}</span> : null}{!open && x.removed ? <span className="aw-chip">You left it out</span> : null}</span>
+      <span className="aw-pick-why">{x.why}</span>
+      <span className="aw-pick-meta">{[x.location, x.score != null ? `fit ${x.score}` : ""].filter(Boolean).join(" · ")}{href ? <span className="aw-pick-go"> · Open in Matching →</span> : null}</span>
+    </>;
     return (
-      <li key={x.id} className={`aw-pick ${on ? "" : "is-off"} ${skip ? "is-skip" : ""}`}>
-        {open ? <input type="checkbox" checked={on} onChange={() => toggle(x.id)} aria-label={`${skip ? "Hide" : "Pick"} ${x.company}, ${x.title}`} /> : <span className="aw-pick-mark" aria-hidden="true">{applied ? "✓" : on ? "•" : "–"}</span>}
+      <li key={x.id} className={`aw-pick ${on ? "" : "is-off"} ${skip ? "is-skip" : ""} ${applied ? "is-applied" : ""}`}>
+        {applied ? <span className="aw-pick-mark is-done" aria-label="Applied">✓</span> : open ? <input type="checkbox" checked={on} onChange={() => toggle(x.id)} aria-label={`${skip ? "Hide" : "Pick"} ${x.company}, ${x.title}`} /> : <span className="aw-pick-mark" aria-hidden="true">{on ? "•" : "–"}</span>}
         {i != null ? <span className="aw-pick-n">{i + 1}</span> : null}
-        <span className="aw-pick-main">
-          <span className="aw-pick-top"><b>{x.company}</b><span>{x.title}</span>{x.stage ? <span className="aw-chip">{x.stage}</span> : null}{applied ? <span className="aw-chip is-done">Applied</span> : null}{!open && x.removed ? <span className="aw-chip">You left it out</span> : null}</span>
-          <span className="aw-pick-why">{x.why}</span>
-          <span className="aw-pick-meta">{[x.location, x.score != null ? `fit ${x.score}` : ""].filter(Boolean).join(" · ")}{x.url ? <> · <a href={x.url} target="_blank" rel="noreferrer">posting ↗</a></> : null}</span>
-        </span>
+        {href ? <Link to={href} className="aw-pick-main aw-pick-link" title="Open in Matching: the resume, the fit and Apply">{main}</Link> : <span className="aw-pick-main">{main}</span>}
+        {x.url ? <a className="aw-pick-posting" href={x.url} target="_blank" rel="noreferrer" aria-label={`${x.company} posting`}>posting ↗</a> : null}
       </li>
     );
   };
+  /** Applied ones last, each keeping its number. */
+  const ordered = (items: WfPickItem[]) => items.map((x, i) => ({ x, i })).sort((a, b) => Number(appliedOf(a.x).applied) - Number(appliedOf(b.x).applied));
+  const appliedCount = (items: WfPickItem[]) => items.filter((x) => appliedOf(x).applied).length;
   return (
     <Popup label="Today's picks" className="aw-pop-picks" onClose={onClose}>
       <div className="aw-picks">
@@ -429,7 +437,7 @@ function PicksDialog({ picks, now, busy, onClose, onDecide }: {
         </div>
         {list ? (
           <div className="aw-picks-body">
-            <section aria-label="Picks"><h3>Apply today <span className="aw-w-count">{kept(list.picks)} of {list.picks.length}</span></h3><ol className="aw-pick-list">{list.picks.map((x, i) => row(x, i, false))}</ol></section>
+            <section aria-label="Picks"><h3>Apply today <span className="aw-w-count">{kept(list.picks)} of {list.picks.length}</span>{appliedCount(list.picks) ? <span className="aw-w-count is-done">{appliedCount(list.picks)} applied</span> : null}</h3><ol className="aw-pick-list">{ordered(list.picks).map(({ x, i }) => row(x, i, false))}</ol></section>
             {list.skips.length ? <section aria-label="Suggested skips"><h3>Hide on Today <span className="aw-w-count">{kept(list.skips)} of {list.skips.length}</span></h3><p className="aw-picks-hint">Approved skips only move behind “Skipped by {name(list.agent)}” on Today. Nothing is discarded.</p><ul className="aw-pick-list">{list.skips.map((x) => row(x, null, true))}</ul></section> : null}
           </div>
         ) : (
@@ -626,12 +634,17 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
             <span className="aw-row-main"><span className="aw-row-top"><b>{x.company}</b><span className="aw-pick-title">{x.title}</span></span><span className="aw-row-text">{x.why}</span></span>
           </button>
         ))}
-      </> : pickedToday.length ? pickedToday.map((x) => (
-        <button key={x.id} type="button" className={`aw-row aw-pick-row ${x.applied ? "is-applied" : ""}`} onClick={() => setPicksOpen(true)}>
+      </> : pickedToday.length ? [...pickedToday].sort((a, b) => Number(a.applied) - Number(b.applied)).map((x) => {
+        // Not applied yet: straight to Matching (the resume and Apply). Applied: done, greyed, last; it opens the list.
+        const href = x.applied ? null : matchingHref(x);
+        const inner = <>
           <span className="aw-pick-tick" aria-label={x.applied ? "Applied" : "Not applied yet"}>{x.applied ? "✓" : ""}</span>
-          <span className="aw-row-main"><span className="aw-row-top"><b>{x.company}</b><span className="aw-pick-title">{x.title}</span></span><span className="aw-row-text">{x.why}</span></span>
-        </button>
-      )) : <p className="aw-empty">Nothing picked today. Ask Dots or Muse to pick today's jobs; you approve the list here or in their chat, then the picks come first on Today.</p>}
+          <span className="aw-row-main"><span className="aw-row-top"><b>{x.company}</b><span className="aw-pick-title">{x.title}</span></span><span className="aw-row-text">{x.applied ? `Applied${x.appliedAt ? ` · ${stamp(x.appliedAt, now)}` : ""}` : x.why}</span></span>
+        </>;
+        return href
+          ? <Link key={x.id} to={href} className="aw-row aw-pick-row" title="Open in Matching: the resume, the fit and Apply">{inner}</Link>
+          : <button key={x.id} type="button" className={`aw-row aw-pick-row ${x.applied ? "is-applied" : ""}`} onClick={() => setPicksOpen(true)}>{inner}</button>;
+      }) : <p className="aw-empty">Nothing picked today. Ask Dots or Muse to pick today's jobs; you approve the list here or in their chat, then the picks come first on Today.</p>}
     </div>
       </>
     ),

@@ -336,8 +336,8 @@ button.aw-wait:hover { background: var(--accent-bg); }
 .aw-picks-body h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; display: flex; gap: 8px; align-items: baseline; }
 .aw-picks-hint { margin: -4px 0 8px; font-size: 12px; color: var(--muted-fg); }
 .aw-pick-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.aw-pick { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; border: 1px solid var(--border-col); border-radius: 10px; background: var(--background); }
-.aw-pick.is-skip { grid-template-columns: auto minmax(0, 1fr); }
+.aw-pick { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 10px 12px; border: 1px solid var(--border-col); border-radius: 10px; background: var(--background); }
+.aw-pick.is-skip { grid-template-columns: auto minmax(0, 1fr) auto; }
 .aw-pick.is-off { opacity: .5; }
 .aw-pick input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: #4ade80; }
 .aw-pick-mark { width: 16px; text-align: center; color: #4ade80; font-weight: 700; }
@@ -348,6 +348,19 @@ button.aw-wait:hover { background: var(--accent-bg); }
 .aw-pick-why { font-size: 13px; }
 .aw-pick-meta { font-size: 12px; color: var(--muted-fg); }
 .aw-pick-meta a { color: inherit; }
+/* A pick opens Matching; applied ones are done (greyed, a green tick, no box), listed last. */
+.aw-w a.aw-pick-link, .aw-pick-list a.aw-pick-link { color: var(--foreground); text-decoration: none; border-radius: 6px; }
+.aw-pick:has(.aw-pick-link):hover { border-color: color-mix(in srgb, #4ade80 45%, var(--border-col)); }
+.aw-pick-link:focus-visible { outline: 2px solid #4ade80; outline-offset: 3px; }
+.aw-pick-go { color: #4ade80; }
+.aw-pick-list a.aw-pick-posting { align-self: start; font-size: 12px; color: var(--muted-fg); text-decoration: none; white-space: nowrap; padding-top: 2px; }
+.aw-pick-list a.aw-pick-posting:hover { color: var(--foreground); }
+.aw-pick.is-applied { background: transparent; }
+.aw-pick.is-applied .aw-pick-main { opacity: .6; }
+.aw-pick.is-applied .aw-pick-top b { text-decoration: line-through; text-decoration-color: var(--muted-fg); }
+.aw-pick-mark.is-done { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: #4ade80; color: #052e16; font-size: 11px; }
+.aw-w-count.is-done { margin-left: 6px; color: #4ade80; }
+.aw-w a.aw-pick-row { color: var(--foreground); text-decoration: none; }
 
 /* Narrower screens: two columns of widgets, then one; the conversation pop-up drops its side panels into the flow. */
 @media (max-width: 1180px) {
