@@ -2,13 +2,14 @@
 
 Dots and Muse read your Gmail and LinkedIn themselves and write first messages, replies and follow-ups. Atriveo keeps the record, and **nothing is sent until you approve it**: on this page, or in the agent's own chat. Then exactly what you approved goes out, including any edit you made. The agent sends it. For an email you can choose Atriveo instead, which sends it from your Gmail.
 
-Agents also **pick today's jobs** for you (see [Today's picks](#todays-picks)), **keep your loops** (see [Loops](#loops)) and **improve your resume bank** (see [Resume bank](#resume-bank)). You approve the list and apply yourself; only you finish a loop; only you change a resume bullet.
+Agents also **pick today's jobs** for you (see [Today's picks](#todays-picks)), **find the people behind your jobs** (see [People for your jobs](#people-for-your-jobs)), **keep your loops** (see [Loops](#loops)) and **improve your resume bank** (see [Resume bank](#resume-bank)). You approve the list and apply yourself; only you finish a loop; only you change a resume bullet.
 
 - Page: **apply.atriveo.com/agent-workflow** (the **Agents** tab)
 - Code:
   - [scripts/agent-workflow.mjs](../scripts/agent-workflow.mjs): the tools, the page's data, the phone push and Atriveo's Gmail sender
   - [scripts/agent-picks.mjs](../scripts/agent-picks.mjs): today's picks (tools, the Picks widget's data, what Today shows)
   - [scripts/agent-loops.mjs](../scripts/agent-loops.mjs): the loop tools (the loops themselves are [scripts/loops.mjs](../scripts/loops.mjs), [loops.md](loops.md))
+  - [scripts/agent-job-people.mjs](../scripts/agent-job-people.mjs): people for your jobs (tools, the widget's data, Remove / Undo)
   - [scripts/agent-bank.mjs](../scripts/agent-bank.mjs): the resume bank tools, the proposals and Use it / Not this (the save is [scripts/bank-draft.mjs](../scripts/bank-draft.mjs), [bank-page.md](bank-page.md))
   - [src/apply/AgentWorkflowPage.tsx](../src/apply/AgentWorkflowPage.tsx): the page; [src/apply/BankProposal.tsx](../src/apply/BankProposal.tsx): one proposed wording (also on the Bank page)
   - [functions/agent/[[path]].ts](../functions/agent/%5B%5Bpath%5D%5D.ts): the agents' own page (People & messages, First messages, Today's jobs, Loops, Bank)
@@ -68,6 +69,7 @@ Every widget has the same shape: the title with a count and one button; a line w
 - **Header:** each agent with its picture, whether it is active, and "14 tool calls today · 3 saved" (conversations saved today). If an agent worked but saved nothing for 2 hours, the line turns amber ("nothing saved in 2 h: reminded"). One line under the title says how many messages wait for you and how many conversations were saved this week.
 - **Picks:** "3 of 15 applied today · next batch 4:00 PM" with a bar. A batch waiting for you shows as one card ("Muse picked 10", when, logos), then **Open all N in Matching ↗** and one row per pick you have not applied to yet (logo, company, title, fit, **Open ↗**). Opening opens Matching in a new tab and approves a waiting batch; there is no separate Approve. **See all** and "✓ 3 applied today" open the pop-up. See [Today's picks](#todays-picks).
 - **Loops:** first any loop an agent thinks is done, with the agent's reason and **Done** / **Not yet**; then loops an agent added from your chat, waiting for you to confirm; then your open loops, longest waiting first, with the agent's last note. A row opens it on the Loops page. See [Loops](#loops).
+- **People for your jobs:** "4 of 7 jobs have people · 7 linked" with a bar. Jobs with nobody yet show as one amber card ("3 jobs have nobody yet", their logos); each job with people is a row (logo, company, the title and first names, their faces). A row, the card or **See all** opens the pop-up. See [People for your jobs](#people-for-your-jobs).
 - **Resume bank** (wide): each wording Dots or Muse proposed, side by side: the entry, the score before → after, the new wording (the old one in its tooltip), the agent's reason, and **Use it** / **Not this**. The amber card, a row or **Review** opens the Resume bank pop-up: the cards side by side with the old wording struck through. **Open bank** goes to the Bank page, where the same cards show too. See [Resume bank](#resume-bank).
 - **Your turn** (wide): one row per waiting draft (photo, channel, why, the text, "Dots drafted · Thu, Dec 10 · 2:12 PM"). A row, or **Review side by side**, opens the Your turn pop-up at that card.
 - **Conversations:** the latest saved conversations, filterable All / With you / Gmail & LinkedIn. **Search all**, or a row, opens the conversation reader (see below).
@@ -125,8 +127,9 @@ const WIDGETS = [
   { id: "loops", cols: 3 },
   { id: "bank", cols: 6 },
   { id: "conversations", cols: 3 },
+  { id: "activity", cols: 3, tall: true },
+  { id: "jobPeople", cols: 3 },
   ...
-  { id: "activity", cols: 3 },
 ];
 ```
 
@@ -163,6 +166,29 @@ Dots or Muse picks which of today's jobs to apply to: **a batch of up to 10 abou
 Picks are per day, New York time. Tomorrow starts empty; History keeps the rest.
 
 On the /agent page, Dots uses **Today's jobs** (/agent/jobs): today's jobs with **Pick** / **Skip** and a reason for each, and **Your list today** with **The user approved it in my chat**.
+
+## People for your jobs
+
+Example: Muse picked *Backend Engineer · Northwind Labs* and you approved the batch.
+
+1. Dots calls `list_jobs_needing_people`. It returns the picks you approved in the last 3 days and the jobs you applied to in the last 7, jobs with nobody linked first. A pick you then applied to is one job. Each job comes with who is linked already and the people in your Network who work at that company (`people_you_know_there`).
+2. Dots finds Priya Raman (Recruiter, named on the posting) and Sam Lee (Engineering Manager, on LinkedIn), and adds them with `add_person` (LinkedIn link and picture).
+3. Dots calls `link_person_to_job` for each, with one line on who they are for this job ("Recruiter named on the posting").
+4. The Agents page shows them under the job, with their photo, that line, who linked them and when, and a **LinkedIn ↗** button. Priya's Network history gets "Linked to Backend Engineer · Northwind Labs by Dots: Recruiter named on the posting", and Activity says so.
+5. To write to Priya, Dots uses [First messages](#first-messages) as before: you approve every message. Her row then shows **Draft waiting**, **Approved** or **Messaged**; the chip opens the draft.
+
+Linking sends nothing, so agents link **without asking you**. Rules Atriveo enforces:
+
+- **Only your recent jobs.** A job must be an approved pick of the last 3 days (not one you removed from the batch) or an application of the last 7 days.
+- **Reachable people only.** The person needs a LinkedIn link or an email in Network.
+- **5 people per job.** Linking the same person again changes nothing.
+- **Remove is final for agents.** The × on a person takes them off that job; an agent asking to link them to it again is refused (`removed_by_user`). **Undo** shows for a day.
+
+### The pop-up
+
+One card per job (newest first), side by side: the logo, title and company, "Picked by Muse · Fri, Dec 11 · 1:30 PM · Applied Fri, Dec 11 · 5:00 PM", how many of 5 are linked, then each person (photo with the agent's mark, name and role, the line, who linked them and when, **LinkedIn ↗** or **Email**, the draft chip, ×), and **Posting ↗** with the pick's reason. Filter: All / Nobody yet / With people. A person's name opens their whole history.
+
+On the /agent page, Dots uses **People for jobs** (/agent/job-people): the jobs with who is linked and who the user knows there, and a **Link a person to this job** form (person id and who they are).
 
 ## Loops
 
@@ -228,6 +254,13 @@ Loops:
 | `add_loop` | Adds a loop to confirm | `user_words` (your words, exactly), `summary`, `tasks` (1–8), and `company?`, `position?`, `person?`, `action_type?`, `context?`, `deadline?`, `reminder_hours?`. Waits for you to confirm. |
 | `update_loop` | A note, or a suggested done | `loop_id`, and `note`, or `propose_done` with `why` (and `task_id` for one task). Only open loops. Never finishes one. |
 
+People for your jobs:
+
+| Tool | Changes anything? | What it does |
+|---|---|---|
+| `list_jobs_needing_people` | No | Approved picks of the last 3 days and applications of the last 7. `show` missing (default: nobody linked) or all, `query?`, `limit` (1–80, default 30). Each job: who is linked, `people_you_know_there`, `slots_left`, and `removed_by_user`. |
+| `link_person_to_job` | Adds a link; Network history and Activity | `job_id` (or the posting link), `person_id`, `why`. Needs their LinkedIn link or email. At most 5 a job; the same person again changes nothing. Returns `job_url` for `ask_approval`. |
+
 The resume bank:
 
 | Tool | Changes anything? | What it does |
@@ -248,6 +281,8 @@ An agent sees only its own drafts and lists. The `follow_up_conversations` and `
 | `not_approved` | `mark_sent` on a draft that isn't approved | Send nothing; tell the user at once if it already sent it |
 | `rules` | A proposed wording breaks a builder rule (verb, length, a verb used elsewhere) or states a number no fact gives | Fix the wording, or ask the user for the number and `record_fact` it |
 | `not_in_facts` | `propose_bullet` with a skill the entry's facts don't show | Ask the user whether and where they used it; `record_fact` first |
+| `full` | `link_person_to_job` on a job that already has 5 people | Don't link more; tell the user who is linked |
+| `removed_by_user` | `link_person_to_job` for someone you took off that job | Never link them to it again; look for someone else |
 | `not_open` | `update_loop` on a loop that is done or dismissed, or a suggested done on one you haven't confirmed yet | Call `list_loops` |
 | `not_pending` | `record_chat_approval` (or `record_picks_approval`) on a draft or list that was skipped, replaced or sent | Do what `next` says |
 | `text_mismatch` | What was sent isn't what you approved | Send nothing more; tell the user exactly what it sent |
@@ -297,6 +332,11 @@ On https://apply.atriveo.com/agent, Dots uses **People & messages**:
    status: pending | using | approved | skipped | replaced, createdAt, decidedAt?}
   ```
 - Your facts from an agent: `bank_overlay` `{_id: "fact:<AC>:<hash>", type: "fact", ac_id, facet, text, source: "chat", agent}`, exported to the entry's `user_facts` like a fact typed on the Bank page.
+- Mongo `job_people`:
+  ```
+  {_id: "jp_<hash of job and person>", jobId, jobUrls: [posting links], title, company, from: [pick, applied], personId, why, agent,
+   createdAt, removedAt: null | time, removedBy?: "you"}
+  ```
 - Mongo `agent_events` (Activity): `{_id: "ev_…", at, agent ("you" for your taps), kind, personId, channel, draftId?, text}`.
 - Network: replies, sent messages and notes go into `network_people.history`, so Network, follow-up reminders and "last contact" see them.
 - A note no longer hides a reply that is still waiting for an answer: the reply reminder looks at the last reply or message, not at notes.
@@ -323,6 +363,8 @@ Each new draft is pushed once to the Atriveo app on your phone: "Dots drafted a 
 - `POST /api/loops/<id>/not-done` (the Loops API, your sign-in): Not yet on an agent's suggestion. Done is the Loops API's usual `/done`.
 - `GET /agent-workflow`: also carries `bank` (`pending`, `decided` today). `GET /agent-workflow/bank`: the same, for the Bank page.
 - `POST /agent-workflow/bank`: `{id, action: use | skip}`. Use it runs the Bank page's save; a refusal answers 400 "Not used: …" and the proposal stays.
+- `GET /agent-workflow`: also carries `jobPeople` (`jobs` newest first, each with `picked`, `appliedAt` and `people`: `{linkId, why, agent, at, removed, person, linkedin, email, draft}`; plus `withPeople`, `people`, `perJob`, `pickDays`, `appliedDays`). A removed link shows for a day, for Undo.
+- `POST /agent-workflow/job-people`: `{id, action: remove | undo}`.
 - `POST /agent-workflow/decide`: `{id, action: approve | skip | undo, text?, subject?, sendBy?}`. A sent draft can't be undone, nor one Atriveo is sending right now. A replaced draft can't be approved.
 
 ## Not yet
@@ -345,4 +387,5 @@ Each new draft is pushed once to the Atriveo app on your phone: "Dots drafted a 
 - `tests/agent/picks.test.mjs`: today's picks: what the list holds, picking, replacing, approving on the page (with jobs left out) and in chat, undo, skips on Today, the applied count, batches of 10 every 3 hours (decided jobs leave the list), history, and wrong ids.
 - `tests/agent/loops.test.mjs`: loops: the open list, adding from the user's words (once, waiting to be confirmed), notes, a suggested done answered with Not yet and then Done, wrong ids and states, and no user yet.
 - `tests/agent/bank.test.mjs`: the resume bank: weak wordings and what they lack, keeping your fact once, a proposal refused for an invented number or a skill not in the facts, replacing, Use it (the wording and score change, the note clears), Not this, a changed wording refused, and skill gaps.
-- `tests/agent/web.test.mjs`: People & messages, First messages, Today's jobs, Loops and Bank on the /agent page, with dates shown.
+- `tests/agent/job-people.test.mjs`: people for your jobs: which picks and applications count (removed, waiting and old picks don't; a picked job you applied to is one job), linking (once, into Network history and Activity), the rules (no contact, unknown job, 5 a job, removed by you), the page's data, a draft on a linked person, and Remove / Undo.
+- `tests/agent/web.test.mjs`: People & messages, First messages, Today's jobs, People for jobs, Loops and Bank on the /agent page, with dates shown.

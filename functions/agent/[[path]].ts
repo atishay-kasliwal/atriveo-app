@@ -45,14 +45,14 @@ const ICON = {
   search: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>',
   spark: '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5 13.9 9a1.6 1.6 0 0 0 1.1 1.1l6.5 1.9-6.5 1.9a1.6 1.6 0 0 0-1.1 1.1L12 21.5 10.1 15A1.6 1.6 0 0 0 9 13.9L2.5 12 9 10.1A1.6 1.6 0 0 0 10.1 9Z"/></svg>',
 };
-type Section = "resumes" | "jobs" | "loops" | "bank" | "people" | "first" | "conversations";
+type Section = "resumes" | "jobs" | "jobpeople" | "loops" | "bank" | "people" | "first" | "conversations";
 function topBar(agent?: string, app = false, section: Section = "resumes") {
   const who = agent ? `<div class="who"><span class="pill"><i></i>${esc(agent)}</span><form method="post" action="/agent/signout"><button type="submit" class="ghost sm">Sign this agent out</button></form></div>` : "";
-  const name = app ? `<h1>${section === "people" ? "People &amp; messages" : section === "first" ? "First messages" : section === "conversations" ? "Conversations" : section === "jobs" ? "Today&#39;s jobs" : section === "loops" ? "Loops" : section === "bank" ? "Resume bank" : "Atriveo resumes"}</h1>` : "<b>Atriveo</b>";
+  const name = app ? `<h1>${section === "people" ? "People &amp; messages" : section === "first" ? "First messages" : section === "conversations" ? "Conversations" : section === "jobs" ? "Today&#39;s jobs" : section === "jobpeople" ? "People for jobs" : section === "loops" ? "Loops" : section === "bank" ? "Resume bank" : "Atriveo resumes"}</h1>` : "<b>Atriveo</b>";
   // The parts of the desk: resumes, people & messages, first messages, conversations (docs/agent-workflow.md,
   // docs/agent-conversations.md).
   const cur = (x: Section) => (section === x ? ' aria-current="page"' : "");
-  const sw = agent ? `<nav class="sw" aria-label="Desk"><a href="/agent"${cur("resumes")}>Resumes</a><a href="/agent/jobs"${cur("jobs")}>Today&#39;s jobs</a><a href="/agent/loops"${cur("loops")}>Loops</a><a href="/agent/bank"${cur("bank")}>Bank</a><a href="/agent/people"${cur("people")}>People &amp; messages</a><a href="/agent/first"${cur("first")}>First messages</a><a href="/agent/conversations"${cur("conversations")}>Conversations</a></nav>` : "";
+  const sw = agent ? `<nav class="sw" aria-label="Desk"><a href="/agent"${cur("resumes")}>Resumes</a><a href="/agent/jobs"${cur("jobs")}>Today&#39;s jobs</a><a href="/agent/job-people"${cur("jobpeople")}>People for jobs</a><a href="/agent/loops"${cur("loops")}>Loops</a><a href="/agent/bank"${cur("bank")}>Bank</a><a href="/agent/people"${cur("people")}>People &amp; messages</a><a href="/agent/first"${cur("first")}>First messages</a><a href="/agent/conversations"${cur("conversations")}>Conversations</a></nav>` : "";
   return `<header class="top"><a class="brand" href="/agent"><span class="mark">A</span>${name}<small>Agent desk</small></a>${sw}${who}</header>`;
 }
 function html(title: string, body: string, { status = 200, refresh, cookie, agent, app, section }: { status?: number; refresh?: number; cookie?: string; agent?: string; app?: boolean; section?: Section } = {}) {
@@ -148,6 +148,7 @@ li .stop{padding:4px 9px;font-size:12px}
 .desk.jobs{grid-template-columns:minmax(250px,.75fr) 2fr 1fr}
 .desk.loops{grid-template-columns:minmax(250px,.75fr) 1.6fr 1fr}
 .desk.bank{grid-template-columns:minmax(250px,.75fr) 1.6fr 1fr}
+.desk.jp{grid-template-columns:minmax(250px,.75fr) 2fr}
 .score-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.score-row .field{margin:0}
 .desk.conv{grid-template-columns:minmax(260px,.9fr) 1.4fr 1fr}
 .list li.job{flex-direction:column;align-items:stretch}
@@ -161,7 +162,7 @@ li .stop{padding:4px 9px;font-size:12px}
 h3.sub{margin:20px 0 0;font-size:13px;font-weight:600;color:var(--fg2)}
 /* Narrow screens: one panel at a time, picked with the tabs (no script: the links target the panels). */
 @media (max-width:1100px){
-.desk,.desk.three,.desk.first,.desk.convs,.desk.conv,.desk.jobs,.desk.loops,.desk.bank{grid-template-columns:1fr;padding:10px 10px 0}
+.desk,.desk.three,.desk.first,.desk.convs,.desk.conv,.desk.jobs,.desk.loops,.desk.bank,.desk.jp{grid-template-columns:1fr;padding:10px 10px 0}
 .desk>.panel{display:none}
 .desk>.panel:target,.desk:not(:has(.panel:target))>#general{display:flex}
 .tabs{flex:none;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}
@@ -515,6 +516,46 @@ ${failed(list) ? `<div class="gap">${stopBox(sc(list))}</div>` : jobs.length ? `
 </div>`, { agent: s.agent, app: true, section: "jobs" });
 }
 
+// ─── People for jobs (scripts/agent-job-people.mjs, docs/agent-workflow.md#people-for-your-jobs) ─
+
+interface JpPersonOut { person_id: string; name: string; role: string | null; linkedin: string | null; email?: string | null; why?: string; linked_by?: string; linked_at?: string }
+interface JpJobOut { job_id: string; title: string; company: string; posting_url: string | null; picked: { by: string; at: string; why: string | null } | null; applied_at: string | null; linked: JpPersonOut[]; people_you_know_there: JpPersonOut[]; removed_by_user?: string[]; slots_left: number }
+
+function jobPeopleRules(agent: string, perJob: number) {
+  return `<ol class="rules">
+<li>These are the jobs the user picked (approved picks of the last 3 days) and applied to (last 7 days). Jobs with nobody linked come first.</li>
+<li>For each job, open the posting and look for a named recruiter or hiring manager. Then look on LinkedIn for the recruiter, the hiring manager or engineers on that team at that company. People the user already knows there are listed under the job: link them first if they fit.</li>
+<li>On <a href="/agent/people#find">People &amp; messages</a>, find or add the person with what their profile shows and their LinkedIn picture. Never guess a role, company or email.</li>
+<li>Come back here and <strong>link them</strong> to the job with their person id and one short line on who they are for this job. At most ${perJob} people a job.</li>
+<li><strong>Linking sends nothing.</strong> To write to someone, use <a href="/agent/first">First messages</a>: the user approves every message.</li>
+<li>Never link someone the user removed from a job. Tell the user in your chat who you linked, then save the chat on <a href="/agent/conversations">Conversations</a>.</li>
+</ol><p class="whoami">Signed in as agent <strong>${esc(agent)}</strong>.</p>`;
+}
+
+async function jobPeoplePage(env: Env, s: Session, url: URL) {
+  const show = url.searchParams.get("show") === "missing" ? "missing" : "all";
+  const r = await call(env, s, "list_jobs_needing_people", { show, limit: 80 });
+  const data = sc(r) as { jobs?: JpJobOut[]; jobs_total?: number; jobs_with_nobody?: number; per_job?: number } | undefined;
+  const jobs = data?.jobs ?? [], perJob = data?.per_job ?? 5;
+  const token = await formToken(env, s);
+  const who = (p: JpPersonOut) => `<li><span class="meta"><strong>${esc(p.name)}</strong><span>${esc(p.role || "")}${p.why ? ` · ${esc(p.why)}` : ""}${p.linked_by ? ` · linked by ${esc(p.linked_by)} <span class="when">${esc(when(p.linked_at ?? ""))}</span>` : ""}</span>${p.linkedin ? `<span class="link"><a href="${esc(p.linkedin)}" rel="noreferrer">${esc(p.linkedin)}</a></span>` : ""}</span><a class="button sm ghost" href="/agent/person/${esc(p.person_id)}">Open</a></li>`;
+  const row = (j: JpJobOut, i: number) => `<li class="job" id="jp-${i}"><span class="meta"><strong>${esc(j.title)}</strong><span>${esc(j.company)}${j.picked ? ` · picked by ${esc(j.picked.by)} <span class="when">${esc(when(j.picked.at))}</span>` : ""}${j.applied_at ? ` · applied <span class="when">${esc(when(j.applied_at))}</span>` : ""} · ${j.linked.length} of ${perJob} linked</span>
+${j.posting_url ? `<span class="link">Posting: <a href="${esc(j.posting_url)}" rel="noreferrer">${esc(j.posting_url)}</a></span>` : ""}${j.removed_by_user?.length ? `<span class="stop" style="display:block;margin-top:6px">The user removed ${esc(j.removed_by_user.join(", "))} from this job: never link them again.</span>` : ""}</span>
+${j.linked.length ? `<h3 class="sub">Linked</h3><ul class="list inner">${j.linked.map(who).join("")}</ul>` : ""}
+${j.people_you_know_there.length ? `<h3 class="sub">The user knows them there</h3><ul class="list inner">${j.people_you_know_there.map(who).join("")}</ul>` : ""}
+${j.slots_left ? `<details><summary>Link a person to this job</summary><form method="post" action="/agent/job-people/link" class="gap"><input type="hidden" name="token" value="${esc(token)}"><input type="hidden" name="job_id" value="${esc(j.job_id)}">
+<div class="two"><div class="field"><label for="jp-p-${i}">Person id (from People &amp; messages)</label><input type="text" id="jp-p-${i}" name="person_id" required maxlength="64"></div>
+<div class="field"><label for="jp-w-${i}">Who they are for this job</label><input type="text" id="jp-w-${i}" name="why" required minlength="3" maxlength="160" placeholder="Recruiter named on the posting"></div></div>
+${j.people_you_know_there.length ? `<p class="muted" style="margin:0">Someone the user knows there: ${j.people_you_know_there.map((p) => `${esc(p.name)} (<code>${esc(p.person_id)}</code>)`).join(", ")}</p>` : ""}
+<button type="submit">Link them</button></form></details>` : '<p class="muted">This job has the most people it can have.</p>'}</li>`;
+  return html("People for jobs · Atriveo", `<div class="desk jp stack">
+<aside class="panel guide" id="guide"><div class="ph"><div><h2>People for the user&#39;s jobs</h2><p>Who is behind each job: recruiter, hiring manager, team. Linking sends nothing.</p></div></div>
+<div class="pb">${jobPeopleRules(s.agent, perJob)}</div></aside>
+<section class="panel" id="jobs"><div class="ph"><span class="num">${jobs.length}</span><div><h2>${show === "missing" ? "Jobs with nobody linked" : "Picks and applications"}</h2><p>${esc(data?.jobs_with_nobody ?? 0)} of ${esc(data?.jobs_total ?? 0)} have nobody yet · <a href="/agent/job-people?show=${show === "missing" ? "all" : "missing"}#jobs">${show === "missing" ? "Show all" : "Only the ones with nobody"}</a></p></div></div>
+<div class="pb">${failed(r) ? stopBox(sc(r)) : jobs.length ? `<ul class="list">${jobs.map((j, i) => row(j, i)).join("")}</ul>` : `<p class="empty" id="no-jobs">${show === "missing" ? "Every job has someone linked." : "No approved picks lately and no applications this week."}</p>`}</div></section>
+</div>`, { agent: s.agent, app: true, section: "jobpeople" });
+}
+
 // ─── Loops (scripts/agent-loops.mjs, docs/agent-workflow.md#loops) ─────────────
 
 interface LoopOut { loop_id: string; status: string; summary: string | null; company: string | null; position: string | null; person: string | null; tasks: { task_id: string; title: string; done: boolean }[]; added_by?: string; created_at: string | null; waiting_since: string | null; next_reminder_at: string | null; last_note: { by: string; text: string; at: string } | null; proposed_done: { by: string; why: string; task_id: string | null; at: string } | null }
@@ -810,6 +851,7 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
     if (path === "/agent/first" && request.method === "GET") return await firstPage(env, s);
     if (path === "/agent/jobs" && request.method === "GET") return await jobsPage(env, s, url);
     if (path === "/agent/loops" && request.method === "GET") return await loopsPage(env, s, url);
+    if (path === "/agent/job-people" && request.method === "GET") return await jobPeoplePage(env, s, url);
     if (path === "/agent/bank" && request.method === "GET") return await bankPage(env, s, url);
     if (path === "/agent/conversations" && request.method === "GET") return await conversationsPage(env, s, url);
     const convMatch = /^\/agent\/conversation\/(cv_[a-f0-9]{16})$/.exec(path);
@@ -888,6 +930,13 @@ export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
       const r = await call(env, s, "propose_bullet", { ac_id: args.ac_id, ...(args.facet ? { facet: args.facet } : {}), text: args.text, why: args.why, score, ...(args.skill ? { skill: args.skill } : {}) });
       if (failed(r)) return resultPage(s, "Not proposed", r, "/agent/bank#gaps", "bank");
       return see("/agent/bank#mine");
+    }
+    if (path === "/agent/job-people/link" && request.method === "POST") {
+      const args = await formArgs(request, env, s, ["job_id", "person_id", "why"]);
+      if (!args) return badForm(s);
+      const r = await call(env, s, "link_person_to_job", args);
+      if (failed(r)) return resultPage(s, "Couldn't link them", r, "/agent/job-people#jobs", "jobpeople");
+      return see("/agent/job-people#jobs");
     }
     if (path === "/agent/loops/add" && request.method === "POST") {
       const args = await formArgs(request, env, s, ["user_words", "summary", "tasks", "company", "position", "person"]);

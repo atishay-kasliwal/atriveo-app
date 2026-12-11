@@ -63,7 +63,20 @@ export interface WfBoard {
   conversations: { week: number; recent: WfConvRow[] }; peopleWeek: { person: WfPerson; conversations: number; drafts: number }[]; saving: WfSaving[];
   picks: WfPicks;
   bank?: WfBankProposals;
+  jobPeople?: WfJobPeople;
 }
+
+/** People for your jobs (scripts/agent-job-people.mjs): recent picks and applications, each with the people agents linked to it. */
+export interface WfJobPerson {
+  linkId: string; why: string; agent: string; at: string; removed: boolean; person: WfPerson; linkedin: string | null; email: string | null;
+  /** The latest message draft to this person, if any: waiting for you, approved or sent. */
+  draft: { id: string; status: "pending" | "approved" | "sent"; at: string } | null;
+}
+export interface WfJobWithPeople {
+  id: string; title: string; company: string; url: string | null;
+  picked: { agent: string; at: string; why: string | null } | null; appliedAt: string | null; people: WfJobPerson[];
+}
+export interface WfJobPeople { jobs: WfJobWithPeople[]; perJob: number; pickDays: number; appliedDays: number; withPeople: number; people: number }
 
 export const loadBoard = () => getJson<WfBoard & ApiBody>("/agent-workflow");
 
@@ -94,6 +107,15 @@ export async function decide(id: string, action: "approve" | "skip" | "undo", ed
 }
 
 /** Approve a list of picks (minus the jobs you unticked), say no to it, or undo today's decision. */
+/** Take a person off a job (agents never link them to it again), or put them back. */
+export async function decideJobPerson(id: string, action: "remove" | "undo"): Promise<{ id: string; removed: boolean }> {
+  const { res, json } = await fetchJson<ApiBody & { id: string; removed: boolean }>(`${getTailorServerBase()}/agent-workflow/job-people`, {
+    method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, action }),
+  });
+  if (!res.ok || json.ok === false) throw new Error(json.error || `HTTP ${res.status}`);
+  return json;
+}
+
 export async function decidePicks(id: string, action: "approve" | "skip" | "undo", drop: string[] = []): Promise<{ id: string; status: WfPickStatus }> {
   const { res, json } = await fetchJson<ApiBody & { id: string; status: WfPickStatus }>(`${getTailorServerBase()}/agent-workflow/picks`, {
     method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, action, drop }),

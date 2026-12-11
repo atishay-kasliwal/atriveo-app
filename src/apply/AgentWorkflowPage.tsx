@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { dayGroup, decide, decidePicks, loadPicksHistory, matchingHref, listConversations, loadBoard, loadConversation, loadHistory, stamp, type WfBoard, type WfConvRow, type WfConversation, type WfDraft, type WfHistory, type WfPerson, type WfPickItem, type WfPickList, type WfPicks, type WfPicksDay } from "./agentWorkflow";
+import { dayGroup, decide, decideJobPerson, decidePicks, loadPicksHistory, matchingHref, listConversations, loadBoard, loadConversation, loadHistory, stamp, type WfBoard, type WfConvRow, type WfConversation, type WfDraft, type WfHistory, type WfPerson, type WfJobPeople, type WfJobWithPeople, type WfPickItem, type WfPickList, type WfPicks, type WfPicksDay } from "./agentWorkflow";
 import { Link, useNavigate } from "react-router-dom";
 import { listLoops, loopDone, loopNotDone, type Loop } from "./loops";
 import { imageUrl, PALETTE } from "./network";
@@ -557,6 +557,81 @@ function PicksDialog({ picks, now, busy, onClose, onDecide }: {
   );
 }
 
+type JobPeopleTab = "all" | "missing" | "linked";
+const DRAFT_CHIP = { pending: "Draft waiting", approved: "Approved", sent: "Messaged" } as const;
+/** Where a job came from: picked by an agent, applied to, or both, with dates. */
+const jobLine = (j: WfJobWithPeople, now: Date) => [j.picked ? `Picked by ${name(j.picked.agent)} · ${stamp(j.picked.at, now)}` : "", j.appliedAt ? `Applied ${stamp(j.appliedAt, now)}` : ""].filter(Boolean).join(" · ");
+
+/**
+ * People for your jobs, all of them (scripts/agent-job-people.mjs): one card per recent pick or application, with the people
+ * Dots and Muse linked to it (photo, who they are for this job, LinkedIn). Remove takes someone off a job for good (Undo for a day).
+ */
+function JobPeopleDialog({ data, focus, now, busy, onClose, onDecide, onPerson, onDraft }: {
+  data: WfJobPeople; focus: string | null; now: Date; busy: Set<string>; onClose: () => void;
+  onDecide: (linkId: string, action: "remove" | "undo") => void; onPerson: (id: string) => void; onDraft: (id: string) => void;
+}) {
+  const live = (j: WfJobWithPeople) => j.people.filter((x) => !x.removed).length;
+  const [tab, setTab] = useState<JobPeopleTab>(() => (focus ? "all" : data.jobs.some((j) => !live(j)) ? "missing" : "all"));
+  const counts = { all: data.jobs.length, missing: data.jobs.filter((j) => !live(j)).length, linked: data.jobs.filter((j) => live(j)).length };
+  const jobs = data.jobs.filter((j) => tab === "all" || (tab === "missing" ? !live(j) : live(j)));
+  useEffect(() => { if (focus) document.getElementById(`jp-${focus}`)?.scrollIntoView({ block: "center" }); }, [focus]);
+  return (
+    <Popup label="People for your jobs" className="aw-pop-picks" onClose={onClose}>
+      <div className="aw-pk-pop">
+        <header className="aw-pk-top">
+          <div className="aw-pk-title"><h2>People for your jobs</h2><p>{data.people} {data.people === 1 ? "person" : "people"} linked to {data.withPeople} of {data.jobs.length} jobs · picks from the last {data.pickDays} days, applications from the last {data.appliedDays}</p></div>
+          <div className="aw-pk-tabs" role="group" aria-label="Show jobs">
+            {(["all", "missing", "linked"] as const).map((k) => <button key={k} type="button" className={tab === k ? "is-on" : ""} aria-pressed={tab === k} onClick={() => setTab(k)}>{k === "all" ? "All" : k === "missing" ? "Nobody yet" : "With people"} {counts[k]}</button>)}
+          </div>
+        </header>
+        <div className="aw-pk-scroll">
+          {jobs.length ? (
+            <div className="aw-pk-grid">
+              {jobs.map((j) => (
+                <article key={j.id} id={`jp-${j.id}`} className={`aw-pc aw-jp-card${focus === j.id ? " is-focus" : ""}`}>
+                  <div className="aw-pc-head">
+                    <CompanyLogo company={j.company} size="md" />
+                    <span className="aw-pc-id"><b title={j.title}>{j.title}</b><span>{j.company}</span></span>
+                    <span className="aw-jp-count" title={`${live(j)} of ${data.perJob} people`}>{live(j)}/{data.perJob}</span>
+                  </div>
+                  <p className="aw-pc-meta">{jobLine(j, now)}</p>
+                  {j.people.length ? (
+                    <ul className="aw-jp-people">
+                      {j.people.map((x) => (
+                        <li key={x.linkId} className={x.removed ? "is-removed" : ""}>
+                          <button type="button" className="aw-jp-who" onClick={() => onPerson(x.person.id)} title={`Everything with ${x.person.name}`}>
+                            <Avatar person={x.person} size={34} agent={x.agent} />
+                            <span className="aw-jp-id"><b>{x.person.name}</b><span>{x.person.role}</span></span>
+                          </button>
+                          <p className="aw-jp-why">{x.why}<span> · {name(x.agent)} · {stamp(x.at, now)}</span></p>
+                          <div className="aw-jp-acts">
+                            {x.removed ? <>
+                              <span className="aw-pc-muted">Removed</span>
+                              <button type="button" className="aw-ghost" disabled={busy.has(x.linkId)} onClick={() => onDecide(x.linkId, "undo")}>Undo</button>
+                            </> : <>
+                              {x.linkedin ? <a className="aw-jp-link" href={x.linkedin} target="_blank" rel="noopener noreferrer">LinkedIn ↗</a> : x.email ? <a className="aw-jp-link" href={`mailto:${x.email}`}>Email</a> : null}
+                              {x.draft ? <button type="button" className={`aw-jp-chip is-${x.draft.status}`} onClick={() => onDraft(x.draft!.id)} title={stamp(x.draft.at, now)}>{DRAFT_CHIP[x.draft.status]}</button> : null}
+                              <button type="button" className="aw-jp-remove" aria-label={`Take ${x.person.name} off this job`} title="Take off this job (agents won't link them to it again)" disabled={busy.has(x.linkId)} onClick={() => onDecide(x.linkId, "remove")}>×</button>
+                            </>}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className="aw-jp-empty">Nobody yet. Dots and Muse look for the recruiter, the hiring manager and the team on the posting and LinkedIn.</p>}
+                  <div className="aw-pc-foot">
+                    {j.url ? <a className="aw-pc-posting" href={j.url} target="_blank" rel="noopener noreferrer">Posting ↗</a> : <span />}
+                    {j.picked?.why ? <span className="aw-pc-muted aw-jp-pickwhy" title={j.picked.why}>{j.picked.why}</span> : null}
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : <div className="aw-done"><div className="aw-done-check" aria-hidden="true">✓</div><b>{tab === "missing" ? "Every job has someone" : "No jobs here"}</b><p>Approved picks and the jobs you apply to show up here. Dots and Muse link the people behind each one.</p></div>}
+        </div>
+      </div>
+    </Popup>
+  );
+}
+
 /**
  * The widgets on the Agents page, in order. To add one later (today's jobs, loops, the resume bank): add its id here
  * with a title, its width in columns of the 12-column grid (`cols`) and `tall` to span two rows, and its inside to `widget`
@@ -593,7 +668,7 @@ function Marks({ agents }: { agents: string[] }) {
   return <span className="aw-marks">{agents.map((a) => <AgentMark key={a} agent={a} size={20} />)}</span>;
 }
 
-type WidgetId = "turn" | "picks" | "loops" | "bank" | "activity" | "conversations" | "waiting" | "people";
+type WidgetId = "turn" | "picks" | "loops" | "bank" | "activity" | "conversations" | "waiting" | "people" | "jobPeople";
 const WIDGETS: { id: WidgetId; title: string; cols: number; tall?: boolean }[] = [
   { id: "turn", title: "Your turn", cols: 6 },
   { id: "picks", title: "Picks", cols: 3 },
@@ -601,8 +676,9 @@ const WIDGETS: { id: WidgetId; title: string; cols: number; tall?: boolean }[] =
   { id: "bank", title: "Resume bank", cols: 6 },
   { id: "conversations", title: "Conversations", cols: 3 },
   { id: "activity", title: "Activity", cols: 3, tall: true },
-  { id: "waiting", title: "Waiting on them", cols: 4 },
-  { id: "people", title: "People this week", cols: 5 },
+  { id: "jobPeople", title: "People for your jobs", cols: 3 },
+  { id: "waiting", title: "Waiting on them", cols: 3 },
+  { id: "people", title: "People this week", cols: 3 },
 ];
 
 /** How long a loop has waited: "3 h", "2 d". */
@@ -625,6 +701,7 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
   const [turnOpen, setTurnOpen] = useState(false);
   const [picksOpen, setPicksOpen] = useState(false);
   const [bankOpen, setBankOpen] = useState(false);
+  const [jobPeopleOpen, setJobPeopleOpen] = useState<{ focus: string | null } | null>(null);
   const [convKind, setConvKind] = useState<ConvKind>("all");
   const [now, setNow] = useState(() => new Date());
   const first = useRef(true);
@@ -699,6 +776,12 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
     catch (err) { setError(err instanceof Error ? err.message : "That didn't save."); }
     finally { setBusy((s) => { const n = new Set(s); n.delete(list.id); return n; }); void load(); }
   };
+  const runJobPerson = async (linkId: string, action: "remove" | "undo") => {
+    setBusy((s) => new Set(s).add(linkId));
+    try { await decideJobPerson(linkId, action); setError(""); }
+    catch (err) { setError(err instanceof Error ? err.message : "That didn't save."); }
+    finally { setBusy((s) => { const n = new Set(s); n.delete(linkId); return n; }); void load(); }
+  };
   const proposed = (loops?.open ?? []).filter((c) => c.proposedDone).sort((a, b) => Date.parse(b.proposedDone!.at) - Date.parse(a.proposedDone!.at));
   const openLoops = (loops?.open ?? []).filter((c) => !c.proposedDone).sort((a, b) => Date.parse(a.confirmedAt ?? a.createdAt) - Date.parse(b.confirmedAt ?? b.createdAt));
   const toConfirm = loops?.review ?? [];
@@ -712,6 +795,10 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
   const toOpen = [...(picks?.pending?.picks ?? []).filter((x) => !x.applied), ...pickedToday.filter((x) => !x.applied && !waiting.has(x.id))];
   const openPending = () => { if (picks?.pending) void runPicks(picks.pending, "approve", [], true); };
   // Drafts you approved or skipped today (New York), for Your turn's "3 of 7 handled today".
+  const jobPeople = board?.jobPeople;
+  const jpLive = (j: WfJobWithPeople) => j.people.filter((x) => !x.removed);
+  const jpMissing = (jobPeople?.jobs ?? []).filter((j) => !jpLive(j).length);
+  const jpLinked = (jobPeople?.jobs ?? []).filter((j) => jpLive(j).length);
   const handledToday = (board?.drafts ?? []).filter((d) => d.status !== "pending" && d.status !== "replaced" && d.decidedAt && day(d.decidedAt) === day(now.toISOString())).length;
 
   /** The Your turn pop-up, opened at this draft's card. */
@@ -889,6 +976,35 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
     </div>
       </>
     ),
+    jobPeople: (
+      <>
+    <div className="aw-w-head">
+      <h2>People for your jobs {jpMissing.length ? <span className="aw-w-count is-wait" title={`${jpMissing.length} ${jpMissing.length === 1 ? "job has" : "jobs have"} nobody linked yet`}>{jpMissing.length} to find</span> : null}</h2>
+      <button type="button" className="aw-ghost" disabled={!jobPeople?.jobs.length} onClick={() => setJobPeopleOpen({ focus: null })}>See all</button>
+    </div>
+    <div className="aw-w-body aw-pk-w">
+      {board == null || !jobPeople ? <p className="aw-empty">Loading…</p> : <>
+        <WSum pct={jobPeople.jobs.length ? (jobPeople.withPeople / jobPeople.jobs.length) * 100 : null}><b>{jobPeople.withPeople}</b> of {jobPeople.jobs.length} jobs have people · {jobPeople.people} linked</WSum>
+        {jpMissing.length ? (
+          <WWait onClick={() => setJobPeopleOpen({ focus: null })} lead={<Marks agents={["dots", "muse"]} />}
+            title={`${jpMissing.length} ${jpMissing.length === 1 ? "job has" : "jobs have"} nobody yet`} sub="Dots and Muse look for the recruiter and the team"
+            faces={jpMissing.map((j) => <CompanyLogo key={j.id} company={j.company} size="sm" />)} />
+        ) : null}
+        <div className="aw-wl">
+          {jpLinked.map((j) => {
+            const ppl = jpLive(j);
+            return (
+              <WLine key={j.id} onClick={() => setJobPeopleOpen({ focus: j.id })} tip={ppl.map((x) => `${x.person.name}: ${x.why}`).join("\n")} lead={<CompanyLogo company={j.company} size="sm" />}
+                title={j.company} sub={`${j.title} · ${ppl.map((x) => firstName(x.person)).join(", ")}`}
+                meta={<span className="aw-pk-logos" aria-hidden="true">{ppl.slice(0, 3).map((x) => <Avatar key={x.linkId} person={x.person} size={22} />)}{ppl.length > 3 ? <i>+{ppl.length - 3}</i> : null}</span>} act="→" />
+            );
+          })}
+        </div>
+        {!jobPeople.jobs.length ? <p className="aw-empty">No jobs yet. When you approve picks or apply, Dots and Muse find the recruiter, the hiring manager and the team for each job and link them here.</p> : null}
+      </>}
+    </div>
+      </>
+    ),
     waiting: (
       <>
     <div className="aw-w-head"><h2>Waiting on them {board?.waiting.length ? <span className="aw-w-count">{board.waiting.length}</span> : null}</h2><span className="aw-w-note">agents check for you</span></div>
@@ -1037,6 +1153,8 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
           </div>
         </Popup>
       ) : null}
+      {jobPeopleOpen && jobPeople ? <JobPeopleDialog data={jobPeople} focus={jobPeopleOpen.focus} now={now} busy={busy} onClose={() => setJobPeopleOpen(null)} onDecide={(id, a) => void runJobPerson(id, a)}
+        onPerson={(pid) => { setJobPeopleOpen(null); setHistoryId(pid); }} onDraft={(id) => { setJobPeopleOpen(null); openDraft(id); }} /> : null}
       {convId ? <ConversationDialog key={convId} id={convId} now={now} busy={busy} onClose={() => setConvId(null)} onPick={setConvId} onPerson={(pid) => { setConvId(null); setHistoryId(pid); }} onDraft={draftFromConversation} /> : null}
       {historyId ? <HistoryDialog key={historyId} id={historyId} onClose={() => setHistoryId(null)} onShowDraft={(id) => { setHistoryId(null); openDraft(id); }} onOpenConversation={(id) => { setHistoryId(null); setConvId(id); }} /> : null}
     </div>
