@@ -93,7 +93,7 @@ It has three buttons:
 - **Edit** lets you change the text (and the subject, on Gmail) before approving.
 - **Skip** means it is never sent.
 
-A card approved in the agent's chat says **Approved in chat**, with what you told the agent ("You told Dots: 'yes send it'"). **Undo** works until the agent sends it. A filter above the cards: All / First messages / Replies & follow-ups, with counts. With more than four drafts, **Next →** moves to the next four. A card stays in place after you decide, so you can undo. **Approve all** lives only here, where every card can be read first; it approves every open card in the pop-up.
+A card approved in the agent's chat says **Approved in chat**, with what you told the agent ("You told Dots: 'yes send it'"). **Undo** works until the agent sends it. A filter above the cards: All / First messages / Replies & follow-ups, with counts. With more than four drafts, **Next →** moves to the next four. A card stays in place after you decide, so you can undo. **Approve these N** ("Approve both" for two) lives only here, where every card can be read first; it approves the open drafts on the page you are looking at (up to four), as if you tapped Approve on each, with your edits. Drafts on the next page wait for you. Each one can still be undone until it is sent.
 
 ### Conversation reader
 

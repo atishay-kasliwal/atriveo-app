@@ -990,7 +990,7 @@ export default function AgentWorkflowPage({ header }: { header: ReactNode }) {
               </div>
               <div className="aw-center-actions">
                 {pages > 1 ? <span className="aw-dots" aria-hidden="true">{Array.from({ length: pages }, (_, i) => <i key={i} className={i === at ? "is-on" : ""} />)}</span> : null}
-                {openHere.length > 1 ? <button type="button" className="aw-approve aw-approve-all" onClick={() => void approveAll()} disabled={busy.size > 0}>Approve all {openHere.length}</button> : null}
+                {openHere.length > 1 ? <button type="button" className="aw-approve aw-approve-all" onClick={() => void approveAll()} disabled={busy.size > 0} title="Approves the drafts on this page only; the next page waits">{openHere.length === 2 ? "Approve both" : `Approve these ${openHere.length}`}</button> : null}
                 {pages > 1 ? <button type="button" className={openHere.length ? "aw-ghost" : "aw-next"} onClick={() => { setPage((at + 1) % pages); setEditing(null); }}>{nextOpen ? `Next ${nextOpen} →` : "Next page →"}</button> : null}
               </div>
             </div>
