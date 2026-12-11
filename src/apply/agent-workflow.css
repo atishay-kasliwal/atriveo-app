@@ -370,7 +370,7 @@ button.aw-wait:hover { background: var(--accent-bg); }
 @media (max-width: 900px) {
   .aw-bento { grid-template-columns: 1fr; grid-auto-rows: minmax(320px, auto); overflow: visible; }
   .aw-w { grid-column: 1 / -1; }
-  .aw-pop, .aw-pop-picks { width: 100vw; height: 100dvh; border-radius: 0; }
+  .aw-pop, .aw-pop-picks, .aw-pop-bank { width: 100vw; height: 100dvh; border-radius: 0; }
   .aw-picks-head { flex-direction: column; padding-right: 40px; }
   .aw-conv { grid-template-columns: 1fr; overflow-y: auto; } .aw-conv-list { border-right: 0; max-height: 240px; } .aw-conv-feed { min-height: 320px; }
   .aw-pop-turn .aw-cards { overflow-y: auto; }
@@ -379,7 +379,7 @@ button.aw-wait:hover { background: var(--accent-bg); }
 @media (prefers-reduced-motion: reduce) { .aw-w, .aw-pop[open] { animation: none; } }
 
 /* Loops box: an agent's "looks done" first, with Done / Not yet; then loops to confirm, then the open ones (longest waiting first). */
-.aw-w a.aw-link-btn { display: inline-flex; align-items: center; text-decoration: none; color: var(--foreground); }
+.aw-w a.aw-link-btn, .aw-pop a.aw-link-btn { display: inline-flex; align-items: center; text-decoration: none; color: var(--foreground); }
 .aw-loop { display: grid; gap: 8px; margin: 2px 2px 6px; padding: 10px; border: 1px solid #854d0e; border-radius: 10px; background: color-mix(in srgb, #fbbf24 6%, transparent); }
 .aw-loop-main { display: grid; gap: 4px; min-width: 0; color: inherit; text-decoration: none; }
 .aw-w a.aw-loop-main, .aw-w a.aw-loop-row { color: var(--foreground); }
@@ -493,3 +493,36 @@ button.aw-wait:hover { background: var(--accent-bg); }
   .aw-pk-grid { grid-template-columns: 1fr; }
   .aw-pk-hday summary { grid-template-columns: 1fr; gap: 6px; }
 }
+
+/* ── Every box in the Picks look (Dec 10): the bar line, one amber card for what waits on you, then compact rows. ── */
+.aw-wl { display: grid; gap: 2px; align-content: start; }
+.aw-wl-two { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); column-gap: 8px; }
+.aw-wl > .aw-empty { grid-column: 1 / -1; }
+.aw-wl-filter { align-self: flex-start; margin: 0 0 2px; }
+.aw-pl-btn { width: 100%; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+.aw-pl-meta { font-size: 12px; color: var(--muted-fg); white-space: nowrap; }
+.aw-pl-tag { margin-left: 8px; padding: 1px 7px; border-radius: 6px; background: color-mix(in srgb, var(--foreground) 7%, transparent); font-style: normal; font-size: 11px; font-weight: 500; color: var(--muted-fg); vertical-align: 1px; }
+.aw-pl.is-stack .aw-pl-id span .aw-bar { display: block; margin: 5px 0 4px; height: 4px; }
+.aw-pl.is-wrap { align-items: start; }
+.aw-pl.is-wrap .aw-pl-id b { white-space: normal; font-weight: 400; font-size: 13px; line-height: 1.4; }
+.aw-pl.is-wrap .aw-pl-id b b { font-weight: 600; }
+.aw-pl.is-wrap .aw-pl-id span { font-family: "Geist Mono", ui-monospace, monospace; font-size: 11px; }
+.aw-marks { display: flex; }
+.aw-marks > * + * { margin-left: -6px; }
+.aw-pk-wait.is-static { cursor: default; }
+.aw-pk-wait.is-static:hover { background: color-mix(in srgb, #facc15 6%, transparent); }
+.aw-pk-wait.has-acts { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
+.aw-pk-wait.has-acts .aw-pk-wait-text span { white-space: normal; }
+.aw-wait-acts { grid-column: 2; display: flex; gap: 6px; }
+.aw-wait-acts button { min-height: 30px; padding: 0 14px; font-size: 13px; }
+.aw-pk-wait a.aw-wait-link { color: var(--foreground); text-decoration: none; }
+.aw-pk-wait a.aw-wait-link:hover { text-decoration: underline; }
+.aw-loop-dot { display: block; width: 26px; height: 26px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--foreground) 22%, transparent); }
+.aw-pk-donebar.is-static { cursor: default; border-top: 0; }
+.aw-pk-donebar.is-static:hover { color: var(--muted-fg); }
+.aw-feed.aw-pk-w { padding: 0 12px 12px; }
+/* The Resume bank pop-up: the proposals side by side, the old wording struck through. */
+.aw-pop-bank { width: min(1180px, calc(100vw - 48px)); height: fit-content; max-height: min(800px, calc(100dvh - 48px)); }
+.aw-bank-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+@media (max-width: 900px) { .aw-pop-bank { width: 100vw; height: 100dvh; max-height: 100dvh; } }
+@media (max-width: 600px) { .aw-pl-tag { display: none; } }

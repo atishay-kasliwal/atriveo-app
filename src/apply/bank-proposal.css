@@ -1,6 +1,6 @@
 /* A proposed bank wording (BankProposal.tsx): flat, the old wording struck, the new one in full. */
 .bp-card { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--border-col); border-radius: 10px; background: var(--background); min-width: 0; }
-.bp-head { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; }
+.bp-head { position: static; z-index: auto; background: none; backdrop-filter: none; box-shadow: none; border: 0; display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; }
 .bp-head b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bp-id { flex: none; padding: 0; border: 0; background: none; color: var(--muted-fg); font: 500 11px "Geist Mono", ui-monospace, monospace; cursor: default; }
 button.bp-id { cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
