@@ -145,6 +145,8 @@ Loops have three more: `list_loops`, `add_loop` (from the user's own words; the 
 
 The resume bank has three more: `list_bank_gaps`, `record_fact` (the user's own words about one entry) and `propose_bullet` (a wording from the facts only; the user uses it or not on the Bank or Agents page). Agents never change the bank. See [agent-workflow.md](agent-workflow.md#resume-bank).
 
+People for your jobs has two more: `list_jobs_needing_people` and `link_person_to_job` (the recruiter, hiring manager or team behind a recent pick or application; linking sends nothing). See [agent-workflow.md](agent-workflow.md#people-for-your-jobs).
+
 Every conversation the agents have (their chat with the user, and each Gmail or LinkedIn thread) is saved word for word with a summary through two more tools, `save_conversation` and `find_conversations`. See [agent-conversations.md](agent-conversations.md).
 
 `build_resume_from_jd` runs the same pipeline as the Resumes page's **Start from a job description** (`startPasted` → `tailorOneAc`). The result is one page, built from your bank bullets, with your email in the header. Builds run one at a time and usually finish in under a minute. Sending the same description again returns the resume already built (`reused: true`), as long as its PDF is still there. The resume is never attached to a job or an application, and never appears on Today.
@@ -217,7 +219,7 @@ Merge to `main`, then deploy the dashboard from a clean `origin/main` as usual. 
 1. Make the keys (`setup-agent-key.mjs`). Put `AGENT_KEYS`, `AGENT_LINK_SECRET` and `AGENT_PUBLIC_URL` in dashboard.env.
 2. Restart the dashboard.
 3. For ChatGPT: add `AGENT_OAUTH=on` to dashboard.env and restart. The website needs no new settings: the Allow / Deny page uses its existing `TAILOR_ORIGIN` and `TAILOR_TOKEN`. Check that `/.well-known/oauth-authorization-server` answers.
-4. Check from outside that `POST /integrations/agent/mcp` with no key returns 401. Then, with a key, `tools/list` returns the 25 tools (server 1.6.0).
+4. Check from outside that `POST /integrations/agent/mcp` with no key returns 401. Then, with a key, `tools/list` returns the 27 tools (server 1.7.0).
 
 ## Next
 

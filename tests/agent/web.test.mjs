@@ -11,6 +11,7 @@ import { SignJWT } from 'jose';
 import { MongoClient } from 'mongodb';
 import { handleAgentWeb } from '../../scripts/agent-web.mjs';
 import { revokeGrants } from '../../scripts/agent-oauth.mjs';
+import { nyDay } from '../../scripts/agent-picks.mjs';
 
 // The /agent page end to end: the real page (functions/agent/[[path]].ts, bundled) and the Google sign-in return
 // (callback.ts) calling the dashboard server's agent-web routes on a test server, with a temp resume folder, an
@@ -413,6 +414,33 @@ test("Today's jobs on the page: Dots picks with reasons, the user approves in Do
   const doc = await db.collection('agent_picks').findOne({ _id: id });
   assert.deepEqual([doc.agent, doc.status, doc.approvedVia, doc.userWords, doc.dropped], ['dots', 'approved', 'chat', 'yes, but keep Initech', [idOf(1)]]);
   assert.equal(await db.collection('applications').countDocuments(), 0, 'nothing applied to');
+});
+
+test('People for jobs on the page: the jobs, who the user knows there, and linking a person (nothing sent)', async (t) => {
+  const { open, signIn, cookieFrom, db } = await setup(t);
+  const cookie = cookieFrom(await signIn());
+  const job = 'https://www.linkedin.com/jobs/view/4242';
+  await db.collection('agent_picks').insertOne({ _id: 'pk_dddddddddddddddd', day: nyDay(), agent: 'muse', status: 'approved', picks: [{ id: job, kind: 'approve', company: 'Northwind Labs', title: 'Backend Engineer', url: job, why: 'Resume ready' }], skips: [], createdAt: new Date().toISOString(), decidedAt: new Date().toISOString() });
+  await db.collection('network_people').insertMany([
+    { _id: 'p_dana', name: 'Dana Whit', role: 'Staff Engineer', company: 'Northwind Labs', linkedin: 'https://www.linkedin.com/in/dana-whit/', history: [] },
+    { _id: 'p_sam', name: 'Sam Nolink', role: 'Recruiter', company: 'Globex', history: [] },
+  ]);
+  const page = await (await open('/agent/job-people', { cookie })).text();
+  assert.match(page, /aria-current="page">People for jobs/);
+  assert.match(page, /Linking sends nothing/);
+  assert.match(page, /Backend Engineer<\/strong><span>Northwind Labs · picked by Muse <span class="when">[A-Z][a-z]{2}, [A-Z][a-z]{2} \d+, \d{4}, \d+:\d{2} [AP]M<\/span> · 0 of 5 linked/);
+  assert.match(page, /The user knows them there[\s\S]*Dana Whit/);
+  const token = /name="token" value="([^"]+)"/.exec(page)[1];
+  assert.equal((await open('/agent/job-people/link', { cookie, method: 'POST', form: { token: 'nope', job_id: job, person_id: 'p_dana', why: 'x' } })).status, 403);
+  const linked = await open('/agent/job-people/link', { cookie, method: 'POST', form: { token, job_id: job, person_id: 'p_dana', why: 'Staff engineer on the team; can refer' } });
+  assert.equal(linked.status, 303); assert.equal(linked.headers.get('location'), '/agent/job-people#jobs');
+  const after = await (await open('/agent/job-people', { cookie })).text();
+  assert.match(after, /<h3 class="sub">Linked<\/h3>[\s\S]*Dana Whit[\s\S]*Staff engineer on the team; can refer · linked by Dots/);
+  assert.match(after, /1 of 5 linked/);
+  const refused = await (await open('/agent/job-people/link', { cookie, method: 'POST', form: { token, job_id: job, person_id: 'p_sam', why: 'Recruiter' } })).text();
+  assert.match(refused, /Couldn&#39;t link them[\s\S]*no LinkedIn link or email/);
+  assert.match(await (await open('/agent/job-people?show=missing', { cookie })).text(), /Every job has someone linked\./);
+  assert.equal(await db.collection('agent_drafts').countDocuments(), 0, 'nothing drafted or sent');
 });
 
 test("Loops on the page: Dots adds what the user said, notes progress, says it looks done, and never finishes it", async (t) => {

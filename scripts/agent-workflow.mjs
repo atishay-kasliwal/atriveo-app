@@ -14,6 +14,7 @@
 //                                          GET  /agent-workflow/picks/history  the last 14 days of batches, with what you applied to
 //                                          GET  /agent-workflow/bank      proposed bank wordings waiting, and decided today
 //                                          POST /agent-workflow/bank      use | skip (a proposed bank wording: scripts/agent-bank.mjs)
+//                                          POST /agent-workflow/job-people  remove | undo (a person linked to a job: scripts/agent-job-people.mjs)
 //   Phone:                                 tickAgentDrafts() pushes each new draft once (push-events.mjs)
 //   Gmail:                                 startAgentSender() sends approved emails Atriveo sends, after a 60 s undo window
 //
@@ -31,6 +32,7 @@ import { loadAppliedRows } from "./applied-history.mjs";
 import { conversationDetail, conversationsAbout, conversationSummary, listConversations } from "./agent-conversations.mjs";
 import { decidePicks, picksBoard, picksHistory, todaysPicks } from "./agent-picks.mjs";
 import { bankBoard, decideBankProposal } from "./agent-bank.mjs";
+import { decideJobPerson, forgetBoardJobs, jobPeopleBoard } from "./agent-job-people.mjs";
 
 export const DRAFTS = "agent_drafts";
 export const EVENTS = "agent_events";
@@ -217,6 +219,7 @@ export const WORKFLOW_FLOWS = {
     steps: [
       "Call list_first_messages_due. For each job, find who to write to: the recruiter or hiring manager named on the posting, or people on the team on LinkedIn. Use people_you_know_there first (a referral ask).",
       "find_person, or add_person with what their profile shows (role, company, LinkedIn link, email if public, photo_url). Never guess an email address.",
+      "Link them to the job with link_person_to_job (job_id from list_jobs_needing_people), so the user sees who is behind it.",
       "Pick the form: email when you have their address; otherwise a LinkedIn invite with a short note (at most 200 characters), or a LinkedIn message if you are already connected. If you send an invite without a note, log_event invite_sent and write the first message after they accept.",
       "Write it in the user's voice: the role and that the user applied, one specific reason the user fits (Stony Brook AI agent work first), and one small ask. Never mention Atriveo. Never invent facts.",
       "Call ask_approval with first_message: true and job_url. For an email attach the job's resume with job_resume: true (Atriveo sends those), or a resume you built with build_resume_from_jd (custom_id).",
@@ -657,12 +660,13 @@ export async function workflowBoard(db, { now = new Date(), deps = {} } = {}) {
   ]);
   const ids = [...new Set([...drafts, ...sent, ...events].map((x) => x.personId).filter(Boolean))];
   const people = new Map((await db.collection("network_people").find({ _id: { $in: ids } }).toArray()).map((p) => [p._id, p]));
-  const [{ inviteNoteLimit }, gmail, firsts, convo, picks, bank] = await Promise.all([
+  const [{ inviteNoteLimit }, gmail, firsts, convo, picks, bank, jobPeople] = await Promise.all([
     workflowSettings(db), mailStatus(db, deps),
     db.collection(DRAFTS).find({ kind: "first", status: { $in: ["pending", "approved", "sent"] }, createdAt: { $gte: weekAgo }, company: { $type: "string" } }, { projection: { company: 1, personId: 1 } }).toArray(),
     conversationSummary(db, { now }),
     picksBoard(db, { now }),
     bankBoard(db, { now }).catch(() => ({ bank: { pending: [], decided: [] } })),
+    jobPeopleBoard(db, { now }),
   ]);
   const weekAt = (company) => new Set(firsts.filter((f) => sameCompany(f.company, company)).map((f) => f.personId)).size;
 
@@ -694,6 +698,7 @@ export async function workflowBoard(db, { now = new Date(), deps = {} } = {}) {
     ...convo,
     ...picks,
     ...bank,
+    ...jobPeople,
   };
 }
 
@@ -839,7 +844,7 @@ export async function ensureWorkflowIndexes(db) {
 
 /** GET /agent-workflow and POST /agent-workflow/decide (the console, behind the dashboard token). */
 export async function handleAgentWorkflow(req, res, url, opts = {}) {
-  if (!["/agent-workflow", "/agent-workflow/decide", "/agent-workflow/person", "/agent-workflow/conversations", "/agent-workflow/conversation", "/agent-workflow/picks", "/agent-workflow/picks/history", "/agent-workflow/bank"].includes(url.pathname)) return false;
+  if (!["/agent-workflow", "/agent-workflow/decide", "/agent-workflow/person", "/agent-workflow/conversations", "/agent-workflow/conversation", "/agent-workflow/picks", "/agent-workflow/picks/history", "/agent-workflow/bank", "/agent-workflow/job-people"].includes(url.pathname)) return false;
   const send = (code, body) => { res.writeHead(code, { "Content-Type": "application/json", "Cache-Control": "no-store" }); res.end(JSON.stringify(body)); };
   try {
     if (!opts.withDb) throw new NetworkError("MONGO_URI not configured");
@@ -877,13 +882,14 @@ export async function handleAgentWorkflow(req, res, url, opts = {}) {
       send(200, { ok: true, ...(await opts.withDb((db) => picksHistory(db))) });
       return true;
     }
-    if (req.method === "POST" && ["/agent-workflow/decide", "/agent-workflow/picks", "/agent-workflow/bank"].includes(url.pathname)) {
+    if (req.method === "POST" && ["/agent-workflow/decide", "/agent-workflow/picks", "/agent-workflow/bank", "/agent-workflow/job-people"].includes(url.pathname)) {
       let raw = "";
       for await (const c of req) { raw += c; if (raw.length > 60_000) { send(413, { ok: false, error: "Too large" }); return true; } }
       let body;
       try { body = JSON.parse(raw || "{}"); } catch { send(400, { ok: false, error: "Bad JSON" }); return true; }
-      const out = await opts.withDb((db) => url.pathname === "/agent-workflow/picks" ? decidePicks(db, body, new Date(), NetworkError)
-        : url.pathname === "/agent-workflow/bank" ? decideBankProposal(db, body, new Date(), NetworkError) : decideDraft(db, body, new Date(), opts));
+      const out = await opts.withDb((db) => url.pathname === "/agent-workflow/picks" ? decidePicks(db, body, new Date(), NetworkError).finally(() => forgetBoardJobs(db))
+        : url.pathname === "/agent-workflow/bank" ? decideBankProposal(db, body, new Date(), NetworkError)
+        : url.pathname === "/agent-workflow/job-people" ? decideJobPerson(db, body, new Date(), NetworkError) : decideDraft(db, body, new Date(), opts));
       send(200, { ok: true, ...out });
       return true;
     }

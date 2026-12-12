@@ -14,11 +14,12 @@ import { CONVERSATION_FLOW, CONVERSATION_TOOL_NAMES, CONVERSATION_TOOLS, runConv
 import { PICK_FLOW, PICK_TOOL_NAMES, PICK_TOOLS, runPickTool } from "./agent-picks.mjs";
 import { LOOP_FLOW, LOOP_TOOL_NAMES, LOOP_TOOLS, runLoopTool } from "./agent-loops.mjs";
 import { BANK_FLOW, BANK_TOOL_NAMES, BANK_TOOLS, runBankTool } from "./agent-bank.mjs";
+import { JOB_PEOPLE_FLOW, JOB_PEOPLE_TOOL_NAMES, JOB_PEOPLE_TOOLS, runJobPeopleTool } from "./agent-job-people.mjs";
 
 export const MCP_PATH = "/integrations/agent/mcp";
 export const FILE_PREFIX = "/integrations/agent/file/";
 export const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
-export const SERVER_VERSION = "1.6.0";
+export const SERVER_VERSION = "1.7.0";
 const PDF = "Atishay Kasliwal.pdf";
 const MAX_BODY = 1_000_000; // a long conversation goes in parts (save_conversation with the same conversation_key)
 const LINK_TTL_MS = 15 * 60 * 1000;
@@ -149,6 +150,8 @@ export const TOOLS = [
   ...LOOP_TOOLS,
   // The resume bank: weak wordings and skill gaps, proposals the user uses or not, and the user's facts (scripts/agent-bank.mjs).
   ...BANK_TOOLS,
+  // People for your jobs: who is behind each pick and application, linked by the agents (scripts/agent-job-people.mjs).
+  ...JOB_PEOPLE_TOOLS,
 ];
 // ChatGPT reads each tool's sign-in requirement from _meta.securitySchemes.
 for (const t of TOOLS) t._meta = { securitySchemes: [{ type: "oauth2", scopes: ["resumes"] }] };
@@ -222,6 +225,7 @@ export async function runTool(name, args, ctx, deps) {
   if (PICK_TOOL_NAMES.has(name)) return runPickTool(name, args, ctx, deps);
   if (LOOP_TOOL_NAMES.has(name)) return runLoopTool(name, args, ctx, deps);
   if (BANK_TOOL_NAMES.has(name)) return runBankTool(name, args, ctx, deps);
+  if (JOB_PEOPLE_TOOL_NAMES.has(name)) return runJobPeopleTool(name, args, ctx, deps);
   const { outRoot, generalResumes } = deps;
   const generalFile = (track) => path.join(outRoot, "general", generalResumes[track].folder, PDF);
 
@@ -335,6 +339,7 @@ export const FLOWS = {
   ...PICK_FLOW,
   ...LOOP_FLOW,
   ...BANK_FLOW,
+  ...JOB_PEOPLE_FLOW,
   ...CONVERSATION_FLOW,
 };
 // Every flow ends by saving the conversation it was part of.
@@ -436,7 +441,7 @@ export async function handleRpc(msg, ctx, deps) {
 }
 
 // Tools that mean an agent is in the middle of a conversation: their result reminds it to save the conversation when it hasn't lately.
-const REMIND_TOOLS = new Set(["log_event", "ask_approval", "record_chat_approval", "mark_sent", "build_resume_from_jd", "pick_todays_jobs", "record_picks_approval", "add_loop", "update_loop", "propose_bullet", "record_fact"]);
+const REMIND_TOOLS = new Set(["log_event", "ask_approval", "record_chat_approval", "mark_sent", "build_resume_from_jd", "pick_todays_jobs", "record_picks_approval", "add_loop", "update_loop", "propose_bullet", "record_fact", "link_person_to_job"]);
 
 function toolError(err) {
   const body = { error: err.code, message: err.message, next: err.next };
