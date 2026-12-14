@@ -1,7 +1,7 @@
 import {jwtVerify} from 'jose';
 import {emailAllowed,isAdminSite,type AdminEnv} from '../../_lib/admin';
 import {normalizePlace,parsePlace,type Place} from '../../../scripts/place.mjs';
-interface Env extends AdminEnv {JWT_SECRET:string;atriveo_auth:D1Database}
+interface Env extends AdminEnv {JWT_SECRET:string;atriveo_auth:D1Database;TAILOR_ORIGIN?:string;TAILOR_TOKEN?:string}
 const ACCENTS=['blue','green','amber','rose'] as const;
 type Accent=typeof ACCENTS[number];
 interface Widget {responses:boolean;interviews:boolean;review:boolean;streak:boolean;trend:boolean;accent:Accent}
@@ -47,6 +47,12 @@ export const onRequest:PagesFunction<Env>=async({request,env})=>{
   if('goal' in body){if(!Number.isInteger(body.goal)||Number(body.goal)<1||Number(body.goal)>200)return json({error:'Goal must be between 1 and 200'},400);goal=Number(body.goal);}
   if('widget' in body){const next=parseWidget({...current.widget,...(body.widget as object)});if(!next)return json({error:'Unknown widget setting'},400);widget=next;}
   if('place' in body){const next=parsePlace(body.place);if(!next)return json({error:'Unknown state'},400);place=next;}
+  if ('goal' in body && goal !== current.goal && env.TAILOR_ORIGIN && env.TAILOR_TOKEN) {
+   try {
+    const synced=await fetch(new URL('/push/goal',env.TAILOR_ORIGIN),{method:'POST',redirect:'manual',signal:AbortSignal.timeout(20000),headers:{'Content-Type':'application/json','X-Tailor-Token':env.TAILOR_TOKEN,'X-Atriveo-Push-User':email.toLowerCase()},body:JSON.stringify({goal})});
+    if(!synced.ok)return json({error:'Could not update the reminder goal. Please try again.'},503);
+   }catch{return json({error:'Could not update the reminder goal. Please try again.'},503);}
+  }
   await env.atriveo_auth.prepare("INSERT INTO daily_goals(email,goal,prefs,updated_at) VALUES(?,?,?,datetime('now')) ON CONFLICT(email) DO UPDATE SET goal=excluded.goal,prefs=excluded.prefs,updated_at=excluded.updated_at").bind(email,goal,JSON.stringify({...widget,place})).run();
   return json({goal,widget,place,timeZone:'America/New_York'});
  }

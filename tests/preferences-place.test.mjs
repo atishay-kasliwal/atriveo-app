@@ -35,3 +35,21 @@ test('an unknown state is refused and nothing changes',async()=>{
  assert.equal(res.status,400);
  assert.deepEqual((await (await call('GET',null,d1)).json()).place,{states:['IL'],remote:true});
 });
+
+test('a goal change synchronizes the authenticated reminder goal and reports backend failures', async () => {
+ const d1=fakeD1({goal:15,prefs:'{}'}), previous=globalThis.fetch;
+ const headers={cookie:`atriveo_token=${await session('me@example.test')}`,'content-type':'application/json'};
+ const request=()=>new Request('https://apply.atriveo.com/api/progress/preferences',{method:'PUT',headers,body:JSON.stringify({goal:20})});
+ const env={...env0,atriveo_auth:d1,TAILOR_ORIGIN:'https://relay.test',TAILOR_TOKEN:'secret'};
+ try {
+  let sent;
+  globalThis.fetch=async(url,init)=>{sent={url:String(url),init};return Response.json({ok:true});};
+  const saved=await api.onRequest({request:request(),env});
+  assert.equal(saved.status,200);assert.equal(d1.row.goal,20);
+  assert.equal(sent.url,'https://relay.test/push/goal');assert.equal(sent.init.headers['X-Atriveo-Push-User'],'me@example.test');
+  assert.equal(JSON.parse(sent.init.body).goal,20);
+  globalThis.fetch=async()=>Response.json({error:'Offline'},{status:503});
+  const failed=await api.onRequest({request:new Request('https://apply.atriveo.com/api/progress/preferences',{method:'PUT',headers,body:JSON.stringify({goal:25})}),env});
+  assert.equal(failed.status,503);assert.equal(d1.row.goal,20,'failed save keeps the last saved website goal');
+ }finally{globalThis.fetch=previous;}
+});

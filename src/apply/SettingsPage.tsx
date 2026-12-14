@@ -4,7 +4,18 @@ import WidgetPreview, { ACCENT_COLOR, DEFAULT_WIDGET, SAMPLE, type WidgetData, t
 import "./settings.css";
 import PushSettings from "./PushSettings";
 import PlaceSettings from "./PlaceSettings";
+import NotificationPreferences, { type NotificationSection } from "./NotificationPreferences";
 
+const SECTIONS = [
+  { id: 'notifications', label: 'Notifications', icon: '◉', title: 'Notifications', description: 'Keep the updates that matter. Set the rest aside.' },
+  { id: 'job-alerts', label: 'Job alerts', icon: '⌕', title: 'Jobs worth knowing about', description: 'Follow companies and roles. Hear about new opportunities together.' },
+  { id: 'reminders', label: 'Apply reminders', icon: '◷', title: 'Make room for progress', description: 'Choose a reminder rhythm that fits your day.' },
+  { id: 'goal', label: 'Daily goal', icon: '◎', title: 'Your daily goal', description: 'Set a pace you can keep. Every application counts.' },
+  { id: 'location', label: 'Location', icon: '⌖', title: 'Where you want to work', description: 'Put the places that work for you first.' },
+  { id: 'widgets', label: 'Widgets', icon: '▦', title: 'Your progress, at a glance', description: 'Choose the details and colors on your progress widgets.' },
+] as const;
+type Section = typeof SECTIONS[number]['id'];
+const sectionFromHash = (): Section => SECTIONS.find(s => s.id === location.hash.slice(1))?.id ?? 'notifications';
 const PRESETS = [10, 15, 20, 25, 30];
 const FLAGS: { key: "responses" | "interviews" | "review" | "streak" | "trend"; label: string; hint: string }[] = [
   { key: "streak", label: "Day streak", hint: "Days in a row that met your goal" },
@@ -23,14 +34,18 @@ async function api(init?: RequestInit) {
 }
 
 export default function SettingsPage({ header }: { header?: ReactNode }) {
+  const [active, setActive] = useState<Section>(sectionFromHash);
+  useEffect(() => { const update = () => setActive(sectionFromHash()); window.addEventListener('hashchange', update); return () => window.removeEventListener('hashchange', update); }, []);
+  const current = SECTIONS.find(s => s.id === active)!;
+  const isNotification = ['notifications', 'job-alerts', 'reminders'].includes(active);
   const [goal, setGoal] = useState<number | null>(null);
   const [prefs, setPrefs] = useState<WidgetPrefs>(DEFAULT_WIDGET);
   const [data, setData] = useState<WidgetData | null>(null);
   const [error, setError] = useState("");
   const [state, setState] = useState<Saved>("idle");
-  const loaded = useRef(false), timer = useRef<number | undefined>(undefined);
+  const timer = useRef<number | undefined>(undefined);
   useEffect(() => {
-    api().then((r) => { setGoal(r.goal); setPrefs({ ...DEFAULT_WIDGET, ...r.widget }); loaded.current = true; }, (e) => setError(e instanceof Error ? e.message : "Settings could not load."));
+    api().then((r) => { setGoal(r.goal); setPrefs({ ...DEFAULT_WIDGET, ...r.widget }); }, (e) => setError(e instanceof Error ? e.message : "Settings could not load."));
     getJson<WidgetData>("/applications/widget").then(setData, () => setData(null));
   }, []);
   const save = (nextGoal: number, nextPrefs: WidgetPrefs) => {
@@ -47,49 +62,37 @@ export default function SettingsPage({ header }: { header?: ReactNode }) {
     <div className="rv-page st-page">
       {header}
       <main className="st-main">
-        <div className="st-title"><h1>Settings</h1><p>Where you are, what your daily goal is, and what the Mac widget shows. Changes save as you make them. <a href="/usage">See how you use Atriveo →</a></p></div>
-        {error && goal == null && <p className="st-error" role="alert">{error}</p>}
-        <div className="st-grid">
-          <div className="st-controls">
-            <PushSettings />
-            <PlaceSettings />
-            <section aria-labelledby="st-goal">
-              <h2 id="st-goal">Daily goal</h2>
-              <p className="st-hint">How many applications make a day complete. It drives the ring, the streak and the goal on Today.</p>
-              <div className="st-presets" role="group" aria-label="Daily goal presets">
-                {PRESETS.map((p) => <button key={p} type="button" className={goal === p ? "on" : ""} aria-pressed={goal === p} onClick={() => changeGoal(p)}>{p}</button>)}
-              </div>
-              <div className="st-stepper">
-                <button type="button" aria-label="One fewer" onClick={() => goal != null && changeGoal(goal - 1)} disabled={goal == null || goal <= 1}>−</button>
-                <input type="number" min={1} max={200} value={goal ?? ""} aria-label="Daily goal" onChange={(e) => e.target.value && changeGoal(Number(e.target.value))} disabled={goal == null} />
-                <button type="button" aria-label="One more" onClick={() => goal != null && changeGoal(goal + 1)} disabled={goal == null || goal >= 200}>+</button>
-                <span className="st-saved" role="status">{state === "saving" ? "Saving…" : state === "saved" ? "Saved" : state === "error" ? error : ""}</span>
-              </div>
-            </section>
-            <section aria-labelledby="st-content">
-              <h2 id="st-content">What the widget shows</h2>
-              <ul className="st-flags">
-                {FLAGS.map((f) => (
-                  <li key={f.key}>
-                    <span><b>{f.label}</b><small>{f.hint}</small></span>
-                    <button type="button" role="switch" aria-checked={prefs[f.key]} aria-label={f.label} className={prefs[f.key] ? "on" : ""} onClick={() => change({ [f.key]: !prefs[f.key] } as Partial<WidgetPrefs>)}><i /></button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-            <section aria-labelledby="st-accent">
-              <h2 id="st-accent">Accent</h2>
-              <div className="st-accents" role="radiogroup" aria-label="Accent colour">
-                {(Object.keys(ACCENT_COLOR) as WidgetPrefs["accent"][]).map((a) => <button key={a} type="button" role="radio" aria-checked={prefs.accent === a} aria-label={a} className={prefs.accent === a ? "on" : ""} style={{ background: ACCENT_COLOR[a] }} onClick={() => change({ accent: a })} />)}
-              </div>
-            </section>
-            <p className="st-note">The widget refreshes about every 15 minutes while Atriveo is open in your Mac's menu bar. Progress uses the New York day, like the rest of Atriveo.</p>
+        <div className="st-title"><div><p className="st-eyebrow">YOUR WORKSPACE</p><h1>Settings</h1><p>Atriveo, the way you work.</p></div><a className="st-usage" href="/usage">View usage ↗</a></div>
+        <div className="st-layout">
+          <nav className="st-nav" aria-label="Settings sections">
+            <span className="st-nav-label">PREFERENCES</span>
+            {SECTIONS.map(s => <a key={s.id} href={`#${s.id}`} aria-current={active === s.id ? 'page' : undefined} className={active === s.id ? 'active' : ''}><span aria-hidden="true">{s.icon}</span>{s.label}</a>)}
+            <p>Small adjustments.<br />A better everyday.</p>
+          </nav>
+          <div className="st-panel">
+            <div className="st-panel-heading"><h2>{current.title}</h2><p>{current.description}</p></div>
+            <div hidden={!isNotification}>
+              <div hidden={active !== 'notifications'} className="st-group st-group-padded"><PushSettings /></div>
+              <NotificationPreferences section={(isNotification ? active : 'notifications') as NotificationSection} />
+            </div>
+            <div hidden={active !== 'location'} className="st-group st-group-padded"><PlaceSettings /></div>
+            <div hidden={active !== 'goal'}>
+              {error && goal == null && <p className="st-error" role="alert">{error}</p>}
+              <section className="st-group st-group-padded" aria-labelledby="st-goal">
+                <h3 id="st-goal">Applications per day</h3><p className="st-hint">Your goal drives the progress ring, streak and application reminders.</p>
+                <div className="st-presets" role="group" aria-label="Daily goal presets">{PRESETS.map(p => <button key={p} type="button" disabled={goal == null} className={goal === p ? 'on' : ''} aria-pressed={goal === p} onClick={() => changeGoal(p)}>{p}</button>)}</div>
+                <div className="st-stepper"><button type="button" aria-label="One fewer" disabled={goal == null || goal <= 1} onClick={() => goal != null && changeGoal(goal - 1)}>−</button><input type="number" min={1} max={200} value={goal ?? ''} aria-label="Daily goal" disabled={goal == null} onChange={e => e.target.value && changeGoal(Number(e.target.value))} /><button type="button" aria-label="One more" disabled={goal == null || goal >= 200} onClick={() => goal != null && changeGoal(goal + 1)}>+</button></div>
+              </section>
+              <p className="st-note">Daily goals use the New York calendar day. Changes save automatically.</p>
+            </div>
+            <div hidden={active !== 'widgets'}>
+              <div className="st-group st-group-padded"><h3>Widget appearance</h3><p className="st-hint">Your existing small and medium progress widgets.</p><div className="st-widget-previews"><div className="st-card st-card-medium"><WidgetPreview data={preview} goal={goal ?? 15} prefs={prefs} size="medium" /></div><div className="st-card st-card-small"><WidgetPreview data={preview} goal={goal ?? 15} prefs={prefs} size="small" /></div></div><p className="st-note">{live ? 'Live numbers from today.' : 'Sample numbers while live progress is unavailable.'}</p></div>
+              <section className="st-group" aria-labelledby="st-content"><div className="st-group-title"><h3 id="st-content">What the widget shows</h3></div><ul className="st-flags">{FLAGS.map(f => <li key={f.key}><span><b>{f.label}</b><small>{f.hint}</small></span><button type="button" role="switch" disabled={goal == null} aria-checked={prefs[f.key]} aria-label={f.label} className={prefs[f.key] ? 'on' : ''} onClick={() => change({ [f.key]: !prefs[f.key] })}><i /></button></li>)}</ul></section>
+              <section className="st-group st-group-padded" aria-labelledby="st-accent"><h3 id="st-accent">Accent color</h3><div className="st-accents" role="radiogroup" aria-label="Accent colour">{Object.keys(ACCENT_COLOR).map(key => { const a = key as WidgetPrefs['accent']; return <button key={a} type="button" role="radio" disabled={goal == null} aria-checked={prefs.accent === a} aria-label={a} className={prefs.accent === a ? 'on' : ''} style={{ background: ACCENT_COLOR[a] }} onClick={() => change({ accent: a })} />; })}</div></section>
+              <p className="st-note">Mac widgets refresh about every 15 minutes while Atriveo is open in the menu bar. Widget changes save automatically.</p>
+            </div>
+            {(active === 'goal' || active === 'widgets') && <span className="st-saved" role="status">{state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : state === 'error' ? error : ''}</span>}
           </div>
-          <aside className="st-preview" aria-label="Widget preview">
-            <div className="st-card st-card-medium"><WidgetPreview data={preview} goal={goal ?? 15} prefs={prefs} size="medium" /></div>
-            <div className="st-card st-card-small"><WidgetPreview data={preview} goal={goal ?? 15} prefs={prefs} size="small" /></div>
-            <p className="st-hint">{live ? "Live numbers from today." : "Sample numbers while the live ones load."}</p>
-          </aside>
         </div>
       </main>
     </div>

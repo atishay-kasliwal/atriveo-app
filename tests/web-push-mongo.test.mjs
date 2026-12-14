@@ -46,7 +46,7 @@ test('Mongo indexes enforce ownership, multiple devices, event leases and pollin
   await pollPushEvents(db, userId, { now: new Date('2026-10-29T01:00:00Z'), send }); assert.equal(count, 6, 'still none on restart');
   // Finishing the assessment suppresses its due-date reminder.
   await db.collection('assessments').updateOne({ _id: 'due-tomorrow' }, { $set: { status: 'done' } });
-  await pollPushEvents(db, userId, { now: new Date('2026-10-29T19:00:00Z'), send }); assert.equal(count, 6);
+  await pollPushEvents(db, userId, { now: new Date('2026-10-29T19:00:00Z'), send }); assert.equal(count, 7, 'the new daily application reminder fires, but the finished assessment does not');
   let attempts = 0;
   const retry = async () => { attempts++; return { sent: 0, failed: 1 }; };
   await deliverEvent(db, userId, 'retry', {}, { now, send: retry });

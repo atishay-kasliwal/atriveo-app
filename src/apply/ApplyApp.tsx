@@ -9,6 +9,7 @@ import { syncGoalToPhoneMessages } from "./phoneGoal";
 import { useEffect } from "react";
 import AppliedPage from "./AppliedPage";
 import SettingsPage from "./SettingsPage";
+import JobAlertsPage from "./JobAlertsPage";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import Applications from "../pages/Applications";
@@ -68,6 +69,7 @@ function Console() {
     if (path === "/job-matching") return phone ? <PhoneTriage header={header} /> : <JobMatchingPage header={header} />;
     if (path === "/applied" && phone) return <PhoneActivity header={header} />;
     if (path === "/applied" || path.startsWith("/applied/")) return <AppliedPage header={header} />;
+    if (path === "/job-alerts") return <JobAlertsPage header={header} />;
     if (path === "/settings") return <SettingsPage header={header} />;
     if (path === "/general") return <GeneralPage header={header} />;
     if (path === "/usage") return <UsagePage header={header} />;

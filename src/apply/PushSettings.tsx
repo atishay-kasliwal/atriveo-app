@@ -82,14 +82,14 @@ export default function PushSettings() {
     finally { setBusy(false); }
   }
   return <section aria-labelledby="push-heading">
-    <h2 id="push-heading">Atriveo notifications</h2>
+    <h2 id="push-heading">This device</h2>
     <p className="st-hint" role="status">{needsInstall ? 'On iPhone, open Atriveo in Safari, tap Share → Add to Home Screen, then launch Atriveo from that icon to enable notifications.' : !supported ? 'Notifications unsupported in this browser.' : enabled ? 'Notifications enabled' : 'Notifications disabled'}</p>
     {supported && !needsInstall && <div className="st-presets">
       <button type="button" disabled={busy || !key} onClick={() => enabled ? void action(false) : void enable()}>{busy ? 'Please wait…' : enabled ? 'Disable notifications' : 'Enable notifications'}</button>
       {enabled && <button type="button" disabled={busy} onClick={() => void action(true)}>Send test notification</button>}
     </div>}
     {enabled && <label className="st-hint"><input type="checkbox" checked={sound} onChange={e => void toggleSound(e.target.checked)} /> Play the Atriveo sound when a notification arrives while the app is open</label>}
-    {enabled && <p className="st-hint">Assessment reminders: 9 AM the day before and 3 PM on the due date while still open. Daily summary: 8 PM. All times New York.</p>}
+    {enabled && <p className="st-hint">Assessment reminders use New York time: 9 AM the day before and 3 PM on the due date. Choose notification types and schedules below.</p>}
     {message && <p className="st-hint" role="status">{message}</p>}
   </section>;
 }
