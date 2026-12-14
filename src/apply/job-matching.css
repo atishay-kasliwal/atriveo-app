@@ -140,21 +140,24 @@
 .jm-score-ring small{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:4px;white-space:nowrap}
 /* The companion line lives in the resume header, next to "Tailored resume". */
 .jm-rhead .jm-companion-ready{padding:0;font-size:12px}
-/* "Applied?" card: floats at the bottom right, just above the Apply button, after you open an application. */
-.jm-applied-card{position:fixed;right:max(24px,env(safe-area-inset-right,0px));bottom:84px;z-index:30;width:min(320px,calc(100vw - 32px));display:flex;flex-direction:column;gap:12px;padding:14px 16px;border:1px solid color-mix(in oklab,var(--jm-green) 35%,var(--border-col));border-radius:12px;background:color-mix(in oklab,var(--jm-green) 5%,var(--popover-bg,var(--card-bg)));box-shadow:0 12px 32px #0007;animation:jm-applied-in .22s ease-out}
-.jm-applied-text p{margin:0 0 3px;font-size:16px;font-weight:600;color:var(--foreground)}
-.jm-applied-text span{display:block;font-size:12px;color:var(--muted-fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* "Applied?" bar: one line at the top right, over the header's status controls, after you open an application.
+   It is rendered into <body> (the header stacks at z-index 70), so it carries its own green. */
+.jm-applied-card{--jm-green:#65d6a0;position:fixed;top:12px;right:max(16px,env(safe-area-inset-right,0px));z-index:80;box-sizing:border-box;height:40px;width:max-content;max-width:min(600px,calc(100vw - 32px));display:flex;align-items:center;gap:12px;padding:0 6px 0 14px;border:1px solid color-mix(in oklab,var(--jm-green) 45%,var(--border-col));border-radius:10px;background:color-mix(in oklab,var(--jm-green) 8%,var(--popover-bg,var(--card-bg)));box-shadow:0 8px 24px #0006;animation:jm-applied-in .2s ease-out}
+.jm-applied-text{display:flex;align-items:baseline;gap:8px;min-width:0;flex:1 1 auto;white-space:nowrap}
+.jm-applied-text p{margin:0;flex:0 0 auto;font-size:14px;font-weight:600;color:var(--foreground)}
+.jm-applied-text span{min-width:0;font-size:12px;color:var(--muted-fg);overflow:hidden;text-overflow:ellipsis}
 .jm-applied-text b{color:var(--foreground);font-weight:600}
-.jm-applied-buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px}.jm-applied-closed{grid-column:1 / -1;display:flex;align-items:center;justify-content:center;gap:10px;border:1px solid var(--border-col);background:transparent;color:var(--muted-fg)}.jm-applied-closed kbd{font:inherit;font-size:12px;padding:1px 6px;border-radius:6px;background:rgba(255,255,255,.06)}.jm-applied-closed:hover:not(:disabled){border-color:#ee8a80;color:#ee8a80}
-.jm-applied-buttons button{height:34px;border-radius:8px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:background .12s,border-color .12s}
+.jm-applied-buttons{display:flex;align-items:center;gap:6px;flex:0 0 auto}
+.jm-applied-buttons button{height:28px;padding:0 12px;border-radius:7px;font:inherit;font-size:12px;font-weight:600;cursor:pointer;transition:background .12s,border-color .12s,color .12s}
 .jm-applied-yes{border:1px solid var(--jm-green);background:color-mix(in oklab,var(--jm-green) 22%,transparent);color:var(--foreground)}
 .jm-applied-yes:hover:not(:disabled){background:color-mix(in oklab,var(--jm-green) 34%,transparent)}
 .jm-applied-no{border:1px solid var(--border-col);background:transparent;color:var(--muted-fg)}
 .jm-applied-no:hover{border-color:var(--muted-fg);color:var(--foreground)}
+.jm-applied-closed{display:flex;align-items:center;gap:6px;border:1px solid var(--border-col);background:transparent;color:var(--muted-fg)}.jm-applied-closed kbd{font:inherit;font-size:11px;padding:0 5px;border-radius:4px;background:rgba(255,255,255,.06)}.jm-applied-closed:hover:not(:disabled){border-color:#ee8a80;color:#ee8a80}
 .jm-applied-buttons button:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
-@keyframes jm-applied-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes jm-applied-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.jm-applied-card{animation:none}}
-@media(max-width:800px){.jm-applied-card{bottom:120px;right:12px}}
+@media(max-width:800px){.jm-applied-card{top:8px;right:8px;max-width:calc(100vw - 16px);gap:8px;padding:0 4px 0 10px}.jm-applied-text span{display:none}.jm-applied-closed kbd{display:none}}
 
 
 /* One compact job block: title, fit numbers, warning and facts. Its edge and verdict are colour coded:
@@ -439,14 +442,13 @@
 @media(max-width:1100px){.jm-actions .jm-stat-legend{flex-wrap:wrap}}
 @media(min-width:801px) and (max-width:1520px){.jm-learn-note{display:none}}
 
-/* The message toast: bottom right, closes itself, can be closed, and steps above the Applied? box when that is open. */
+/* The message toast: bottom right, closes itself, can be closed. */
 .jm-notice{pointer-events:auto;left:auto;right:24px;bottom:84px;display:flex;align-items:center;gap:6px;animation:jm-toast-in .22s cubic-bezier(.2,.7,.2,1) both}
-.jm-notice.has-card{bottom:calc(84px + 168px)}
 .jm-notice span{overflow-wrap:anywhere}
 .jm-notice-close{margin-left:6px!important;width:22px;height:22px;border-radius:50%!important;display:grid;place-content:center;color:var(--muted-fg)!important;font-size:12px!important;line-height:1}.jm-notice-close:hover{background:rgba(255,255,255,.1)!important;color:var(--foreground)!important}.jm-notice-close:focus-visible{outline:2px solid var(--primary);outline-offset:1px}
 @keyframes jm-toast-in{from{opacity:0;transform:translateX(18px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.jm-notice{animation:none}}
-@media(max-width:800px){.jm-notice{left:12px;right:12px;bottom:108px;max-width:none}.jm-notice.has-card{bottom:calc(108px + 168px)}}
+@media(max-width:800px){.jm-notice{left:12px;right:12px;bottom:108px;max-width:none}}
 
 /* Saved resume emails in the right-bar popover. */
 .re-saved{list-style:none;margin:10px 0 6px;padding:0;display:flex;flex-direction:column;gap:4px}
