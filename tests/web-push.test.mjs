@@ -14,7 +14,7 @@ test('subscription validation prevents SSRF and malformed keys', () => {
 });
 test('delivery scopes subscriptions by user, removes expired only, and never serializes secrets', async () => {
   let query; const deleted = []; const payloads = [];
-  const db = { collection: () => ({ find: q => { query = q; return { toArray: async () => [1, 2, 3].map(_id => ({ ...subscription, _id })) }; }, deleteOne: async q => deleted.push(q) }) };
+  const db = { collection: () => ({ findOne: async () => null, find: q => { query = q; return { toArray: async () => [1, 2, 3].map(_id => ({ ...subscription, _id })) }; }, deleteOne: async q => deleted.push(q) }) };
   let calls = 0;
   const result = await sendPushNotification(db, 'a@example.com', { title: 'Hello', url: '//evil.test' }, { env: { VAPID_PUBLIC_KEY: 'public', VAPID_PRIVATE_KEY: 'private', VAPID_SUBJECT: 'mailto:a@example.com' }, send: async (_, payload) => { payloads.push(payload); calls++; if (calls > 1) throw { statusCode: calls === 2 ? 410 : 503 }; } });
   assert.deepEqual(query, { userId: 'a@example.com' }); assert.deepEqual(result, { sent: 1, failed: 1 });
@@ -34,7 +34,7 @@ test('detected events exclude dismissed mail and preserve application links', ()
 });
 test('duplicate event claims never send again', async () => {
   let sends = 0;
-  const db = { collection: () => ({ updateOne: async () => { throw { code: 11000 }; } }) };
+  const db = { collection: () => ({ findOne: async () => null, updateOne: async () => { throw { code: 11000 }; } }) };
   await deliverEvent(db, 'a', 'event', {}, { send: async () => { sends++; } });
   assert.equal(sends, 0);
 });

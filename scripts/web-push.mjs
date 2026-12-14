@@ -1,4 +1,5 @@
 import webpush from 'web-push';
+import { readNotificationPreferences, parseNotificationPreferences, notificationAllowed } from './notification-preferences.mjs';
 
 // Limit outbound requests to known browser push services; never fetch arbitrary subscriber URLs.
 export function validateSubscription(value) {
@@ -42,6 +43,8 @@ export async function saveSubscription(db, userId, input) {
 }
 /** Provider-independent application entry point. Only this module knows Web Push. */
 export async function sendPushNotification(db, userId, notification, { env = process.env, send = webpush.sendNotification } = {}) {
+  const preferences = await readNotificationPreferences(db, userId);
+  if (!notificationAllowed(preferences, notification.type)) return { sent: 0, failed: 0, suppressed: true };
   if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY || !env.VAPID_SUBJECT) throw new Error('Web Push is not configured');
   const payload = JSON.stringify({ title: String(notification.title || 'Atriveo').slice(0, 120), body: String(notification.body || '').slice(0, 500), url: safePushUrl(notification.url), type: String(notification.type || '').slice(0, 80), data: notification.data, tag: notification.tag, actions: safeActions(notification.actions) });
   if (Buffer.byteLength(payload) > 3000) throw new Error('Notification too large');
@@ -68,12 +71,33 @@ export async function handlePushRoute(req, res, pathname, withMongo) {
     if (pathname === '/push/config' && req.method === 'GET') {
       json(200, { publicKey: process.env.VAPID_PUBLIC_KEY || null }); return true;
     }
+    if (pathname === '/push/batch' && req.method === 'GET') {
+      const id = new URL(req.url, 'http://localhost').searchParams.get('id') || '';
+      if (!/^[a-f0-9]{32}$/.test(id)) { json(400, { error: 'Invalid alert' }); return true; }
+      const batch = await withMongo(db => db.collection('push_job_batches').findOne({ _id: id, userId, expiresAt: { $gt: new Date() } }));
+      json(batch ? 200 : 404, batch ? { jobs: batch.jobs, createdAt: batch.createdAt } : { error: 'This alert is no longer available' }); return true;
+    }
     let raw = '';
     for await (const chunk of req) { raw += chunk; if (raw.length > 8192) { json(413, { error: 'Payload too large' }); return true; } }
     const body = JSON.parse(raw || '{}');
     await withMongo(async db => {
       await ensurePushIndexes(db);
-      if (pathname === '/push/subscription' && req.method === 'POST') { await saveSubscription(db, userId, body); json(200, { ok: true }); }
+      const goal = Number(req.headers['x-atriveo-daily-goal']);
+      if (pathname === '/push/preferences' && Number.isInteger(goal) && goal >= 1 && goal <= 200) await db.collection('app_settings').updateOne({ _id: `notification-goal:${userId}` }, { $set: { goal } }, { upsert: true });
+      if (pathname === '/push/goal' && req.method === 'POST') {
+        if (!Number.isInteger(body.goal) || body.goal < 1 || body.goal > 200) { json(400, { error: 'Invalid goal' }); return; }
+        await db.collection('app_settings').updateOne({ _id: `notification-goal:${userId}` }, { $set: { goal: body.goal } }, { upsert: true }); json(200, { ok: true }); return;
+      }
+      if (pathname === '/push/preferences' && req.method === 'GET') { json(200, await readNotificationPreferences(db, userId)); }
+      else if (pathname === '/push/preferences' && req.method === 'POST') {
+        let preferences;
+        try { preferences = parseNotificationPreferences(body); } catch (error) { json(400, { error: error.message }); return; }
+        const before = await readNotificationPreferences(db, userId);
+        if (JSON.stringify(before.jobs) !== JSON.stringify(preferences.jobs)) await db.collection('app_settings').deleteMany({ kind: 'job-alert-state', userId });
+        await db.collection('app_settings').updateOne({ _id: `notification-preferences:${userId}` }, { $set: { preferences, updatedAt: new Date() } }, { upsert: true });
+        json(200, preferences);
+      }
+      else if (pathname === '/push/subscription' && req.method === 'POST') { await saveSubscription(db, userId, body); json(200, { ok: true }); }
       else if (pathname === '/push/subscription' && req.method === 'DELETE') { if (typeof body.endpoint !== 'string') throw new Error('Endpoint required'); await db.collection('push_subscriptions').deleteOne({ endpoint: body.endpoint, userId }); json(200, { ok: true }); }
       else if (pathname === '/push/test' && req.method === 'POST') {
         const claim = await db.collection('push_deliveries').updateOne({ _id: `test:${userId}:${Math.floor(Date.now() / 30000)}` }, { $setOnInsert: { expiresAt: new Date(Date.now() + 60000) } }, { upsert: true });

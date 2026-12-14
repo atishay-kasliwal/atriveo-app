@@ -5,6 +5,8 @@ import { pushSchedule, scheduledPushes } from './push-scheduled.mjs';
 import { ensureLoopsIndexes, tickReminders as tickLoopReminders } from './loops.mjs';
 import { buildMessage, nyParts, reached, readGoal, streakOf } from './phone-summary.mjs';
 import { tickSavedNudges } from './saved-nudges.mjs';
+import { applicationReminder, readNotificationPreferences, notificationAllowed } from './notification-preferences.mjs';
+import { tickJobAlerts } from './job-alerts.mjs';
 import { tickLucky } from './lucky-routes.mjs';
 
 export function inboxPush(event) {
@@ -16,6 +18,11 @@ export function inboxPush(event) {
   return { title: company || `${what} detected`, body: detail ? `${what}: ${detail}` : `${what} detected`, type: event.kind, url: event.applicationId ? `/applied/${encodeURIComponent(event.applicationId)}` : '/applied' };
 }
 export async function deliverEvent(db, userId, id, notification, { now = new Date(), send = sendPushNotification } = {}) {
+  const preferences = await readNotificationPreferences(db, userId);
+  if (!notificationAllowed(preferences, notification.type, now)) {
+    await db.collection('push_deliveries').updateOne({ _id: `${userId}:${id}` }, { $setOnInsert: { sentAt: now, silent: true, expiresAt: new Date(+now + 90 * 86400000) } }, { upsert: true });
+    return;
+  }
   const _id = `${userId}:${id}`;
   const deliveries = db.collection('push_deliveries');
   let claim;
@@ -45,6 +52,11 @@ export async function pollPushEvents(db, userId, { now = new Date(), send = send
     title: String(record.company || 'A recruiter').slice(0, 100), body: 'Replied to your outreach', type: 'recruiter_reply', url: `/outreach?id=${encodeURIComponent(record._id)}`,
   }, { now, send });
   const [progress, goal] = await Promise.all([widgetProgress(db, { now, fullHistory: true }), readGoal(db)]);
+  const preferences = await readNotificationPreferences(db, userId);
+  const reminderGoal = await db.collection('app_settings').findOne({ _id: `notification-goal:${userId}` });
+  const reminder = applicationReminder(preferences, { now, applied: progress.appliedToday, goal: reminderGoal?.goal ?? goal });
+  if (reminder) await deliverEvent(db, userId, reminder.id, reminder.notification, { now, send });
+  await tickJobAlerts(db, userId, { now, preferences, deliver: (id, notification) => deliverEvent(db, userId, id, notification, { now, send }) });
   // The same milestones as the ntfy messages (first of the day, halfway, goal, twice, four times, personal best, streak), each once a day.
   if (goal > 0) {
     const { hour } = nyParts(now), day = progress.dayKey;
