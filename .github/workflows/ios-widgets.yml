@@ -1,0 +1,33 @@
+name: iPhone widgets
+on:
+  pull_request:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-widgets.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-widgets.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check shared widget models
+        run: ios/scripts/check-models.sh
+      - name: Build the iPhone app and embedded widgets
+        run: >-
+          xcodebuild
+          -project ios/Atriveo.xcodeproj
+          -scheme Atriveo
+          -configuration Debug
+          -sdk iphonesimulator
+          -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath "$RUNNER_TEMP/AtriveoDerivedData"
+          CODE_SIGNING_ALLOWED=NO
+          build
