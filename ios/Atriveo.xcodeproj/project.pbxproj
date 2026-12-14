@@ -1,0 +1,466 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		00A5C5705BFCA88CCBDE8182 /* SharedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8319CB0B5F8ED6F99615EC8D /* SharedStore.swift */; };
+		19A8656DB7659D76860BA89B /* ProgressCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57BCE9B57184106D128636FB /* ProgressCard.swift */; };
+		3B5D0DD3C70CC170375004BB /* WidgetService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2300E4B91143F6A41659843D /* WidgetService.swift */; };
+		453C51DFF030C2746B27F25F /* AtriveoApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 842297042D0D18819867BFDE /* AtriveoApp.swift */; };
+		66166B0437A83531C272C25D /* ProgressCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57BCE9B57184106D128636FB /* ProgressCard.swift */; };
+		6F8EEAA1E04D99702AC92DA5 /* AtriveoWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06FFD506891C57F3CD998BAE /* AtriveoWidgets.swift */; };
+		70E5AD57D95028C939B66564 /* AtriveoWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 779CE7199BDC156D4B96F54D /* AtriveoWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		7CD324F06029E8D24C79FAF6 /* SignIn.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3DF771E93B5BE8DC88CBB04 /* SignIn.swift */; };
+		A257AD4F2255CF27D0C98F16 /* SharedStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8319CB0B5F8ED6F99615EC8D /* SharedStore.swift */; };
+		B10C56FCF8863A2A3A356426 /* WidgetModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8338D03C2DCEC0E18FB39D9 /* WidgetModels.swift */; };
+		E17ED2516CFACEDBAD41F078 /* WidgetModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8338D03C2DCEC0E18FB39D9 /* WidgetModels.swift */; };
+		E8536DAA184AA1764440BD5E /* WidgetService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2300E4B91143F6A41659843D /* WidgetService.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		7CB2B2D183491EB2391F30FD /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 37691992C5D009D37EE079B8 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = F959A47F3392FA137AD2EB93;
+			remoteInfo = AtriveoWidgets;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		5E085E5402811C4905ED3B29 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				70E5AD57D95028C939B66564 /* AtriveoWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		06FFD506891C57F3CD998BAE /* AtriveoWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AtriveoWidgets.swift; sourceTree = "<group>"; };
+		0B8D6461E9126238258C1FFF /* Atriveo.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Atriveo.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		1A39079D7F37C6AC38DE403B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		2300E4B91143F6A41659843D /* WidgetService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetService.swift; sourceTree = "<group>"; };
+		3BB413F52CF70E36F1B4F789 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		57BCE9B57184106D128636FB /* ProgressCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgressCard.swift; sourceTree = "<group>"; };
+		779CE7199BDC156D4B96F54D /* AtriveoWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = AtriveoWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		7B7E9A8D80E935F01FFF15DA /* AtriveoWidgets.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AtriveoWidgets.entitlements; sourceTree = "<group>"; };
+		8319CB0B5F8ED6F99615EC8D /* SharedStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedStore.swift; sourceTree = "<group>"; };
+		842297042D0D18819867BFDE /* AtriveoApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AtriveoApp.swift; sourceTree = "<group>"; };
+		8D481A8FB63701AE7A6FF9A7 /* Atriveo.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Atriveo.entitlements; sourceTree = "<group>"; };
+		B3DF771E93B5BE8DC88CBB04 /* SignIn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignIn.swift; sourceTree = "<group>"; };
+		D8338D03C2DCEC0E18FB39D9 /* WidgetModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetModels.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		21CBFDB43B28B1B391527BAD /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				0B8D6461E9126238258C1FFF /* Atriveo.app */,
+				779CE7199BDC156D4B96F54D /* AtriveoWidgets.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		2DF43DD370A45915B0C437F3 = {
+			isa = PBXGroup;
+			children = (
+				A8DB164C194C6D9D3A51A676 /* App */,
+				383D69CEE2BB47891837D638 /* Shared */,
+				52C1BE42D8AAA15C028B94A8 /* Widgets */,
+				21CBFDB43B28B1B391527BAD /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		383D69CEE2BB47891837D638 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				57BCE9B57184106D128636FB /* ProgressCard.swift */,
+				8319CB0B5F8ED6F99615EC8D /* SharedStore.swift */,
+				D8338D03C2DCEC0E18FB39D9 /* WidgetModels.swift */,
+				2300E4B91143F6A41659843D /* WidgetService.swift */,
+			);
+			name = Shared;
+			path = Atriveo/Shared;
+			sourceTree = "<group>";
+		};
+		52C1BE42D8AAA15C028B94A8 /* Widgets */ = {
+			isa = PBXGroup;
+			children = (
+				7B7E9A8D80E935F01FFF15DA /* AtriveoWidgets.entitlements */,
+				06FFD506891C57F3CD998BAE /* AtriveoWidgets.swift */,
+				1A39079D7F37C6AC38DE403B /* Info.plist */,
+			);
+			name = Widgets;
+			path = Atriveo/Widgets;
+			sourceTree = "<group>";
+		};
+		A8DB164C194C6D9D3A51A676 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				8D481A8FB63701AE7A6FF9A7 /* Atriveo.entitlements */,
+				842297042D0D18819867BFDE /* AtriveoApp.swift */,
+				3BB413F52CF70E36F1B4F789 /* Info.plist */,
+				B3DF771E93B5BE8DC88CBB04 /* SignIn.swift */,
+			);
+			name = App;
+			path = Atriveo/App;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		091B948BD407ABE2CDE9E3BD /* Atriveo */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 7194C8C00BD457A176FDE0A5 /* Build configuration list for PBXNativeTarget "Atriveo" */;
+			buildPhases = (
+				C180AD9450231C4645748307 /* Sources */,
+				5E085E5402811C4905ED3B29 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				1E3233637F6001E326349145 /* PBXTargetDependency */,
+			);
+			name = Atriveo;
+			packageProductDependencies = (
+			);
+			productName = Atriveo;
+			productReference = 0B8D6461E9126238258C1FFF /* Atriveo.app */;
+			productType = "com.apple.product-type.application";
+		};
+		F959A47F3392FA137AD2EB93 /* AtriveoWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5F3000860F08EC6AB9BB10F8 /* Build configuration list for PBXNativeTarget "AtriveoWidgets" */;
+			buildPhases = (
+				F34B6AC982A52A9DE1011A0A /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = AtriveoWidgets;
+			packageProductDependencies = (
+			);
+			productName = AtriveoWidgets;
+			productReference = 779CE7199BDC156D4B96F54D /* AtriveoWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		37691992C5D009D37EE079B8 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					091B948BD407ABE2CDE9E3BD = {
+						ProvisioningStyle = Automatic;
+					};
+					F959A47F3392FA137AD2EB93 = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = D74A5BE9BC5598C2F38889B6 /* Build configuration list for PBXProject "Atriveo" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 2DF43DD370A45915B0C437F3;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 21CBFDB43B28B1B391527BAD /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				091B948BD407ABE2CDE9E3BD /* Atriveo */,
+				F959A47F3392FA137AD2EB93 /* AtriveoWidgets */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXSourcesBuildPhase section */
+		C180AD9450231C4645748307 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				453C51DFF030C2746B27F25F /* AtriveoApp.swift in Sources */,
+				19A8656DB7659D76860BA89B /* ProgressCard.swift in Sources */,
+				A257AD4F2255CF27D0C98F16 /* SharedStore.swift in Sources */,
+				7CD324F06029E8D24C79FAF6 /* SignIn.swift in Sources */,
+				E17ED2516CFACEDBAD41F078 /* WidgetModels.swift in Sources */,
+				3B5D0DD3C70CC170375004BB /* WidgetService.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F34B6AC982A52A9DE1011A0A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6F8EEAA1E04D99702AC92DA5 /* AtriveoWidgets.swift in Sources */,
+				66166B0437A83531C272C25D /* ProgressCard.swift in Sources */,
+				00A5C5705BFCA88CCBDE8182 /* SharedStore.swift in Sources */,
+				B10C56FCF8863A2A3A356426 /* WidgetModels.swift in Sources */,
+				E8536DAA184AA1764440BD5E /* WidgetService.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		1E3233637F6001E326349145 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = F959A47F3392FA137AD2EB93 /* AtriveoWidgets */;
+			targetProxy = 7CB2B2D183491EB2391F30FD /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		32D6B498B541A8B215E64FB1 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Atriveo/App/Atriveo.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = Atriveo/App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.atriveo.ios;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		3A6C1AE5FCC27A8E66A77E58 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Atriveo/App/Atriveo.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				INFOPLIST_FILE = Atriveo/App/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.atriveo.ios;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		58AECCA02D031DD4B2485597 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Atriveo/Widgets/AtriveoWidgets.entitlements;
+				INFOPLIST_FILE = Atriveo/Widgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.atriveo.ios.widgets;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		8D5FA17907F9CC096702EEC9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ATRIVEO_APP_GROUP = group.com.atriveo.ios;
+				ATRIVEO_KEYCHAIN_GROUP = com.atriveo.ios.shared;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		C2E0330CF265D75191B7CC48 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Atriveo/Widgets/AtriveoWidgets.entitlements;
+				INFOPLIST_FILE = Atriveo/Widgets/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.atriveo.ios.widgets;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		E9A7F5DEAAB95C3F9B509D02 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ATRIVEO_APP_GROUP = group.com.atriveo.ios;
+				ATRIVEO_KEYCHAIN_GROUP = com.atriveo.ios.shared;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		5F3000860F08EC6AB9BB10F8 /* Build configuration list for PBXNativeTarget "AtriveoWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C2E0330CF265D75191B7CC48 /* Debug */,
+				58AECCA02D031DD4B2485597 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		7194C8C00BD457A176FDE0A5 /* Build configuration list for PBXNativeTarget "Atriveo" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3A6C1AE5FCC27A8E66A77E58 /* Debug */,
+				32D6B498B541A8B215E64FB1 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		D74A5BE9BC5598C2F38889B6 /* Build configuration list for PBXProject "Atriveo" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E9A7F5DEAAB95C3F9B509D02 /* Debug */,
+				8D5FA17907F9CC096702EEC9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 37691992C5D009D37EE079B8 /* Project object */;
+}
