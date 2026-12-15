@@ -24,6 +24,7 @@ test('settings navigation, follows, schedules and save errors work on desktop an
       page.setDefaultTimeout(8000);
       page.on('pageerror', e => errors.push(e.message));
       let prefs = defaultNotificationPreferences(), failSave = false, failLoad = false, saves = 0;
+      let companyLoads = 0;
       await page.route('**/*', async route => {
         const u = new URL(route.request().url());
         if (u.pathname === '/api/auth/me') return route.fulfill({ json: { user: { name: 'Test', email: 'test@example.com' } } });
@@ -38,6 +39,7 @@ test('settings navigation, follows, schedules and save errors work on desktop an
         }
         if (u.pathname.endsWith('/applications/widget')) return route.fulfill({ json: { days: [], dayKey: '2026-12-14', appliedToday: 7, responseEmailsToday: 2, interviewEmailsToday: 1, reviewCount: 3 } });
         if (u.pathname === '/api/push/network-companies') return route.fulfill({ json: { companies: [{ name: 'Stripe', connections: 2 }, { name: 'Acme', connections: 1 }] } });
+        if (u.pathname.endsWith('/applications/matching-queue')) { companyLoads++; return route.fulfill({ headers: { 'Access-Control-Allow-Origin': base, 'Access-Control-Allow-Credentials': 'true' }, json: { ok: true, jobs: [], companies: [{ name: 'Stripe', count: 4 }, { name: 'NVIDIA', count: 2 }, { name: 'Databricks', count: 1 }] } }); }
         if (u.pathname === '/api/push/config') return route.fulfill({ json: { publicKey: null } });
         if (u.pathname.startsWith('/api/') || u.origin !== base) return route.fulfill({ json: { ok: true, counts: { ready: 0, fillable: 0 }, worker: null } });
         return route.continue();
@@ -48,9 +50,26 @@ test('settings navigation, follows, schedules and save errors work on desktop an
       await page.screenshot({ path: `output/settings/notifications-${width}.png`, fullPage: true });
       await page.getByRole('link', { name: 'Job alerts', exact: true }).click();
       await page.getByRole('switch', { name: 'New-job alerts', exact: true }).click();
-      await page.getByLabel('Companies', { exact: true }).fill('Stripe'); await page.getByRole('button', { name: 'Add', exact: true }).first().click();
-      await page.getByLabel('Roles', { exact: true }).fill('FDE'); await page.getByRole('button', { name: 'Add', exact: true }).last().click();
+      // Companies and roles are picked from dropdowns; the search box only narrows the list (nothing typed is added).
+      await page.getByRole('button', { name: 'Companies', exact: true }).click();
+      const companyList = page.getByRole('listbox', { name: 'Companies', exact: true });
+      await companyList.getByRole('option', { name: /Databricks/ }).waitFor();
+      // The open list is on top and not cut off by its card; on a phone the sections row sits above the panel, not beside it.
+      const hit = await companyList.getByRole('option').last().evaluate(el => { el.scrollIntoView({ block: 'nearest' }); const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); });
+      assert.equal(hit, true, `the company list is covered or cut off at ${width}px`);
+      if (width < 760) assert.ok((await page.locator('.st-panel').boundingBox()).width > width - 40, 'the phone panel is not full width');
+      await page.screenshot({ path: `output/settings/job-alerts-open-${width}.png` });
+      await page.getByLabel('Search companies', { exact: true }).fill('zzz'); await page.keyboard.press('Enter');
+      await page.getByText('Nothing matches “zzz”.').waitFor();
+      await page.getByLabel('Search companies', { exact: true }).fill('str'); assert.equal(await companyList.getByRole('option').count(), 1);
+      await companyList.getByRole('option', { name: /Stripe/ }).click();
+      await page.keyboard.press('Escape'); await companyList.waitFor({ state: 'hidden' });
+      await page.getByRole('button', { name: 'Roles', exact: true }).click();
+      await page.getByRole('listbox', { name: 'Roles', exact: true }).getByRole('option', { name: /Forward Deployed Engineer \(FDE\)/ }).click();
+      await page.getByRole('heading', { name: 'Jobs worth knowing about' }).click();
+      await page.getByRole('button', { name: 'Remove Forward Deployed Engineer (FDE)', exact: true }).waitFor();
       await page.getByRole('button', { name: 'Remove Stripe', exact: true }).click();
+      assert.equal(companyLoads, 1);
       await page.getByRole('button', { name: 'Save changes', exact: true }).click();
       await page.getByText('Changes saved', { exact: true }).waitFor();
       assert.equal(prefs.jobs.enabled, true); assert.deepEqual(prefs.jobs.roles, ['FDE']); assert.deepEqual(prefs.jobs.companies, []);
@@ -83,6 +102,13 @@ test('settings navigation, follows, schedules and save errors work on desktop an
       await page.evaluate(() => { document.querySelectorAll('*').forEach(el => { if (el.scrollTop) el.scrollTop = 0; }); window.scrollTo(0, 0); });
       await page.screenshot({ path: `output/settings/reminders-${width}.png`, fullPage: true });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      // On a laptop no Settings section scrolls (the page itself never does).
+      if (width > 800) { for (const size of [{ width: 1440, height: 1000 }, { width: 1280, height: 720 }]) { await page.setViewportSize(size); for (const section of ['Notifications', 'Job alerts', 'Network alerts', 'Apply reminders', 'Daily goal', 'Location', 'Widgets']) {
+        await page.getByRole('link', { name: section, exact: true }).click();
+        const fit = await page.evaluate(() => { const m = document.querySelector('.st-main'); return { scroll: m.scrollHeight, client: m.clientHeight, doc: document.documentElement.scrollHeight, vh: innerHeight, footer: [...document.querySelectorAll('.st-save-bar')].filter(e => e.offsetParent).map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; }) }; });
+        assert.ok(fit.scroll <= fit.client + 1 && fit.doc <= fit.vh + 1, `${section} scrolls at ${size.width}x${size.height}: ${JSON.stringify(fit)}`);
+        assert.deepEqual(fit.footer, [[size.height - 66, size.height]], `${section}: the footer is not in the same place at the bottom of the window`);
+      } } await page.setViewportSize({ width, height: 1000 }); await page.getByRole('link', { name: 'Apply reminders', exact: true }).click(); }
       await page.reload(); await page.getByText('Your preferences sync across devices').waitFor();
       assert.equal(await page.getByLabel('Remind me every', { exact: true }).inputValue(), '4');
       failLoad = true; await page.reload(); await page.getByRole('alert').filter({ hasText: 'Could not load preferences.' }).waitFor();
