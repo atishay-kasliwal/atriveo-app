@@ -4,7 +4,7 @@ interface Env extends AdminEnv { JWT_SECRET: string; TAILOR_ORIGIN?: string; TAI
 export const onRequest: PagesFunction<Env> = async ({ request, env }) => {
   const url = new URL(request.url);
   const route = url.pathname.replace('/api/push/', '');
-  if (!['config', 'subscription', 'test', 'health', 'preferences', 'batch'].includes(route)) return Response.json({ error: 'Not found' }, { status: 404 });
+  if (!['config', 'subscription', 'test', 'health', 'preferences', 'batch', 'network-companies'].includes(route)) return Response.json({ error: 'Not found' }, { status: 404 });
   if (!['GET', 'POST', 'DELETE'].includes(request.method)) return new Response(null, { status: 405 });
   if (request.method !== 'GET' && (request.headers.get('Origin') !== url.origin || !request.headers.get('Content-Type')?.startsWith('application/json'))) return Response.json({ error: 'Same-origin JSON required' }, { status: 403 });
   let userId: string;

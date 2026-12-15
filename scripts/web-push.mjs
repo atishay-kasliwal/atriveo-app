@@ -1,3 +1,4 @@
+import { networkAlertCompanies } from './network-job-alerts.mjs';
 import webpush from 'web-push';
 import { readNotificationPreferences, parseNotificationPreferences, notificationAllowed } from './notification-preferences.mjs';
 
@@ -71,11 +72,14 @@ export async function handlePushRoute(req, res, pathname, withMongo) {
     if (pathname === '/push/config' && req.method === 'GET') {
       json(200, { publicKey: process.env.VAPID_PUBLIC_KEY || null }); return true;
     }
+    if (pathname === '/push/network-companies' && req.method === 'GET') {
+      json(200, { companies: await withMongo(db => networkAlertCompanies(db)) }); return true;
+    }
     if (pathname === '/push/batch' && req.method === 'GET') {
       const id = new URL(req.url, 'http://localhost').searchParams.get('id') || '';
       if (!/^[a-f0-9]{32}$/.test(id)) { json(400, { error: 'Invalid alert' }); return true; }
       const batch = await withMongo(db => db.collection('push_job_batches').findOne({ _id: id, userId, expiresAt: { $gt: new Date() } }));
-      json(batch ? 200 : 404, batch ? { jobs: batch.jobs, createdAt: batch.createdAt } : { error: 'This alert is no longer available' }); return true;
+      json(batch ? 200 : 404, batch ? { jobs: batch.jobs, source: batch.source, createdAt: batch.createdAt } : { error: 'This alert is no longer available' }); return true;
     }
     let raw = '';
     for await (const chunk of req) { raw += chunk; if (raw.length > 8192) { json(413, { error: 'Payload too large' }); return true; } }
@@ -93,7 +97,8 @@ export async function handlePushRoute(req, res, pathname, withMongo) {
         let preferences;
         try { preferences = parseNotificationPreferences(body); } catch (error) { json(400, { error: error.message }); return; }
         const before = await readNotificationPreferences(db, userId);
-        if (JSON.stringify(before.jobs) !== JSON.stringify(preferences.jobs)) await db.collection('app_settings').deleteMany({ kind: 'job-alert-state', userId });
+        if (JSON.stringify(before.jobs) !== JSON.stringify(preferences.jobs)) await db.collection('app_settings').deleteMany({ kind: 'job-alert-state', userId, channel: { $ne: 'network_jobs' } });
+        if (JSON.stringify(before.networkJobs) !== JSON.stringify(preferences.networkJobs)) await db.collection('app_settings').deleteMany({ kind: 'job-alert-state', userId, channel: 'network_jobs' });
         await db.collection('app_settings').updateOne({ _id: `notification-preferences:${userId}` }, { $set: { preferences, updatedAt: new Date() } }, { upsert: true });
         json(200, preferences);
       }

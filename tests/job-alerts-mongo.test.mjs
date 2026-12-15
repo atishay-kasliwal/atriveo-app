@@ -69,3 +69,47 @@ test('the poll uses the saved account goal, sends each three-hour reminder once,
   await pollPushEvents(db,user,{now:new Date('2026-12-14T17:00:00Z'),send});
   assert.equal(sent.filter(n=>n.type==='application_reminder').length,1);
 });
+
+test('network alerts follow active employers, keep their own switch, and update when people change', async t => {
+  const server = await MongoMemoryServer.create(), client = new MongoClient(server.getUri()); await client.connect();
+  t.after(async () => { await client.close(); await server.stop(); });
+  const db = client.db('network_alerts'), user = 'network@example.test', now = new Date();
+  const { networkAlertCompanies, tickNetworkJobAlerts } = await import('../scripts/network-job-alerts.mjs');
+  await db.collection('network_sources').insertMany([
+    { _id: 'employer', type: 'company', name: 'Acme' }, { _id: 'event', type: 'event', name: 'Conference' },
+    { _id: 'private-map', type: 'company', name: 'Hidden Corp', mapOnly: 'separate-map' },
+  ]);
+  await db.collection('network_people').insertMany([
+    { _id: 'a', company: 'Stripe' }, { _id: 'b', company: 'stripe' },
+    { _id: 'c', sourceId: 'employer' }, { _id: 'd', company: 'Archived Corp', archived: true },
+    { _id: 'e', company: 'Cold Corp', mapOnly: 'event-map' }, { _id: 'f', sourceId: 'event' },
+    { _id: 'g', sourceId: 'private-map' },
+  ]);
+  assert.deepEqual(await networkAlertCompanies(db), [{ name: 'Acme', connections: 1 }, { name: 'Stripe', connections: 2 }]);
+  const preferences = defaultNotificationPreferences(); preferences.networkJobs.enabled = true;
+  assert.equal(preferences.jobs.enabled, false, 'network alerts do not require manual job alerts');
+  await db.collection('app_settings').insertOne({ _id: `notification-preferences:${user}`, preferences });
+  let fail = false;
+  const sent = [], send = async (_db, _user, n) => { if (fail) return { sent: 0, failed: 1 }; sent.push(n); return { sent: 1, failed: 0 }; };
+  const tick = async () => tickNetworkJobAlerts(db, user, { now, preferences, deliver: (id, n) => deliverEvent(db, user, id, n, { now, send }) });
+  const job = (id, company) => db.collection('jobs').insertOne({ _id: new ObjectId(id.padStart(24, '0')), company, title: 'Engineer', job_url: `https://jobs.test/${id}` });
+  await job('1', 'Stripe'); await tick(); assert.equal(sent.length, 0, 'no historical job flood');
+  await job('2', 'Stripe'); await job('3', 'Acme'); await job('4', 'Unrelated'); await job('5', 'Archived Corp'); await tick();
+  assert.equal(sent.length, 1); assert.equal(sent[0].type, 'network_jobs'); assert.equal(sent[0].title, '2 new jobs in your network');
+  const batch = await db.collection('push_job_batches').findOne({ userId: user }); assert.equal(batch.source, 'network_jobs');
+  assert.deepEqual(batch.jobs.map(j => j.company), ['Stripe', 'Acme']);
+  await db.collection('network_people').updateOne({ _id: 'a' }, { $set: { company: 'New Corp' } });
+  await db.collection('network_people').updateOne({ _id: 'b' }, { $set: { archived: true } });
+  await job('6', 'Stripe'); await job('7', 'New Corp'); await tick();
+  assert.equal(sent.length, 2);
+  const second = await db.collection('push_job_batches').findOne({ _id: { $ne: batch._id } });
+  assert.deepEqual(second.jobs.map(j => j.company), ['New Corp']);
+  fail = true; await job('8', 'New Corp'); await tick(); assert.equal(sent.length, 2);
+  await db.collection('network_people').updateOne({ _id: 'a' }, { $set: { archived: true } });
+  await tick();
+  const state = await db.collection('app_settings').findOne({ kind: 'job-alert-state', channel: 'network_jobs' });
+  assert.deepEqual(state.pending, [], 'pending jobs are removed when their last connection is archived');
+  assert.equal(state.batchId, undefined);
+  preferences.networkJobs.enabled = false;
+  await job('9', 'Acme'); await tick(); assert.equal(sent.length, 2);
+});

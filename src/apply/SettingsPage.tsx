@@ -9,6 +9,7 @@ import NotificationPreferences, { type NotificationSection } from "./Notificatio
 const SECTIONS = [
   { id: 'notifications', label: 'Notifications', icon: '◉', title: 'Notifications', description: 'Keep the updates that matter. Set the rest aside.' },
   { id: 'job-alerts', label: 'Job alerts', icon: '⌕', title: 'Jobs worth knowing about', description: 'Follow companies and roles. Hear about new opportunities together.' },
+  { id: 'network-alerts', label: 'Network alerts', icon: '⌘', title: 'Opportunities through your network', description: 'New jobs at companies where you already know someone.' },
   { id: 'reminders', label: 'Apply reminders', icon: '◷', title: 'Make room for progress', description: 'Choose a reminder rhythm that fits your day.' },
   { id: 'goal', label: 'Daily goal', icon: '◎', title: 'Your daily goal', description: 'Set a pace you can keep. Every application counts.' },
   { id: 'location', label: 'Location', icon: '⌖', title: 'Where you want to work', description: 'Put the places that work for you first.' },
@@ -37,7 +38,7 @@ export default function SettingsPage({ header }: { header?: ReactNode }) {
   const [active, setActive] = useState<Section>(sectionFromHash);
   useEffect(() => { const update = () => setActive(sectionFromHash()); window.addEventListener('hashchange', update); return () => window.removeEventListener('hashchange', update); }, []);
   const current = SECTIONS.find(s => s.id === active)!;
-  const isNotification = ['notifications', 'job-alerts', 'reminders'].includes(active);
+  const isNotification = ['notifications', 'job-alerts', 'network-alerts', 'reminders'].includes(active);
   const [goal, setGoal] = useState<number | null>(null);
   const [prefs, setPrefs] = useState<WidgetPrefs>(DEFAULT_WIDGET);
   const [data, setData] = useState<WidgetData | null>(null);

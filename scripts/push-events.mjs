@@ -6,6 +6,7 @@ import { ensureLoopsIndexes, tickReminders as tickLoopReminders } from './loops.
 import { buildMessage, nyParts, reached, readGoal, streakOf } from './phone-summary.mjs';
 import { tickSavedNudges } from './saved-nudges.mjs';
 import { applicationReminder, readNotificationPreferences, notificationAllowed } from './notification-preferences.mjs';
+import { tickNetworkJobAlerts } from './network-job-alerts.mjs';
 import { tickJobAlerts } from './job-alerts.mjs';
 import { tickLucky } from './lucky-routes.mjs';
 
@@ -57,6 +58,7 @@ export async function pollPushEvents(db, userId, { now = new Date(), send = send
   const reminder = applicationReminder(preferences, { now, applied: progress.appliedToday, goal: reminderGoal?.goal ?? goal });
   if (reminder) await deliverEvent(db, userId, reminder.id, reminder.notification, { now, send });
   await tickJobAlerts(db, userId, { now, preferences, deliver: (id, notification) => deliverEvent(db, userId, id, notification, { now, send }) });
+  await tickNetworkJobAlerts(db, userId, { now, preferences, deliver: (id, notification) => deliverEvent(db, userId, id, notification, { now, send }) });
   // The same milestones as the ntfy messages (first of the day, halfway, goal, twice, four times, personal best, streak), each once a day.
   if (goal > 0) {
     const { hour } = nyParts(now), day = progress.dayKey;
