@@ -8,7 +8,7 @@ test('settings validate bounds, booleans, time zones and normalized follow lists
   assert.deepEqual(defaults.reminders, { enabled: true, everyHours: 3, start: 9, end: 21, belowGoalOnly: true });
   const prefs = parseNotificationPreferences({ jobs: { companies: [' Stripe ', 'stripe'], roles: ['FDE'], minimum: 30 } });
   assert.deepEqual(prefs.jobs.companies, ['Stripe']);
-  for (const invalid of [{ enabled: 'yes' }, { quiet: { timeZone: 'invalid' } }, { reminders: { everyHours: 0 } }, { reminders: { start: 21, end: 9 } }, { quiet: { enabled: true, start: 9, end: 9 } }, { jobs: { minimum: 1001 } }, { jobs: { companies: [1] } }, { categories: { madeUp: true } }]) assert.throws(() => parseNotificationPreferences(invalid));
+  for (const invalid of [{ enabled: 'yes' }, { networkJobs: { enabled: 'yes' } }, { networkJobs: { minimum: 0 } }, { quiet: { timeZone: 'invalid' } }, { reminders: { everyHours: 0 } }, { reminders: { start: 21, end: 9 } }, { quiet: { enabled: true, start: 9, end: 9 } }, { jobs: { minimum: 1001 } }, { jobs: { companies: [1] } }, { categories: { madeUp: true } }]) assert.throws(() => parseNotificationPreferences(invalid));
 });
 test('three-hour reminders respect goal, window, quiet hours, category opt-out and DST', () => {
   const p = defaultNotificationPreferences();
@@ -23,6 +23,7 @@ test('three-hour reminders respect goal, window, quiet hours, category opt-out a
   assert.equal(reminder('2026-12-14T14:00:00Z'), null);
   p.enabled = false;
   assert.equal(notificationAllowed(p, 'offer'), false);
+  assert.equal(notificationAllowed(p, 'network_jobs'), false);
   assert.equal(notificationAllowed(p, 'test'), true);
 });
 test('every notification category can be disabled independently', () => {

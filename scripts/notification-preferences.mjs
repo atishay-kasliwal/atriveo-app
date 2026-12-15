@@ -7,6 +7,7 @@ export function defaultNotificationPreferences() {
   return { enabled: true, categories: Object.fromEntries(Object.keys(CATEGORY_LABELS).map(k => [k, true])),
     quiet: { enabled: false, start: 21, end: 9, timeZone: 'America/New_York' },
     reminders: { enabled: true, everyHours: 3, start: 9, end: 21, belowGoalOnly: true },
+    networkJobs: { enabled: false, minimum: 1 },
     jobs: { enabled: false, companies: [], roles: [], match: 'any', minimum: 30 } };
 }
 const object = v => v && typeof v === 'object' && !Array.isArray(v);
@@ -17,7 +18,7 @@ export function parseNotificationPreferences(input) {
   const bool = (value, fallback) => { if (value === undefined) return fallback; if (typeof value !== 'boolean') throw Error('Expected an on/off setting'); return value; };
   const integer = (v, fallback, min, max) => { if (v === undefined) return fallback; if (!Number.isInteger(v) || v < min || v > max) throw Error(`Choose a number from ${min} to ${max}`); return v; };
   out.enabled = bool(input.enabled, out.enabled);
-  for (const name of ['categories', 'quiet', 'reminders', 'jobs']) {
+  for (const name of ['categories', 'quiet', 'reminders', 'jobs', 'networkJobs']) {
     if (input[name] === undefined) continue;
     if (!object(input[name])) throw Error(`Invalid ${name} settings`);
     for (const key of Object.keys(input[name])) if (!Object.hasOwn(out[name], key)) throw Error(`Unknown ${name} setting`);
@@ -34,6 +35,8 @@ export function parseNotificationPreferences(input) {
   out.reminders.everyHours = integer(r.everyHours, 3, 1, 12);
   out.reminders.start = integer(r.start, 9, 0, 23); out.reminders.end = integer(r.end, 21, 1, 24);
   if (out.reminders.start >= out.reminders.end) throw Error('Reminder end must be after its start');
+  out.networkJobs.enabled = bool(input.networkJobs?.enabled, false);
+  out.networkJobs.minimum = integer(input.networkJobs?.minimum, 1, 1, 1000);
   out.jobs.enabled = bool(j.enabled, false); out.jobs.minimum = integer(j.minimum, 30, 1, 1000);
   out.jobs.match = j.match ?? 'any';
   if (!['any', 'all'].includes(out.jobs.match)) throw Error('Choose how company and role filters combine');
@@ -76,6 +79,7 @@ export function notificationAllowed(p, type, now = new Date()) {
   if (type === 'test') return true;
   if (!p.enabled || isQuiet(p, now)) return false;
   if (type === 'application_reminder') return p.reminders.enabled;
+  if (type === 'network_jobs') return p.networkJobs.enabled;
   if (type === 'new_jobs') return p.jobs.enabled;
   const category = notificationCategory(type);
   return !category || p.categories[category];

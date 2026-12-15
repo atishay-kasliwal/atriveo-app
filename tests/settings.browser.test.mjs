@@ -37,6 +37,7 @@ test('settings navigation, follows, schedules and save errors work on desktop an
           return route.fulfill({ status: failLoad ? 503 : 200, json: failLoad ? { error: 'Could not load preferences.' } : prefs });
         }
         if (u.pathname.endsWith('/applications/widget')) return route.fulfill({ json: { days: [], dayKey: '2026-12-14', appliedToday: 7, responseEmailsToday: 2, interviewEmailsToday: 1, reviewCount: 3 } });
+        if (u.pathname === '/api/push/network-companies') return route.fulfill({ json: { companies: [{ name: 'Stripe', connections: 2 }, { name: 'Acme', connections: 1 }] } });
         if (u.pathname === '/api/push/config') return route.fulfill({ json: { publicKey: null } });
         if (u.pathname.startsWith('/api/') || u.origin !== base) return route.fulfill({ json: { ok: true, counts: { ready: 0, fillable: 0 }, worker: null } });
         return route.continue();
@@ -69,6 +70,16 @@ test('settings navigation, follows, schedules and save errors work on desktop an
       failSave = false;
       await page.getByRole('button', { name: 'Save changes', exact: true }).click(); await page.getByText('Changes saved', { exact: true }).waitFor();
       assert.equal(prefs.reminders.everyHours, 4); assert.equal(saves, 3);
+      await page.getByRole('link', { name: 'Network alerts', exact: true }).click();
+      await page.getByText('Stripe', { exact: true }).waitFor();
+      assert.equal(await page.getByRole('switch', { name: 'Jobs from my network', exact: true }).getAttribute('aria-checked'), 'false');
+      await page.getByRole('switch', { name: 'Jobs from my network', exact: true }).click();
+      await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+      await page.getByText('Changes saved', { exact: true }).waitFor();
+      assert.equal(prefs.networkJobs.enabled, true); assert.equal(prefs.networkJobs.minimum, 1);
+      await page.evaluate(() => { document.querySelectorAll('*').forEach(el => { if (el.scrollTop) el.scrollTop = 0; }); });
+      await page.screenshot({ path: `output/settings/network-alerts-${width}.png`, fullPage: true });
+      await page.getByRole('link', { name: 'Apply reminders', exact: true }).click();
       await page.evaluate(() => { document.querySelectorAll('*').forEach(el => { if (el.scrollTop) el.scrollTop = 0; }); window.scrollTo(0, 0); });
       await page.screenshot({ path: `output/settings/reminders-${width}.png`, fullPage: true });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

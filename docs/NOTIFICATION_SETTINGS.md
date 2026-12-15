@@ -1,6 +1,6 @@
 # Notification settings and application reminders
 
-Settings now has focused navigation for Notifications, Job alerts, Apply reminders, Daily goal, Location and Widgets. Desktop uses a side menu; phones use a horizontal section menu. Existing widget and location preferences remain intact. Notification drafts persist while switching sections and are saved with an explicit Save changes button; failed loads disable editing and failed saves retain the draft.
+Settings now has focused navigation for Notifications, Job alerts, Network alerts, Apply reminders, Daily goal, Location and Widgets. Desktop uses a side menu; phones use a horizontal section menu. Existing widget and location preferences remain intact. Notification drafts persist while switching sections and are saved with an explicit Save changes button; failed loads disable editing and failed saves retain the draft.
 
 Notification preferences are stored per authenticated email in MongoDB `app_settings`, through `/api/push/preferences` → authenticated `/push/preferences`. Existing Pages session/admin checks, same-origin JSON checks, backend token and verified user forwarding apply. The global switch and category switches gate the real sender, including Loops. Test sends intentionally bypass user pauses. Foreground sound stays a device preference; iPhone background sound remains controlled by the system.
 
@@ -15,3 +15,11 @@ Batch contents are persisted before delivery. Failed sends retry the same batch 
 Validation includes settings behavior at desktop/iPhone widths, permission enablement, invalid settings, goal sync failures, DST/quiet hour boundaries, per-account reminder goals, deduplication/retry and batch ownership. Browser screenshots use fixture data and are generated under `output/settings/`.
 
 Deploy only after the PR is merged into main, using the repository's normal clean-main deployment process for both the Pages app and worker. No migration or deployment is performed by this change. Native iPhone widgets and Lucky Hour Live Activities remain separate work.
+
+## Network job alerts
+
+Network alerts have their own opt-in switch and batch threshold (default one new job), independent of manual company/role filters. The Settings section lists deduplicated employers and connection counts, with a link to manage people in Network. It reads the same shared, admin-only My network data as the Network screen; alert preferences and delivery batches remain scoped to the authenticated subscriber.
+
+Employers come from active people's company fields, with a direct company source as a fallback. Archived people, people kept in separate event maps and map-only company sources are excluded. An event or staffing source name is never treated as an employer. The worker re-reads this list each poll, follows new employers for future postings, and removes pending jobs for employers no longer represented. It preserves the cursor when people change, so existing postings are not re-announced. With no employers, it advances the cursor without treating an empty filter as “all companies”.
+
+The global notification pause and quiet hours apply. Tapping opens the exact batch with a Network link; no contact names or email addresses are included in the push. Existing manual job-alert cursor IDs remain compatible, and changing manual filters does not reset Network monitoring. The two alert types can be enabled separately.
