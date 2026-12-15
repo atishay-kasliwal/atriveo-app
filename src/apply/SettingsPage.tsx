@@ -63,18 +63,16 @@ export default function SettingsPage({ header }: { header?: ReactNode }) {
     <div className="rv-page st-page">
       {header}
       <main className="st-main">
-        <div className="st-title"><div><p className="st-eyebrow">YOUR WORKSPACE</p><h1>Settings</h1><p>Atriveo, the way you work.</p></div><a className="st-usage" href="/usage">View usage ↗</a></div>
         <div className="st-layout">
           <nav className="st-nav" aria-label="Settings sections">
-            <span className="st-nav-label">PREFERENCES</span>
+            <h1>Settings</h1>
             {SECTIONS.map(s => <a key={s.id} href={`#${s.id}`} aria-current={active === s.id ? 'page' : undefined} className={active === s.id ? 'active' : ''}><span aria-hidden="true">{s.icon}</span>{s.label}</a>)}
-            <p>Small adjustments.<br />A better everyday.</p>
+            <a className="st-usage" href="/usage">View usage ↗</a>
           </nav>
           <div className="st-panel">
             <div className="st-panel-heading"><h2>{current.title}</h2><p>{current.description}</p></div>
-            <div hidden={!isNotification}>
-              <div hidden={active !== 'notifications'} className="st-group st-group-padded"><PushSettings /></div>
-              <NotificationPreferences section={(isNotification ? active : 'notifications') as NotificationSection} />
+            <div hidden={!isNotification} className="st-fill">
+              <NotificationPreferences section={(isNotification ? active : 'notifications') as NotificationSection} device={<PushSettings />} />
             </div>
             <div hidden={active !== 'location'} className="st-group st-group-padded"><PlaceSettings /></div>
             <div hidden={active !== 'goal'}>
@@ -84,15 +82,15 @@ export default function SettingsPage({ header }: { header?: ReactNode }) {
                 <div className="st-presets" role="group" aria-label="Daily goal presets">{PRESETS.map(p => <button key={p} type="button" disabled={goal == null} className={goal === p ? 'on' : ''} aria-pressed={goal === p} onClick={() => changeGoal(p)}>{p}</button>)}</div>
                 <div className="st-stepper"><button type="button" aria-label="One fewer" disabled={goal == null || goal <= 1} onClick={() => goal != null && changeGoal(goal - 1)}>−</button><input type="number" min={1} max={200} value={goal ?? ''} aria-label="Daily goal" disabled={goal == null} onChange={e => e.target.value && changeGoal(Number(e.target.value))} /><button type="button" aria-label="One more" disabled={goal == null || goal >= 200} onClick={() => goal != null && changeGoal(goal + 1)}>+</button></div>
               </section>
-              <p className="st-note">Daily goals use the New York calendar day. Changes save automatically.</p>
+              <p className="st-note">Daily goals use the New York calendar day.</p>
             </div>
-            <div hidden={active !== 'widgets'}>
+            <div hidden={active !== 'widgets'} className="st-cols st-widgets">
               <div className="st-group st-group-padded"><h3>Widget appearance</h3><p className="st-hint">Your existing small and medium progress widgets.</p><div className="st-widget-previews"><div className="st-card st-card-medium"><WidgetPreview data={preview} goal={goal ?? 15} prefs={prefs} size="medium" /></div><div className="st-card st-card-small"><WidgetPreview data={preview} goal={goal ?? 15} prefs={prefs} size="small" /></div></div><p className="st-note">{live ? 'Live numbers from today.' : 'Sample numbers while live progress is unavailable.'}</p></div>
-              <section className="st-group" aria-labelledby="st-content"><div className="st-group-title"><h3 id="st-content">What the widget shows</h3></div><ul className="st-flags">{FLAGS.map(f => <li key={f.key}><span><b>{f.label}</b><small>{f.hint}</small></span><button type="button" role="switch" disabled={goal == null} aria-checked={prefs[f.key]} aria-label={f.label} className={prefs[f.key] ? 'on' : ''} onClick={() => change({ [f.key]: !prefs[f.key] })}><i /></button></li>)}</ul></section>
+              <div className="st-col"><section className="st-group" aria-labelledby="st-content"><div className="st-group-title"><h3 id="st-content">What the widget shows</h3></div><ul className="st-flags">{FLAGS.map(f => <li key={f.key}><span><b>{f.label}</b><small>{f.hint}</small></span><button type="button" role="switch" disabled={goal == null} aria-checked={prefs[f.key]} aria-label={f.label} className={prefs[f.key] ? 'on' : ''} onClick={() => change({ [f.key]: !prefs[f.key] })}><i /></button></li>)}</ul></section>
               <section className="st-group st-group-padded" aria-labelledby="st-accent"><h3 id="st-accent">Accent color</h3><div className="st-accents" role="radiogroup" aria-label="Accent colour">{Object.keys(ACCENT_COLOR).map(key => { const a = key as WidgetPrefs['accent']; return <button key={a} type="button" role="radio" disabled={goal == null} aria-checked={prefs.accent === a} aria-label={a} className={prefs.accent === a ? 'on' : ''} style={{ background: ACCENT_COLOR[a] }} onClick={() => change({ accent: a })} />; })}</div></section>
-              <p className="st-note">Mac widgets refresh about every 15 minutes while Atriveo is open in the menu bar. Widget changes save automatically.</p>
+              <p className="st-note">Mac widgets refresh about every 15 minutes while Atriveo is open in the menu bar.</p></div>
             </div>
-            {(active === 'goal' || active === 'widgets') && <span className="st-saved" role="status">{state === 'saving' ? 'Saving…' : state === 'saved' ? 'Saved' : state === 'error' ? error : ''}</span>}
+            {!isNotification && <div className="st-save-bar"><span role="status">{active === 'location' ? 'Places save as you change them' : state === 'saving' ? 'Saving…' : state === 'saved' ? 'Changes saved' : state === 'error' ? error : 'Changes save automatically'}</span></div>}
           </div>
         </div>
       </main>

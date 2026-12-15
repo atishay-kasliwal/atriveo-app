@@ -143,3 +143,96 @@
 .st-widget-previews .st-card-medium{width:100%}
 }
 .st-network-companies{list-style:none;padding:0;margin:16px 0;max-height:280px;overflow:auto}.st-network-companies li{display:flex;justify-content:space-between;gap:16px;padding:12px 0;font-size:13px}.st-network-companies li+li{border-top:1px solid var(--border-col)}.st-network-companies b{font-weight:500}.st-network-companies span{font-size:12px;color:var(--muted-fg)}.st-network-actions{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:18px}.st-network-actions a{font-size:12px}
+
+/* Compact (Dec 14, Atishay: as little scrolling as possible). The title lives in the side nav, groups sit two to a row,
+   rows are tighter and the save bar stays at the bottom. Phones keep one column. These rules come last, so they win. */
+.st-main{width:min(1240px,100%);padding:18px 28px 0;display:flex;flex-direction:column}
+.st-layout{grid-template-columns:184px minmax(0,1fr);gap:32px;flex:1;min-height:0}
+.st-nav{gap:2px;top:0}
+.st-nav h1{font-size:20px;font-weight:650;letter-spacing:-.4px;margin:2px 12px 12px}
+.st-nav a{padding:8px 12px;gap:10px}
+.st-nav a>span{font-size:15px;width:18px}
+.st-nav .st-usage{margin-top:14px;justify-self:start;border:1px solid var(--border-col);padding:7px 11px}
+.st-panel{display:flex;flex-direction:column;min-height:100%}
+.st-panel-heading{margin-bottom:14px;display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.st-panel-heading h2{font-size:19px;letter-spacing:-.4px;margin:0}
+.st-panel-heading p{font-size:12px}
+.st-group{margin-bottom:12px;border-radius:11px}
+.st-group-padded{padding:14px 16px}
+.st-group-title{padding:13px 16px 6px}
+.st-setting-row{padding:10px 16px;gap:18px}
+.st-setting-row>span{gap:2px}
+.st-setting-row small,.st-field small{line-height:1.45}
+.st-hint{margin:0 0 10px;font-size:12px;line-height:1.45}
+.st-field{gap:6px}.st-field+.st-field{margin-top:14px}
+.st-field input,.st-field select{padding:8px 10px}
+.st-fields{gap:14px;padding:2px 16px 12px}.st-group-padded .st-fields{padding:12px 0 8px}
+.st-time-zone{padding:0 16px 14px}
+.st-example{margin:0 0 12px;padding:12px 16px}
+.st-example>span{margin-bottom:6px}
+.st-example p{line-height:1.55;margin-top:3px}
+.st-note-tight{margin:-4px 2px 12px}
+.st-save-bar{position:sticky;bottom:0;z-index:2;margin-top:auto;padding:10px 0 14px;background:var(--background)}
+.st-saved{display:block;padding:6px 0 14px}
+/* Two to a row; each column stacks its own groups. */
+.st-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px;align-items:start}
+.st-col{min-width:0}
+.st-cols>.st-group,.st-col>.st-group:last-child{margin-bottom:12px}
+/* Notification types: two toggles to a row. */
+.st-types{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.st-types .st-setting-row{border-top:1px solid var(--border-col)}
+.st-types .st-setting-row:nth-child(odd){border-right:1px solid var(--border-col)}
+.st-types .st-setting-row+.st-setting-row{border-top:1px solid var(--border-col)}
+.st-device h3{margin-bottom:4px}.st-device .st-hint:last-child{margin-bottom:0}.st-device .st-presets{margin:4px 0 8px}
+.st-network-companies{max-height:220px;margin:8px 0}
+.st-network-companies li{padding:8px 0}
+.st-network-actions{margin-top:10px}
+.st-example-side{margin:0}
+/* Widgets: previews on the left, what they show and the colour on the right. */
+.st-widgets .st-widget-previews{margin:12px 0 10px;gap:12px}
+.st-widgets .st-widget-previews .st-card-medium{width:100%}
+.st-widgets .st-flags li{padding:9px 16px}
+.st-widgets .st-group .st-accents{margin-top:10px}
+.st-widgets .st-group-padded h3{margin-bottom:4px}
+
+/* The dropdown picker for followed companies and roles. */
+.st-pick{display:grid;gap:6px}
+.st-pick-label{font-size:13px;font-weight:500}
+.st-pick-trigger{display:flex;align-items:center;gap:10px;width:100%;font:inherit;font-size:13px;text-align:left;padding:8px 10px;border:1px solid var(--border-col);border-radius:8px;background:var(--background);color:var(--muted-fg);cursor:pointer}
+.st-pick-trigger>span{flex:1}.st-pick-trigger small{font-size:12px;color:var(--foreground)}.st-pick-trigger i{font-style:normal;font-size:11px}
+.st-pick-trigger:hover,.st-pick-trigger[aria-expanded=true]{border-color:var(--muted-fg);color:var(--foreground)}
+.st-pick-box{position:relative}
+.st-group:has(.st-pick){overflow:visible}
+.st-pick-pop{position:absolute;z-index:20;top:calc(100% + 4px);left:0;right:0;display:grid;gap:6px;padding:8px;border:1px solid var(--border-col);border-radius:10px;background:var(--popover-bg,var(--card-bg));box-shadow:0 14px 36px #0009}
+.st-pick-pop input{font:inherit;font-size:13px;padding:7px 10px;border:1px solid var(--border-col);border-radius:7px;background:var(--background);color:var(--foreground)}
+.st-pick-pop ul{list-style:none;margin:0;padding:0;max-height:236px;overflow:auto}
+.st-pick-pop li{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:6px;font-size:13px;cursor:pointer}
+.st-pick-pop li>i{flex:0 0 14px;font-style:normal;color:var(--primary);font-weight:700}
+.st-pick-pop li>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-pick-pop li>small{font-size:11px;color:var(--muted-fg);white-space:nowrap}
+.st-pick-pop li.active{background:color-mix(in oklab,var(--foreground) 8%,transparent)}
+.st-pick-pop li.on{color:var(--foreground);font-weight:500}
+.st-pick-pop li[aria-disabled=true]{opacity:.45;cursor:default}
+.st-pick-pop li.st-pick-empty{cursor:default;color:var(--muted-fg)}
+.st-pick-pop .st-error{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:4px;font-size:12px}
+.st-pick .st-chips{margin:4px 0 0;gap:6px}
+.st-pick .st-chips li{padding:3px 6px 3px 9px}
+.st-pick .st-chips button{font-size:16px;line-height:1}
+.st-chips li.st-chips-none{background:none;border:0;padding:3px 0;color:var(--muted-fg)}
+
+@media(max-width:1100px){.st-layout{grid-template-columns:160px minmax(0,1fr);gap:22px}}
+@media(max-width:900px){.st-cols,.st-types{grid-template-columns:1fr}.st-types .st-setting-row:nth-child(odd){border-right:0}}
+@media(max-width:760px){.st-main{padding:14px 16px 0}.st-nav h1{display:none}.st-nav .st-usage{margin:0 0 0 auto;flex:none}.st-panel-heading{margin-bottom:12px}}
+.st-widgets .st-flags button{width:36px;height:22px}.st-widgets .st-flags button i{width:16px;height:16px}.st-widgets .st-flags button.on i{transform:translateX(14px)}
+.st-layout{align-items:stretch}
+.st-nav{align-self:start}
+.st-panel{min-height:0}
+.st-fill:not([hidden]),.st-fill>.st-preferences{flex:1;display:flex;flex-direction:column}
+/* One footer for every section: always the last line of the panel, at the bottom of the window. */
+.st-save-bar{flex:none;height:66px;box-sizing:border-box;margin-top:auto;font-size:12px}
+@media(max-width:760px){.st-layout{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr;gap:16px}.st-nav{min-width:0;align-self:stretch}}
+/* Notifications: this device and the switches on the left, the types on the right. The fieldset adds no box of its own here. */
+.st-notify{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto 1fr;gap:0 12px;align-items:start}
+.st-notify>.st-fieldset{display:contents}.st-notify>.st-fieldset:disabled>*{opacity:.55}
+.st-notify .st-device,.st-notify .st-col{grid-column:1}.st-notify .st-types-group{grid-column:2;grid-row:1/span 2}
+@media(max-width:900px){.st-notify{display:block}}
