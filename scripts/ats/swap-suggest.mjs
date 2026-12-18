@@ -11,7 +11,7 @@ import { loadAtsConfig } from "./config.mjs";
 import { parseJobDescription, normalizeJobDescription } from "./jd-parse.mjs";
 import { skillEvidence, conceptEvidence } from "./evidence.mjs";
 import { loadBank } from "../ac-bank.mjs";
-import { bankForTrack, classifyTrack } from "../ac-tracks.mjs";
+import { bankForTrack, classifyTrack, loadTracks } from "../ac-tracks.mjs";
 
 // Provenance levels that are not a claim you made or confirmed (as in master.mjs).
 const NOT_EVIDENCE = new Set(["UNSUPPORTED", "HISTORICAL_CLAIM"]);
@@ -19,8 +19,13 @@ const NOT_EVIDENCE = new Set(["UNSUPPORTED", "HISTORICAL_CLAIM"]);
 // for a weaker one; an added bullet may run at most `max_longer_chars` past the one it replaces (the page was filled for
 // it); and nothing that shares a figure with the dropped bullet or the rest of the page (a rewording of the same
 // achievement, or a figure printed twice).
+// Your choices (Dec 18, 2026): the open-source bullets a track pins (TRACKS.yaml, e.g. #205's Airflow + NVIDIA for SWE) are
+// never suggested for removal (`locked_roles`), and only what is missing from the page entirely is suggested
+// (`skills_only: false`), not a skill already listed under Technical Skills.
 export const SWAP_DEFAULTS = {
-  max_swaps: 2, max_longer_chars: 20,
+  max_swaps: 2, max_longer_chars: 20, locked_roles: ["open-source"], skills_only: false,
+  // Stricter proof for themes whose scoring stems are loose ("scale" also matches "a 3-point scale").
+  theme_evidence: { distributed_systems: ["distributed system", "microservice", "scalable"] },
   generic_themes: ["documentation", "code_quality", "feature_delivery", "software_lifecycle", "customer_support", "collaboration"],
 };
 const WEIGHT = { required: 3, theme: 2, preferred: 1 };
@@ -54,9 +59,10 @@ function needsFrom(fit, jdText, title, config, generic) {
 }
 
 /** Does this one bullet prove the need? Skills by exact or equivalent wording; themes by their evidence stems. */
-function proves(text, section, need, config) {
+function proves(text, section, need, config, strict = {}) {
   if (need.kind === "skill") { const e = skillEvidence(need.alternatives, lone(text, section), config); return e.kind === "exact" || e.kind === "equivalent"; }
-  return conceptEvidence(config.responsibilities[need.id], lone(text, section), config).credit > 0;
+  const item = config.responsibilities[need.id];
+  return conceptEvidence(strict[need.id] ? { ...item, evidence: strict[need.id] } : item, lone(text, section), config).credit > 0;
 }
 
 /** Where the page stands on a need: shown in a bullet, only listed under Skills, or not on the page at all. */
@@ -73,7 +79,12 @@ function standing(page, need, config) {
  */
 export function suggestSwaps(run, { config = loadAtsConfig(), bank = loadBank(), options = {} } = {}) {
   const opts = { ...SWAP_DEFAULTS, ...options };
-  const track = classifyTrack(run.title);
+  const tracks = options.tracks ?? loadTracks();
+  const track = classifyTrack(run.title, tracks);
+  // Bullets this track pins for a locked role stay where they are.
+  const t = tracks.tracks?.[track] ?? {};
+  const locked = new Set(opts.locked_roles.flatMap((role) => [...(t.pinned?.projects?.[role] ?? []), ...(t.general_pinned?.projects?.[role] ?? []), ...(t.pinned?.experience?.[role] ?? []), ...(t.general_pinned?.experience?.[role] ?? [])])
+    .map((id) => String(id).split(":")[0]));
   const view = bankForTrack(bank, track);
   const fit = scoreFit(run.jd, { title: run.title });
   const needs = needsFrom(fit, run.jd, run.title, config, new Set(opts.generic_themes));
@@ -94,18 +105,19 @@ export function suggestSwaps(run, { config = loadAtsConfig(), bank = loadBank(),
   const before = Object.fromEntries(needs.map((n) => [needKey(n), standing(page(), n, config)]));
   const swaps = [];
   for (let round = 0; round < opts.max_swaps; round++) {
-    const open = needs.filter((n) => standing(page(), n, config) !== "bullet");
+    const open = needs.filter((n) => { const st = standing(page(), n, config); return st === "absent" || (opts.skills_only && st === "skills_only"); });
     if (!open.length) break;
     const shown = printed();
     // A printed bullet may go only if every need it proves is also proved by another printed bullet.
     const all = [...sections.experience, ...sections.projects].flatMap((r) => r.bullets.map((b, i) => ({ role: r.role, i, b, section: sectionOf(r.role) })));
     const provedBy = new Map(all.map((x) => [x, needs.filter((n) => proves(x.b.text, x.section, n, config))]));
-    const droppable = all.filter((x) => provedBy.get(x).every((n) => all.some((y) => y !== x && provedBy.get(y).includes(n))));
+    // A project's first bullet introduces it ("Founded Atriveo, ...") and stays.
+    const droppable = all.filter((x) => !locked.has(x.b.ac_id) && !(x.section === "projects" && x.i === 0) && provedBy.get(x).every((n) => all.some((y) => y !== x && provedBy.get(y).includes(n))));
     let best = null;
     for (const cand of pool) {
       if (shown.has(cand.ac_id)) continue;
       const section = sectionOf(cand.role);
-      const closes = open.filter((n) => proves(cand.text, section, n, config));
+      const closes = open.filter((n) => proves(cand.text, section, n, config, opts.theme_evidence));
       if (!closes.length) continue;
       const gain = closes.reduce((s, n) => s + n.weight * (before[needKey(n)] === "absent" ? 2 : 1), 0);
       const added = figures(cand.text);

@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import { resumeMatchOf, resumeReadyOf, readyBrief, trackOf } from "./applications-analytics.mjs";
 import { publishResume, storeFromEnv } from "./resume-store.mjs";
 import { ensureFit } from "./fit-store.mjs";
+import { swapsFor, savedSwaps } from "./swap-store.mjs";
 import { placeRank } from "./place.mjs";
 
 // Job Matching: one job at a time, its tailored resume already built. Nothing here builds a resume or applies anywhere.
@@ -135,6 +136,7 @@ export function optInLast(jobs, role = '') {
 
 let base = null;
 /** Forget the cached jobs and decisions (after a decision, or when new Fits were saved). */
+const SWAP_BUDGET_MS = 600;
 export function invalidateMatchingQueue() { base = null; }
 async function loadBase(db, now) {
   const at = now.getTime();
@@ -269,6 +271,17 @@ async function answerQueue(db, { limit = 8, offset = 0, now = new Date(), compan
   for (const j of wholeFits) if (!whole.has(j.job_url) && j.fit) whole.set(j.job_url, j.fit);
   for (const d of rows) if (partial.includes(d.job_url) && whole.has(d.job_url)) d.fit = whole.get(d.job_url);
   const jdOf = new Map(jds.map((j) => [j.job_url, j.description]));
+  // Swap suggestions: saved beside each resume by the worker; one not saved yet is computed while this request has
+  // time (about 120 ms each), else it shows on the next load.
+  const swapStart = Date.now();
+  const swapsOf = (d) => {
+    try {
+      const dir = path.dirname(d.resume.pdf_path), arg = { jd: jdOf.get(d.job_url) ?? "", title: d.title };
+      const saved = savedSwaps(dir, arg);
+      if (saved !== undefined) return saved;
+      return Date.now() - swapStart < SWAP_BUDGET_MS ? swapsFor(dir, arg) : null;
+    } catch { return null; }
+  };
   const jobs = await Promise.all(rows.map(async (d) => {
     const jd = shapeJd(jdOf.get(d.job_url) ?? "");
     return {
@@ -278,7 +291,7 @@ async function answerQueue(db, { limit = 8, offset = 0, now = new Date(), compan
       // The company's own form when known, else the posting you were shown.
       applyUrl: d.job_url_direct || d.job_url, postingUrl: d.job_url,
       resumePath: d.resume.pdf_path, resumeSha256: resumeRevision(d.resume), resumeObject: d.resume.object ? { sha256: d.resume.object.sha256, hasImage: Boolean(d.resume.object.image_key) } : null, resumeMatch: resumeMatchOf(d.resume.pdf_path, { refresh: true }), ready: readyBrief(resumeReadyOf(d.resume.pdf_path, d.fit)), fit: wireFit(d.fit),
-      saved: later.has(d.job_url), jd: wireJd(jd), ats: await analyzeMatchingResume(d.resume.pdf_path, jd.full, d.fit),
+      saved: later.has(d.job_url), jd: wireJd(jd), ats: await analyzeMatchingResume(d.resume.pdf_path, jd.full, d.fit), swaps: swapsOf(d),
     };
   }));
   return { ok: true, generatedAt: now.toISOString(), total: scoped.length - skipped, ...(near && { nearCount }), companies, stats, windowDays: DAYS, sort, facets: matchingFacets(tracked, { period, sources, role, query, timeZone, now }), preference: { active: sort==='fit' && learn && events.filter(e=>["apply_opened","saved","not_apply"].includes(e.kind)).length>=5, limit: 2 }, jobs };

@@ -23,6 +23,7 @@ import path from "node:path";
 import { closeMongo, withMongo } from "./mongo-client.mjs";
 import { syncDefaultEmail } from "./resume-emails.mjs";
 import { computeFit } from "./fit-store.mjs";
+import { swapsFor } from "./swap-store.mjs";
 import {
   claimNextJob,
   ensureResumeIndex,
@@ -227,6 +228,8 @@ async function processOneJob(db) {
 
     // Fit (the master resume against this posting) is kept on the job so the Matching queue can sort by it. Best effort.
     if (success) { try { await db.collection("jobs").updateOne({ job_url: jobUrl }, { $set: { fit: computeFit(jd, title) } }); } catch { /* the queue computes it on demand */ } }
+    // Swap suggestions for the Matching card, saved beside the resume (swaps.json). Best effort, like Fit.
+    if (success && result.pdfPath) { try { swapsFor(path.dirname(result.pdfPath), { jd, title }); } catch { /* computed on demand */ } }
     if (success && result.pdfPath) await draftCoverLetter(db, { jobUrl, company, title, jd, dir: path.dirname(result.pdfPath) }, { log });
 
     log(

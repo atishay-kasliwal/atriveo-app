@@ -8,6 +8,7 @@ import path from "node:path";
 import { suggestSwaps } from "./swap-suggest.mjs";
 import { loadAtsConfig } from "./config.mjs";
 import { loadBank } from "../ac-bank.mjs";
+import { loadTracks } from "../ac-tracks.mjs";
 
 const args = process.argv.slice(2);
 const flag = (k, d = null) => { const i = args.indexOf(k); return i >= 0 ? args.splice(i, 2)[1] : d; };
@@ -18,10 +19,10 @@ const runs = args.flatMap((a) => a.endsWith(".jsonl")
   : [(() => { const c = JSON.parse(fs.readFileSync(path.join(a, "composition.json"), "utf8")); const m = JSON.parse(fs.readFileSync(path.join(a, "meta.json"), "utf8"));
       return { dir: a, title: m.role, company: m.company, jd: fs.readFileSync(path.join(a, "jd.txt"), "utf8"), experience: c.composition?.experience ?? [], projects: c.composition?.projects ?? [], skills: c.skills ?? c.composition?.skills ?? [] }; })()]).slice(0, limit);
 
-const config = loadAtsConfig(), bank = loadBank();
+const config = loadAtsConfig(), bank = loadBank(), tracks = loadTracks();
 const rows = [];
 for (const run of runs) {
-  try { rows.push({ dir: run.dir, company: run.company, ...suggestSwaps(run, { config, bank }) }); }
+  try { rows.push({ dir: run.dir, company: run.company, ...suggestSwaps(run, { config, bank, options: { tracks } }) }); }
   catch (e) { rows.push({ dir: run.dir, company: run.company, title: run.title, error: String(e?.message || e) }); }
 }
 fs.writeFileSync(out, JSON.stringify({ generated_at: new Date().toISOString(), n: rows.length, rows }, null, 1));

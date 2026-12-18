@@ -515,3 +515,4 @@
 .jm-picked { display: flex; align-items: center; gap: 6px; margin: 4px 0 2px; font-size: 13px; color: var(--muted-fg); min-width: 0; }
 .jm-picked span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .jm-picked b { color: var(--foreground); font-weight: 600; }
+.ov-swaps{border-top:1px solid var(--border-col);margin-top:4px;padding-top:12px;display:flex;flex-direction:column;gap:9px}.ov-swaps .ov-req-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.ov-swap{display:flex;flex-direction:column;gap:4px;font-size:12px;line-height:1.5}.ov-swap b{font-weight:500}.ov-swap p{margin:0;color:var(--text-2);overflow-wrap:anywhere}.ov-swap span{display:inline-block;min-width:56px;margin-right:6px;font-size:9px;color:var(--muted-fg)}.ov-swap-out{color:var(--muted-fg)}.ov-swap-in span{color:var(--jm-green)}

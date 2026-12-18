@@ -13,6 +13,7 @@ import { applyContentChanges, type ContentChange } from "../shared/resumeContent
 import type { ResumeMatch, ResumeReadyState } from "./reviewQueue";
 import "./resume-builder.css";
 import BankPage from "./BankPage";
+import { applySwaps, decodeSwaps } from "./resumeSwaps";
 
 // Resume builder (/resume_builder): edit a resume's content (bullets, title, skills); the template never changes.
 // Opens a Today card's resume (?app=<application id> or ?job=<job url>) or a track's general resume (?track=…).
@@ -209,6 +210,7 @@ export default function ResumeBuilderPage({ header }: { header?: React.ReactNode
   const [aiDone, setAiDone] = useState<string[]>([]);
   const aiGeneration = useRef(0);
   const aiEntryReviewed=useRef<string|null>(null);
+  const swapEntry=useRef<string|null>(null);
   const latestAiContent = useRef("");
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState("");
@@ -389,6 +391,15 @@ export default function ResumeBuilderPage({ header }: { header?: React.ReactNode
       if(current===request.baseline){setSections(request.draft?.sections||request.sections);setSkills(request.draft?.skills||request.skills.join("\n"));setTitle(request.headerTitle);setDirty(Boolean(request.draft||request.input!==current));}
       void trackAi(request);
     }else if(params.get("ai")==="review")startAi("rewrite",loaded.sections,loaded.skills.join("\n"));
+  },[loaded,query,params]);
+  // From Matching's "Better fit for this job" (?swap=): put the suggested bank bullets in the draft. Nothing is saved.
+  useEffect(()=>{
+    const raw=params.get("swap");
+    if(!raw||!loaded||loadedQuery.current!==query||swapEntry.current===`${query}|${raw}`)return;
+    swapEntry.current=`${query}|${raw}`;
+    const r=applySwaps(loaded.sections,loaded.options,decodeSwaps(raw));
+    if(r.applied){remember();setSections(r.sections);setDirty(true);}
+    setNotice(r.applied?`${r.applied===1?"The suggested swap is":`${r.applied} suggested swaps are`} in the draft${r.skipped?` (${r.skipped} no longer fit this resume)`:""}. Check the preview, then Save.`:"This resume changed since the suggestion was made, so nothing was swapped.");
   },[loaded,query,params]);
   useEffect(()=>{
     if(!ai||aiBusy||!dirty||loadedQuery.current!==query)return;
