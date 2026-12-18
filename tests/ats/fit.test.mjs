@@ -229,10 +229,10 @@ test("degree: a choice of levels asks for the lowest; an alternative to years is
   assert.deepEqual(verdictOf("- PhD and 3+ years of experience.", "Scientist"), ["degree"]);
 });
 
-test("years: a range asks for its low end; an either/or asks for the smaller; a preferred ask is not a requirement", () => {
+test("years: a range asks for its low end (its top is shown, never scored); an either/or asks for the smaller; a preferred ask is not a requirement", () => {
   const years = (body) => fit(`Software Engineer\nRequirements:\n${body}\n- Python experience.\n`).categories.find((c) => c.key === "seniority")?.items[0]?.label;
-  assert.equal(years("- 2-8 years of experience."), "2+ years experience");
-  assert.equal(years("- 3 to 8 years in software testing."), "3+ years experience");
+  assert.equal(years("- 2-8 years of experience."), "2–8 years experience");
+  assert.equal(years("- 3 to 8 years in software testing."), "3–8 years experience");
   assert.equal(years("- 5+ years of experience or 3+ years with a Master's."), "3+ years experience");
   assert.deepEqual(verdictOf("- 2-8 years of experience."), [], "2-8 years is not an 8-year requirement");
   assert.deepEqual(verdictOf("- 8+ years of experience."), ["seniority"]);

@@ -58,6 +58,41 @@ function sectionOf(line) {
   return null;
 }
 
+// Unknown capitalized words count as asked-for skills only after these cues (unchanged); the wider list cue below only
+// decides which listed items are reported as not scored.
+const CUE = /\b(?:experience with|experience in|proficiency in|skills in|knowledge of|familiarity with|tools such as|frameworks such as|using|including)\b/i;
+const LIST_CUE = /\b(?:experience with|experience in|proficiency in|skills in|knowledge of|familiarity with|understanding of|exposure to|tools such as|frameworks such as|using|including)\b/i;
+const spellingCache = new WeakMap();
+function knownSpellings(config) {
+  if (!spellingCache.has(config.skills)) spellingCache.set(config.skills, new Set(Object.entries(config.skills).flatMap(([name, s]) => [name, ...(s.variants || [])]).map((t) => String(t).toLowerCase())));
+  return spellingCache.get(config.skills);
+}
+
+// Listed items on a qualification line that no dictionary skill covers ("APIs, data pipelines, and X"): shown as not
+// scored instead of silently dropped. Only the list after a cue ("familiarity with", "exposure to") is read, and generic
+// tails ("similar frameworks", "software development principles") are left out.
+const GENERIC_ITEM = /^(?:similar|other|related|equivalent|comparable|etc|various|modern|relevant|e\.?g|i\.?e)\b|\b(?:principles|concepts|skills|abilities|mindset|attitude|fundamentals|best practices|frameworks|tools|platforms|technologies|languages)$|\b(?:experience|training|certifications?|licensure|degree|years?)\b|[\d$]|^(?:design|development|testing|transformation|implementation|deployment|maintenance|support|operations|analysis|research|documentation|management)$/i;
+function unscoredItems(line, hits, config) {
+  const cue = LIST_CUE.exec(line);
+  if (!cue) return [];
+  const from = cue.index + cue[0].length;
+  const out = [];
+  const re = /[^,;()]+/g;
+  const tail = line.slice(from).replace(/\s+(?:is|are) (?:a )?plus\b.*$/i, "");
+  for (const m of tail.matchAll(re)) {
+    const at = from + m.index;
+    const item = m[0].replace(/^\s*(?:and|or|and\/or)\s+/i, "").replace(/\s*(?:and|or|and\/or)\s*$/i, "").replace(/[.:]+\s*$/, "").trim();
+    const words = item.split(/\s+/).filter(Boolean);
+    if (!item || !/[a-z]/i.test(item) || words.length > 4 || GENERIC_ITEM.test(item) || knownSpellings(config).has(item.toLowerCase())) continue;
+    if (hits.some((h) => h.at < at + m[0].length && h.at + h.spelling.length > at)) continue;
+    out.push(item);
+  }
+  return out;
+}
+
+// "Entry-level", "new grad", "recent graduates", "early career", "0-2 years": the posting is aimed at people starting out.
+const ENTRY_LEVEL = /\b(?:entry[- ]level|new[- ]grad(?:uate)?s?|recent (?:college |university )?graduates?|early[- ]career|0\s*(?:-|–|—|to)\s*[12]\s*\+?\s*(?:years?|yrs?))\b/i;
+
 function skillHits(text, config) {
   const hits = [];
   for (const [name, cfg] of Object.entries(config.skills)) {
@@ -74,10 +109,13 @@ function skillHits(text, config) {
   const known = hits.sort((a, b) => a.at - b.at || b.spelling.length - a.spelling.length)
     .filter((h, _, a) => !a.some((other) => other !== h && other.at <= h.at && other.at + other.spelling.length >= h.at + h.spelling.length && other.spelling.length > h.spelling.length));
   const stop = new Set(config.scoring.job_match.unknown_skill_stopwords);
-  const cue = /\b(?:experience with|experience in|proficiency in|skills in|knowledge of|familiarity with|tools such as|frameworks such as|using|including)\b/i.exec(text);
+  const cue = CUE.exec(text);
+  // A capitalized word that is already a known spelling ("Large Language Models (LLMs)") is that skill, not a new
+  // unknown one: it never becomes a second requirement for the same skill.
+  const spelled = knownSpellings(config);
   const unknown = cue
     ? [...String(text).matchAll(/\b[A-Z][A-Za-z0-9+#.]{2,}\b/g)]
-    .filter((m) => m.index > cue.index && !stop.has(m[0]) && !known.some((k) => m.index >= k.at && m.index + m[0].length <= k.at + k.spelling.length))
+    .filter((m) => m.index > cue.index && !stop.has(m[0]) && !spelled.has(m[0].toLowerCase()) && !known.some((k) => m.index >= k.at && m.index + m[0].length <= k.at + k.spelling.length))
     .map((m) => ({ name: m[0], at: m.index, spelling: m[0], unknown: true })) : [];
   return [...known, ...unknown].sort((a, b) => a.at - b.at || a.name.localeCompare(b.name));
 }
@@ -103,7 +141,8 @@ export function parseJobDescription(text, config) {
   const first = lines[0]?.text || "";
   const title = /^job title\s*:/i.test(first) ? first.replace(/^job title\s*:\s*/i, "")
     : first.length <= config.scoring.job_match.jd_parser.max_title_chars && !/[.!?]$/.test(first) && !/^(?:we |our |the |description|location|employment type|work arrangement)\b/i.test(first) && !sectionOf(first) ? first : null;
-  const parsed = { title, required: [], preferred: [], responsibilities: [], domains: [], years: null, degree: null, certifications: [], potential_knockouts: [], unparsed: [] };
+  const parsed = { title, required: [], preferred: [], responsibilities: [], domains: [], years: null, degree: null, certifications: [], potential_knockouts: [], unparsed: [], unscored: [], entry_level: null };
+  if (title && ENTRY_LEVEL.test(title)) parsed.entry_level = { source: title };
   let section = "background";
   const seen = new Set();
   const degreeCandidates = [], yearCandidates = [];
@@ -132,7 +171,10 @@ export function parseJobDescription(text, config) {
     if (target && /\b(?:401\(?k\)?|medical,? dental|dental and vision|paid time off|\bPTO\b|parental leave|retirement plan|health insurance|salary range|base salary|compensation range|equity package|employer match)\b/i.test(line)) continue;
     if (target) {
       qualifications.push(line);
-      const groups = extractAlternatives(line, skillHits(line, config));
+      if (!parsed.entry_level && ENTRY_LEVEL.test(line)) parsed.entry_level = { source: line };
+      const hits = skillHits(line, config);
+      const groups = extractAlternatives(line, hits);
+      if (groups.length) for (const item of unscoredItems(line, hits, config)) if (!parsed.unscored.some((u) => u.toLowerCase() === item.toLowerCase())) parsed.unscored.push(item);
       for (const alternatives of groups) {
         const itemKind = target === "required" && alternatives.some((name) => new RegExp(`${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s+preferred`, "i").test(line)) ? "preferred" : target;
         const id = `${itemKind}:${alternatives.join("|")}`;
@@ -154,11 +196,13 @@ export function parseJobDescription(text, config) {
         degreeCandidates.push({ level, source: line, classification: target, equivalent_experience: /equivalent (?:practical |work |relevant |research )?experience/i.test(line) });
       }
       // Years: "2-8 years" asks for 2; "8+ years OR 4+ years with a PhD" asks for the smaller; several different asks on one line: the larger.
-      const asks = [];
+      // A single range also keeps its top ("0-2 years" -> maximum 2): only shown as a heads-up, never scored.
+      const asks = [], ranges = [];
       let rest = line;
-      for (const m of line.matchAll(/\b(\d{1,2})\s*(?:-|–|—|to)\s*(\d{1,2})\s*\+?\s*(?:years?|yrs?)\b/gi)) { asks.push(Number(m[1])); rest = rest.replace(m[0], " "); }
+      for (const m of line.matchAll(/\b(\d{1,2})\s*(?:-|–|—|to)\s*(\d{1,2})\s*\+?\s*(?:years?|yrs?)\b/gi)) { asks.push(Number(m[1])); ranges.push(Number(m[2])); rest = rest.replace(m[0], " "); }
       for (const m of rest.matchAll(YEARS)) asks.push(Number(m[1]));
-      if (asks.length) yearCandidates.push({ minimum: /\bor\b/i.test(line) ? Math.min(...asks) : Math.max(...asks), source: line, classification: target });
+      const maximum = ranges.length === 1 && asks.length === 1 && ranges[0] > asks[0] ? ranges[0] : null;
+      if (asks.length) yearCandidates.push({ minimum: /\bor\b/i.test(line) ? Math.min(...asks) : Math.max(...asks), ...(maximum != null && { maximum }), source: line, classification: target });
       for (const m of line.matchAll(CERT)) parsed.certifications.push({ text: m[0], source: line, classification: target });
     }
     if (section === "responsibilities") {

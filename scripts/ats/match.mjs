@@ -192,7 +192,7 @@ export function scoreJobMatch(resume, jd, config, { asOf = new Date().toISOStrin
 
   if (jd.preferred.length) categories.push(category("preferred_skills", max("preferred_skills"), skillRows(jd.preferred, resume, config)));
   const actualLevel = Math.max(...titles.map((t) => levelFor(t, cfg.seniority)), 0);
-  const yearsRow = { label: wanted == null ? "No years minimum stated" : `${wanted}+ years experience`, classification: wanted == null ? "no requirement stated" : years >= wanted ? "met" : "gap", evidence: `${years} non-overlapping years from parsed positions`, weight: cfg.seniority.years_points, credit: wanted == null ? 1 : Math.min(1, years / wanted) };
+  const yearsRow = { label: wanted == null ? "No years minimum stated" : jd.years?.maximum != null ? `${wanted}–${jd.years.maximum} years experience` : `${wanted}+ years experience`, classification: wanted == null ? "no requirement stated" : years >= wanted ? "met" : "gap", evidence: `${years} non-overlapping years from parsed positions`, weight: cfg.seniority.years_points, credit: wanted == null ? 1 : Math.min(1, years / wanted) };
   const titleRow = { label: "Title level", classification: actualLevel >= wantedLevel ? "met" : "gap", evidence: titles.join("; ") || null, weight: cfg.seniority.title_points, credit: actualLevel >= wantedLevel ? 1 : 0 };
   if (!na("seniority")) categories.push(category("seniority", max("seniority"), wanted == null ? [titleRow] : [yearsRow, titleRow]));
 

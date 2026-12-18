@@ -63,7 +63,8 @@ export function skillEvidence(alternatives, parsed, config) {
       let term = null;
       if (affirmative(record.text, name, config)) [kind, term] = ["exact", name];
       else {
-        const variant = (skill.variants || []).find((v) => affirmative(record.text, v, config));
+        // Evidence-only equivalents (skills.yaml) prove the skill like a variant, without ever being read from a posting.
+        const variant = [...(skill.variants || []), ...(skill.evidence_equivalents || [])].find((v) => affirmative(record.text, v, config));
         if (variant) [kind, term] = ["equivalent", variant];
         else {
           const related = (skill.related || []).find((v) => affirmative(record.text, v, config));
