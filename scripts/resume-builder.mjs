@@ -44,6 +44,7 @@ import { readyBrief, resumeMatchOf, resumeReadyOf } from "./applications-analyti
 import { loadAtsConfig } from "./ats/config.mjs";
 import { loadBank as loadAtsBank } from "./ats/match-cli.mjs";
 import { scoreAndSaveRun } from "./ats/persist.mjs";
+import { swapsFor } from "./swap-store.mjs";
 
 export const OUT_ROOT = process.env.TAILOR_OUT_ROOT?.trim() || path.join(os.homedir(), "Documents", "tailored-resumes");
 const PDF = "Atishay Kasliwal.pdf";
@@ -751,6 +752,58 @@ export async function setResumeEmail(db, { jobUrl, email } = {}) {
   if (draft.problems.length) throw new BuilderError(`Email not changed: ${draft.problems[0]}`);
   await saveDraft(db, { source: base.source, draftId: draft.draftId });
   return { ok: true, email: clean };
+}
+
+// ── Swaps from Matching ("Better fit for this job"): one click makes them and keeps the result ────────────────────
+// Only swaps Matching suggests for this job's resume as it is now (scripts/swap-store.mjs) are made, with the bank's
+// own wording; the result is rendered and checked like a builder Save (one page, the bullet rules) and kept only if it
+// passes. It is saved as an edit, so the resume it replaced stays on disk and Undo (undoJobSwaps) points back at it.
+const SWAP_ID = /^[A-Za-z0-9._:-]{1,80}$/;
+
+/** Make swaps on a job's resume. swaps: [{ role, drop, add, facet }]. Returns { applied, previous, pdfPath }. */
+export async function applyJobSwaps(db, { jobUrl, swaps } = {}) {
+  if (typeof jobUrl !== "string" || !/^https?:\/\//.test(jobUrl)) throw new BuilderError("Open a job first.");
+  const refs = (Array.isArray(swaps) ? swaps : []).slice(0, 4)
+    .map((r) => ({ role: String(r?.role ?? ""), drop: String(r?.drop ?? ""), add: String(r?.add ?? ""), facet: r?.facet == null || r.facet === "" ? null : String(r.facet) }))
+    .filter((r) => SWAP_ID.test(r.role) && SWAP_ID.test(r.drop) && SWAP_ID.test(r.add) && (r.facet === null || SWAP_ID.test(r.facet)));
+  if (!refs.length) throw new BuilderError("No swaps to make.");
+  const { doc } = await jobDoc(db, jobUrl);
+  const previous = doc.resume.pdf_path;
+  const suggested = swapsFor(path.dirname(previous), { jd: (await jdOf(db, jobUrl)) ?? "", title: doc.title ?? "" }) ?? [];
+  const wanted = refs.filter((r) => suggested.some((s) => s.role === r.role && s.drop.ac_id === r.drop && s.add.ac_id === r.add && (s.add.facet ?? null) === r.facet));
+  const stale = "This resume changed since these swaps were suggested, so nothing was changed.";
+  if (!wanted.length) throw new BuilderError(stale);
+  const base = await openResume(db, { jobUrl });
+  const sections = base.sections.map((s) => ({ ...s, bullets: s.bullets.map((b) => ({ ...b })) }));
+  let applied = 0;
+  for (const r of wanted) {
+    const section = sections.find((s) => s.role === r.role);
+    const at = section ? section.bullets.findIndex((b) => b.ac_id === r.drop) : -1;
+    const wording = (base.options[r.role] ?? []).find((o) => o.ac_id === r.add && (o.facet ?? null) === r.facet);
+    if (at < 0 || !wording || sections.some((s) => s.bullets.some((b) => b.ac_id === r.add))) continue;
+    section.bullets[at] = { ac_id: wording.ac_id, facet: wording.facet, text: wording.text };
+    applied++;
+  }
+  if (!applied) throw new BuilderError(stale);
+  const draft = await renderDraft(db, { source: base.source, headerTitle: base.headerTitle, email: base.email, city: base.city, skills: base.skills, sections });
+  if (draft.problems.length) throw new BuilderError(`Nothing was changed: ${draft.problems[0]}`);
+  const { pdfPath } = await saveDraft(db, { source: base.source, draftId: draft.draftId });
+  return { ok: true, applied, previous, pdfPath };
+}
+
+/** Undo swaps: the job's resume points back at `to`, the resume it had before (its generated one or an earlier edit). */
+export async function undoJobSwaps(db, { jobUrl, to } = {}) {
+  if (typeof jobUrl !== "string" || !/^https?:\/\//.test(jobUrl)) throw new BuilderError("Open a job first.");
+  const { doc } = await jobDoc(db, jobUrl);
+  const generated = doc.resume.generated_pdf_path ?? null;
+  const target = path.resolve(String(to ?? ""));
+  const editDir = path.dirname(target);
+  const ok = generated && path.basename(target) === PDF && inOutRoot(target) && fs.existsSync(target)
+    && (target === path.resolve(generated) || (path.dirname(editDir) === path.join(path.dirname(path.resolve(generated)), "edits") && /^\d+$/.test(path.basename(editDir))));
+  if (!ok) throw new BuilderError("That resume can't be put back.");
+  if (target === path.resolve(doc.resume.pdf_path)) return { ok: true, pdfPath: target };
+  await pointJobAt(db, jobUrl, target, target === path.resolve(generated) ? null : generated);
+  return { ok: true, pdfPath: target };
 }
 
 /** A job (or a track's general resume) back to the generated resume. */

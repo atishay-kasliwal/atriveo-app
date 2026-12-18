@@ -69,7 +69,7 @@ import { insights } from "./insights.mjs";
 import { getResumeEmails, changeResumeEmails, syncDefaultEmail, forgetEmailSync } from "./resume-emails.mjs";
 import { loadResumeProfile, saveResumeProfile, PROFILE_DEFAULTS } from "./resume-profile.mjs";
 import { withMongo, closeMongo } from "./mongo-client.mjs";
-import { BuilderError, GENERAL_RESUMES, PASTED_COLLECTION, checkText, deletePasted, freeVerbs, guessPosting, listPasted, loadResume, markResumeApplied, renderDraft, revertResume, saveBullet, saveDraft, setResumeEmail, startPasted } from "./resume-builder.mjs";
+import { BuilderError, GENERAL_RESUMES, PASTED_COLLECTION, checkText, deletePasted, freeVerbs, guessPosting, listPasted, loadResume, markResumeApplied, renderDraft, revertResume, saveBullet, saveDraft, setResumeEmail, startPasted, applyJobSwaps, undoJobSwaps } from "./resume-builder.mjs";
 import { BankPageError, bankView, retireBullet } from "./bank-page.mjs";
 import { OpenSourceError, addPr, approveDraft as approveOssDraft, checkDraft, deletePr, loadOpenSource, savePr, startSync, unapproveDraft } from "./open-source.mjs";
 import { syncOverlay } from "./ac-bank-overlay.mjs";
@@ -1806,7 +1806,7 @@ const server = http.createServer(async (req, res) => {
   // rows without them (Today loads them per page). ?counts=1 is view=counts (consoles loaded before the views).
   // Resume builder (docs/resume-builder.md): GET load ?job=<job_url> | ?app=<application id> | ?track=<track> |
   // ?pasted=<id>; GET pasted (your pasted resumes); GET bank (every bullet, for /bank); POST bank-retire, bank-draft, bank-draft-result, bank-approve; POST render | save | revert | bullet (save one to the bank) |
-  // check (the bullet rules, nothing saved) | guess (company / title / location from a pasted JD) | start (build a
+  // apply-swaps | undo-swaps (Matching's "Better fit for this job") | check (the bullet rules, nothing saved) | guess (company / title / location from a pasted JD) | start (build a
   // resume from a pasted JD) | delete (a pasted resume).
   if (pathname.startsWith("/resume-builder/")) {
     const op = pathname.slice("/resume-builder/".length);
@@ -1874,6 +1874,8 @@ const server = http.createServer(async (req, res) => {
       : op === "start" ? startPasted(db, body)
       : op === "delete" ? deletePasted(db, body.id)
       : op === "set-email" ? setResumeEmail(db, body)
+      : op === "apply-swaps" ? applyJobSwaps(db, body).then((r) => { invalidateMatchingQueue(); return r; })
+      : op === "undo-swaps" ? undoJobSwaps(db, body).then((r) => { invalidateMatchingQueue(); return r; })
       : op === "applied" ? markResumeApplied(db, body).then((r) => { clearNoTextCache(); invalidateMatchingQueue(); return r; })
       : op === "render" ? renderDraft(db, body)
       : op === "save" ? saveDraft(db, body)
@@ -1887,7 +1889,7 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (req.method === "GET" && op === "pasted") { void run({}); return; }
-    if (req.method === "POST" && ["render", "save", "revert", "bullet", "check", "guess", "start", "delete", "ai-match", "ai-answer", "ai-decision", "set-email", "applied", "ai-version", "ai-result", "ai-worker-claim", "ai-worker-complete", "ai-usage"].includes(op)) {
+    if (req.method === "POST" && ["render", "save", "revert", "bullet", "check", "guess", "start", "delete", "ai-match", "ai-answer", "ai-decision", "set-email", "apply-swaps", "undo-swaps", "applied", "ai-version", "ai-result", "ai-worker-claim", "ai-worker-complete", "ai-usage"].includes(op)) {
       let raw = "";
       req.on("data", (c) => { raw += c; if (raw.length > 200_000) req.destroy(); });
       req.on("end", () => { let body; try { body = JSON.parse(raw || "{}"); } catch { return reply(400, { ok: false, error: "Bad JSON" }); } void run(body); });
