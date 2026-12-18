@@ -2310,15 +2310,16 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  // POST /applications/applied-reachout {key, reachedOut: true|false}: your Yes / No on Today's applied table.
+  // POST /applications/applied-reachout {key, reachedOut?, email?, response?, comment?}: what you set on Today's applied table
+  // (email/response null = back to what Gmail shows).
   if (req.method === "POST" && pathname === "/applications/applied-reachout") {
     let raw = "";
-    req.on("data", (c) => { raw += c; if (raw.length > 2_000) req.destroy(); });
+    req.on("data", (c) => { raw += c; if (raw.length > 12_000) req.destroy(); });
     req.on("end", async () => {
       try {
         if (!process.env.MONGO_URI) throw new Error("MONGO_URI not configured");
         const body = JSON.parse(raw || "{}");
-        const data = await withMongo((db) => setAppliedReachout(db, { key: body?.key, reachedOut: body?.reachedOut }), { appName: "AtriveoTailorServer" });
+        const data = await withMongo((db) => setAppliedReachout(db, { key: body?.key, reachedOut: body?.reachedOut, email: body?.email, response: body?.response, comment: body?.comment }), { appName: "AtriveoTailorServer" });
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify(data));
       } catch (e) {
