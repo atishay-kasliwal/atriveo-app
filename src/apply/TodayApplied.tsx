@@ -57,28 +57,28 @@ export default function TodayApplied({ appliedToday }: { appliedToday: number | 
   for (const r of data?.rows ?? []) { const last = days.at(-1); if (last?.[0] === r.day) last[1].push(r); else days.push([r.day, [r]]); }
 
   return (
-    <aside className="td-applied" aria-label="Applications, last 7 days">
-      <header className="td-applied-head">
+    <aside className="tda" aria-label="Applications, last 7 days">
+      <header className="tda-head">
         <h2>Applied <small>last {DAYS} days</small></h2>
         {data && <p><b>{data.total}</b> applied · <b>{data.reachedOut}</b> reached out</p>}
       </header>
-      {error && <p className="td-applied-error" role="alert">{error}</p>}
-      {!data && !error && <p className="td-applied-empty">Loading…</p>}
-      {data && !data.rows.length && <p className="td-applied-empty">Nothing applied in the last {DAYS} days yet.</p>}
+      {error && <p className="tda-error" role="alert">{error}</p>}
+      {!data && !error && <p className="tda-empty">Loading…</p>}
+      {data && !data.rows.length && <p className="tda-empty">Nothing applied in the last {DAYS} days yet.</p>}
       {data && data.rows.length > 0 && (
-        <div className="td-applied-scroll">
+        <div className="tda-scroll">
           <table>
-            <thead><tr><th scope="col">Application</th><th scope="col" title="Did you reach out to someone on LinkedIn about this application?">Reached out on LinkedIn?</th></tr></thead>
+            <colgroup><col className="c-co" /><col className="c-role" /><col className="c-where" /><col className="c-at" /><col className="c-yn" /></colgroup>
+            <thead><tr><th scope="col">Company</th><th scope="col">Role</th><th scope="col">Location</th><th scope="col">Applied</th><th scope="col" title="Did you reach out to someone on LinkedIn about this application?">Reached out on LinkedIn?</th></tr></thead>
             {days.map(([day, rows]) => (
               <tbody key={day}>
-                <tr className="td-applied-day"><th colSpan={2} scope="colgroup">{dayLabel(day)}<span>{rows.length}</span></th></tr>
+                <tr className="tda-day"><th colSpan={5} scope="colgroup">{dayLabel(day)}<span>{rows.length} applied</span></th></tr>
                 {rows.map((r) => (
                   <tr key={r.key} className={r.track ? `tr-${r.track}` : undefined}>
-                    <td>
-                      <span className="td-applied-co">{r.track && <i className="td-dot" aria-hidden="true" title={`${TRACK_LABEL[r.track] || r.track} track`} />}{r.company || "Unknown company"}</span>
-                      {r.postingUrl ? <a className="td-applied-title" href={r.postingUrl} target="_blank" rel="noreferrer" title={r.title}>{r.title}</a> : <span className="td-applied-title" title={r.title}>{r.title}</span>}
-                      <small title={`${r.via}${r.location ? ` · ${r.location}` : ""}`}>{timeOf(r.appliedAt)}{r.location ? ` · ${r.location}` : ""}</small>
-                    </td>
+                    <td><span className="tda-co" title={r.company}>{r.track && <i className="td-dot" aria-hidden="true" title={`${TRACK_LABEL[r.track] || r.track} track`} />}{r.company || "Unknown company"}</span></td>
+                    <td>{r.postingUrl ? <a className="tda-title" href={r.postingUrl} target="_blank" rel="noreferrer" title={r.title}>{r.title}</a> : <span className="tda-title" title={r.title}>{r.title}</span>}</td>
+                    <td className="tda-where" title={r.location || ""}>{r.location || "—"}</td>
+                    <td className="tda-at" title={r.via}>{timeOf(r.appliedAt)}</td>
                     <td>
                       <div className="td-yn" role="radiogroup" aria-label={`Reached out on LinkedIn about ${r.company}?`}>
                         <button type="button" role="radio" aria-checked={r.reachedOut} className={r.reachedOut ? "is-yes" : ""} disabled={saving === r.key} onClick={() => void setReached(r, true)}>Yes</button>
@@ -92,7 +92,7 @@ export default function TodayApplied({ appliedToday }: { appliedToday: number | 
           </table>
         </div>
       )}
-      <Link className="td-applied-all" to="/applied">Everything you applied to →</Link>
+      <Link className="tda-all" to="/applied">Everything you applied to →</Link>
     </aside>
   );
 }

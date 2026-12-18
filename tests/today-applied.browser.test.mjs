@@ -48,20 +48,23 @@ async function open(t, { width = 2000, fail = false } = {}) {
 
 test('Today shows the last 7 days of applications by day, with your own Yes / No for LinkedIn outreach', async t => {
   const { page, errors, writes } = await open(t);
-  await page.waitForSelector('.td-applied table');
-  assert.match(await page.locator('.td-applied-head').innerText(), /3\s*applied · 1\s*reached out/);
-  const days = await page.locator('.td-applied-day th').allInnerTexts();
-  assert.equal(days.length, 2); assert.match(days[0], /^Today · .*2$/); assert.match(days[1], /^Yesterday · .*1$/);
+  await page.waitForSelector('.tda table');
+  assert.match(await page.locator('.tda-head').innerText(), /3\s*applied · 1\s*reached out/);
+  const days = await page.locator('.tda-day th').allInnerTexts();
+  assert.equal(days.length, 2); assert.match(days[0], /^Today · .*2 applied$/); assert.match(days[1], /^Yesterday · .*1 applied$/);
+  assert.deepEqual(await page.locator('.tda thead th').allInnerTexts(), ['Company', 'Role', 'Location', 'Applied', 'Reached out on LinkedIn?']);
+  assert.equal((await page.locator('.td-grid').evaluate(e => getComputedStyle(e).gridTemplateColumns)).split(' ').length, 2, 'two cards across');
+  assert.ok((await page.locator('.tda').boundingBox()).width > 1000, 'the table takes the rest of the width');
   const row = page.locator('tr', { hasText: 'Example Robotics' });
   assert.equal(await row.getByRole('radio', { name: 'No' }).getAttribute('aria-checked'), 'true', 'starts at No');
   assert.equal(await page.locator('tr', { hasText: 'Sample Labs' }).getByRole('radio', { name: 'Yes' }).getAttribute('aria-checked'), 'true');
   await row.getByRole('radio', { name: 'Yes' }).click();
   assert.equal(await row.getByRole('radio', { name: 'Yes' }).getAttribute('aria-checked'), 'true');
-  assert.match(await page.locator('.td-applied-head').innerText(), /2\s*reached out/);
+  assert.match(await page.locator('.tda-head').innerText(), /2\s*reached out/);
   assert.deepEqual(writes.filter(w => w.path.endsWith('applied-reachout')).map(w => JSON.parse(w.body)), [{ key: 'a:app1', reachedOut: true }]);
   assert.deepEqual(writes.filter(w => w.path.includes('/applications/') && !w.path.endsWith('applied-reachout')).map(w => w.path), [], 'no other application is written');
   // The table sits right of the cards and inside the screen (no page scroll).
-  const box = await page.locator('.td-applied').boundingBox(), grid = await page.locator('.td-grid').boundingBox();
+  const box = await page.locator('.tda').boundingBox(), grid = await page.locator('.td-grid').boundingBox();
   assert.ok(box.x >= grid.x + grid.width - 1 && box.x + box.width <= 2000 && box.y + box.height <= 1000, JSON.stringify({ box, grid }));
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   assert.deepEqual(errors, []);
@@ -71,13 +74,13 @@ test('a Yes that could not be saved goes back to No and says so', async t => {
   const { page } = await open(t, { fail: true });
   const row = page.locator('tr', { hasText: 'Example Robotics' });
   await row.getByRole('radio', { name: 'Yes' }).click();
-  await page.waitForSelector('.td-applied-error');
-  assert.match(await page.locator('.td-applied-error').innerText(), /Not saved/);
+  await page.waitForSelector('.tda-error');
+  assert.match(await page.locator('.tda-error').innerText(), /Not saved/);
   assert.equal(await row.getByRole('radio', { name: 'No' }).getAttribute('aria-checked'), 'true');
 });
 
 test('a narrow window keeps all card columns and leaves the table out', async t => {
   const { page } = await open(t, { width: 1100 });
   await page.waitForSelector('.td-grid');
-  assert.equal(await page.locator('.td-applied').count(), 0);
+  assert.equal(await page.locator('.tda').count(), 0);
 });
