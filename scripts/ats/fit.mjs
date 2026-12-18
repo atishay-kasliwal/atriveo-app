@@ -2,7 +2,7 @@
 // for Fit, and its signature takes no resume: a tailored resume, its headline or its bullets cannot reach the score.
 import { loadAtsConfig, loadCandidate, withHash, sha256, canonicalJson } from "./config.mjs";
 import { parseJobDescription, normalizeJobDescription } from "./jd-parse.mjs";
-import { scoreJobMatch, familyFor } from "./match.mjs";
+import { scoreJobMatch, familyFor, levelFor } from "./match.mjs";
 import { keywordCoverage } from "./evidence.mjs";
 import { evaluateKnockouts } from "./knockouts.mjs";
 import { buildMaster } from "./master.mjs";
@@ -19,8 +19,9 @@ function context(overrides = {}) {
   return { ...defaults, ...overrides };
 }
 /** What a saved Fit was computed with: when either changes, a saved Fit is stale and is recomputed. */
-// Bump when the stored shape or extraction semantics change (5: evidence validity, coverage-aware confidence and requirement-only scoring).
-export const fitIdentity = () => { const c = context(); return { config_hash: c.config.hash, master_hash: c.masterHash, candidate_hash: sha256(canonicalJson(c.candidate)).slice(0, 16), shape: 5 }; };
+// Bump when the stored shape or extraction semantics change (5: evidence validity, coverage-aware confidence and requirement-only scoring;
+// 6: one requirement per skill spelling, items listed but not scored, over-the-band heads-up).
+export const fitIdentity = () => { const c = context(); return { config_hash: c.config.hash, master_hash: c.masterHash, candidate_hash: sha256(canonicalJson(c.candidate)).slice(0, 16), shape: 6 }; };
 export const resetFitContext = () => { defaults = undefined; };
 
 function confidenceOf(match, cfg, { blank, unrecognized = [] }) {
@@ -46,6 +47,21 @@ function knownSkill(requirement, config) {
   return requirement.alternatives.some((a) => known.has(String(a).toLowerCase()));
 }
 
+// Over the band: the posting is aimed lower than your experience ("0-2 years", "entry level") while your positions add up
+// to more, or include a senior title. A heads-up for your judgment only: it never changes Fit or blocks a job.
+function overBand(jd, years, master, config) {
+  const seniority = config.scoring.job_match.seniority;
+  const maximum = jd.years?.maximum ?? null;
+  const senior = master.experience.map((e) => e.title).filter(Boolean).find((t) => levelFor(t, seniority) >= seniority.levels.senior) || null;
+  const entryYears = config.scoring.fit.over_band?.entry_level_years ?? 2;
+  const overYears = maximum != null && years > maximum + (config.scoring.fit.over_band?.range_slack_years ?? 1);
+  const overEntry = Boolean(jd.entry_level) && (years > entryYears || Boolean(senior));
+  if (!overYears && !overEntry) return [];
+  const ask = maximum != null ? `${jd.years.minimum}–${maximum} years${jd.entry_level ? ", entry level" : ""}` : "an entry-level candidate";
+  return [{ type: "over_band", ask, years, senior_title: senior, source: jd.years?.maximum != null ? jd.years.source : jd.entry_level.source,
+    reason: `Over the band: the posting asks for ${ask}; your positions add up to ${years} years${senior ? ` and include ${senior}` : ""}. Fit is not lowered.` }];
+}
+
 export function scoreFit(jdText, { title = null, asOf = new Date().toISOString().slice(0, 10), ...overrides } = {}) {
   const { config, candidate, master, masterHash } = context(overrides);
   // Every job gets a Fit. When the posting says little, the number rests on less and Confidence says so.
@@ -61,6 +77,7 @@ export function scoreFit(jdText, { title = null, asOf = new Date().toISOString()
   const ledger = match.skill_ledger;
   const labels = new Set(ledger.skills.flatMap((s) => [s.label, ...s.alternatives].map((x) => x.toLowerCase())));
   const mentioned = keywordCoverage(String(jdText || ""), "", config).map((k) => k.name).filter((n) => !labels.has(n.toLowerCase()));
+  const unscored = (jd.unscored || []).filter((t) => !labels.has(t.toLowerCase()) && !unrecognized.some((u) => u.toLowerCase() === t.toLowerCase()));
   // Nothing in the posting points at a role family your bank supports and no skill matched: the number rests on soft
   // categories only. Shown as a tag; Fit itself is unchanged.
   const family = familyFor(jd.title, config.scoring.job_match.role);
@@ -68,7 +85,8 @@ export function scoreFit(jdText, { title = null, asOf = new Date().toISOString()
   return {
     kind: "fit", outside_roles: outsideRoles, score: match.score, config_hash: config.hash, master_hash: masterHash, as_of: asOf,
     confidence: confidenceOf(match, config.scoring.fit.confidence, { blank, unrecognized }),
-    ledger: { ...ledger, mentioned, unrecognized, unparsed: jd.unparsed },
+    ledger: { ...ledger, mentioned, unrecognized, unscored, unparsed: jd.unparsed },
+    heads_up: overBand(jd, match.years_experience, master, config),
     knockouts: evaluateKnockouts({ jd, jdText, ledger, years: match.years_experience, candidate, master, config }),
     categories: match.categories, not_applicable: match.not_applicable, unknown_requirements: match.unknown_requirements,
     accounting: match.accounting, recommendations: match.recommendations, coverage: match.coverage,

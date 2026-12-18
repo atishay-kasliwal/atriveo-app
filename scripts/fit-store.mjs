@@ -10,9 +10,10 @@ export function compactFit(result, { jdChars = null } = {}) {
     score: result.score, coverage: result.coverage, confidence: result.confidence.level, confidence_reasons: result.confidence.reasons, applicable_weight: result.confidence.applicable_weight,
     outside_roles: Boolean(result.outside_roles),
     knockouts: { verdict: result.knockouts.verdict, items: result.knockouts.items },
+    heads_up: (result.heads_up || []).map((h) => ({ type: h.type, reason: h.reason })),
     ledger: {
       required: l.required, preferred: l.preferred, total: l.total, matched: l.matched, partial: l.partial, missing: l.missing,
-      mentioned: l.mentioned, unrecognized: l.unrecognized, unparsed: l.unparsed,
+      mentioned: l.mentioned, unrecognized: l.unrecognized, unscored: l.unscored || [], unparsed: l.unparsed,
       // `evidence` is the bank bullet (or tools line) that proves a matched skill: Resume Ready uses it to say what to add.
       skills: l.skills.map((s) => ({ label: s.label, alternatives: s.alternatives, class: s.class, status: s.status, source: s.source ?? null,
         ...(s.evidence ? { evidence: { entry: s.evidence_entry ?? null, text: s.evidence, tier: s.evidence_tier ?? null } } : {}) })),

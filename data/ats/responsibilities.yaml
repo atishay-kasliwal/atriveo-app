@@ -1,5 +1,5 @@
 api_development: { label: API development, terms: [api, rest, graphql, grpc, fastapi], evidence: [api, rest, graphql, grpc, fastapi] }
-data_pipelines: { label: Data pipelines, terms: [data pipeline, etl, data engineering, airflow], evidence: [data pipeline, etl, airflow, ingestion] }
+data_pipelines: { label: Data pipelines, terms: [data pipeline, data pipelines, etl, data engineering, airflow], evidence: [data pipeline, pipeline, etl, airflow, ingestion] }
 distributed_systems: { label: Distributed systems, terms: [distributed system, microservice, scale, scalable], evidence: [distributed system, microservice, scale, scalable] }
 machine_learning: { label: Machine learning, terms: [machine learning, model training, predictive model], evidence: [machine learning, model, training] }
 llm_applications: { label: LLM applications, terms: [llm, generative ai, agent workflow, agent orchestration], evidence: [llm, generative ai, agent, rag] }
@@ -15,3 +15,5 @@ software_lifecycle: { label: Software lifecycle, terms: [full development lifecy
 code_quality: { label: Code quality, terms: [maintainable, code review, codebase, quality mindset], evidence: [unit test, integration test, automated test, code review, pull request, test coverage, maintainable code, refactor] }
 documentation: { label: Documentation, terms: [document your work, documentation], evidence: [document, documentation] }
 customer_support: { label: Customer support, terms: [customer support, customer feedback], evidence: [customer, support, user] }
+process_automation: { label: Process automation, terms: [process automation, workflow automation, robotic process automation, rpa, intelligent automation, automation solutions, automate business processes], evidence: [automat, workflow] }
+system_integration: { label: System integration, terms: [enterprise applications, enterprise systems, system integration, systems integration, existing business systems, integrate ai solutions], evidence: [integrat, erp, enterprise] }

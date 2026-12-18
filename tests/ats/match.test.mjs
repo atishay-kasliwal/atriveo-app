@@ -118,7 +118,10 @@ test("evidence credit order and equivalent vs related are explicit", () => {
   const project = skillEvidence(["Go"], resume, config);
   const skillsOnly = skillEvidence(["TypeScript"], resume, config);
   const equivalent = skillEvidence(["PostgreSQL"], parseResume(CLEAN_LAYOUT.replaceAll("PostgreSQL", "Postgres"), config.sections), config);
-  const related = skillEvidence(["Generative AI"], parseResume(CLEAN_LAYOUT.replace("Built Python", "Built LLM Python"), config.sections), config);
+  const related = skillEvidence(["RAG"], parseResume(CLEAN_LAYOUT.replace("Built Python", "Built retrieval Python"), config.sections), config);
+  // An LLM bullet proves Generative AI in full (skills.yaml evidence_equivalents, Dec 18, 2026).
+  const genai = skillEvidence(["Generative AI"], parseResume(CLEAN_LAYOUT.replace("Built Python", "Built LLM Python"), config.sections), config);
+  assert.equal(genai.kind, "equivalent");
   assert.equal(measured.credit, 1);
   assert.equal(project.credit, .75);
   assert.equal(skillsOnly.credit, .5);

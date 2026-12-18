@@ -1,5 +1,7 @@
 # Independent JD vocabulary. This includes skills the resume bank may not contain.
 # variants are equivalent spellings; related terms earn partial credit only.
+# evidence_equivalents: resume wording that proves the skill as fully as a variant would, but that never makes the
+# skill a requirement when a posting uses it (an LLM bullet proves Generative AI; a posting saying "LLM" asks for LLM).
 Python: { variants: [python 3], related: [] }
 Java: { variants: [], related: [] }
 HTML: { variants: [HTML5], related: [] }
@@ -45,8 +47,13 @@ gRPC: { variants: [], related: [api] }
 Microservices: { variants: [microservice], related: [distributed systems] }
 Distributed systems: { variants: [distributed computing], related: [microservices] }
 LLM: { variants: [LLMs, large language models, large language model], related: [generative ai] }
-Generative AI: { variants: [genai, gen ai], related: [llm] }
+Generative AI: { variants: [genai, gen ai], related: [], evidence_equivalents: [LLM, LLMs, large language model, large language models] }
 RAG: { variants: [retrieval augmented generation], related: [retrieval] }
+scikit-learn: { variants: [sklearn, scikit learn], related: [] }
+AI Agents: { variants: [AI agent, AI agents, agentic AI, agentic, multi-agent, multi-agent systems, intelligent agents, intelligent agent, LLM agents, autonomous agents, agent systems, agentic workflows], related: [agent orchestration], evidence_equivalents: [agent, agents] }
+Workflow Automation: { variants: [process automation, business process automation, intelligent process automation, intelligent automation], related: [automation, automated, automating, automate] }
+RPA: { variants: [robotic process automation, UiPath, Power Automate, Automation Anywhere, Blue Prism], related: [] }
+Data Pipelines: { variants: [data pipeline, ETL pipeline, ETL pipelines], related: [ETL, streaming], evidence_equivalents: [pipeline, pipelines] }
 LangChain: { variants: [], related: [llm] }
 LlamaIndex: { variants: [], related: [rag] }
 LangGraph: { variants: [], related: [agent orchestration] }
