@@ -93,3 +93,14 @@ test('several roles can be chosen at once; none means every role; unknown ids ma
  const f=matchingFacets(docs,{period:'today',now,role:'software-engineer,ai-engineer'});
  assert.equal(f.roles['software-engineer'],2);assert.equal(f.roles['data-science'],1,'each role is counted as if it were the only choice');assert.equal(f.roles[''],5);
 });
+
+import {optInLast} from '../scripts/job-matching.mjs';
+test('Data analyst jobs are opt-in: with no role chosen they come after every other job; choosing a role keeps the order',()=>{
+ const jobs=[{job_url:'da1',track:'data-analytics'},{job_url:'swe',track:'software-engineer'},{job_url:'da2',track:'data-analytics'},{job_url:'ai',track:'ai-engineer'},{job_url:'none',track:null}];
+ const urls=(role)=>optInLast(jobs,role).map(d=>d.job_url).join(',');
+ assert.equal(urls(''),'swe,ai,none,da1,da2');
+ assert.equal(urls(' , '),'swe,ai,none,da1,da2','blank parts are no choice');
+ assert.equal(urls([]),'swe,ai,none,da1,da2');
+ assert.equal(urls('data-analytics'),'da1,swe,da2,ai,none');
+ assert.equal(urls(['software-engineer']),'da1,swe,da2,ai,none');
+});

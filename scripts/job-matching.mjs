@@ -122,6 +122,17 @@ export function rankForMatching(docs, later = new Map(), sort = 'fit') {
   });
 }
 
+/**
+ * Data analyst jobs are opt-in: with no role chosen they wait behind every other job (each group keeps its order), so they
+ * come up only once the rest are done. Choosing Data analyst in Role shows them like any other role.
+ */
+export const OPT_IN_TRACK = 'data-analytics';
+export function optInLast(jobs, role = '') {
+  const chosen = (Array.isArray(role) ? role : String(role || '').split(',')).map((r) => String(r).trim()).filter(Boolean);
+  if (chosen.length) return jobs;
+  return [...jobs.filter((d) => d.track !== OPT_IN_TRACK), ...jobs.filter((d) => d.track === OPT_IN_TRACK)];
+}
+
 let base = null;
 /** Forget the cached jobs and decisions (after a decision, or when new Fits were saved). */
 export function invalidateMatchingQueue() { base = null; }
@@ -211,10 +222,10 @@ async function answerQueue(db, { limit = 8, offset = 0, now = new Date(), compan
   // US-wide come first, each group keeping its order. Near me (nearOnly) leaves out the rest; nearCount is the starred ones.
   const near = place ? new Map(inCompany.map(d=>[d.job_url,placeRank(decode(d.location||''),place)])) : null;
   const nearCount = near ? inCompany.filter(d=>near.get(d.job_url)>0).length : 0;
-  const scoped = !near ? inCompany : (nearOnly ? inCompany.filter(d=>near.get(d.job_url)>0) : inCompany.slice()).sort((a,b)=>near.get(b.job_url)-near.get(a.job_url));
+  const scoped = optInLast(!near ? inCompany : (nearOnly ? inCompany.filter(d=>near.get(d.job_url)>0) : inCompany.slice()).sort((a,b)=>near.get(b.job_url)-near.get(a.job_url)), role);
   const ranked = scoped.filter(d=>!excluded.has(queueKey(d.job_url)));
   if (jobUrl) { const i=ranked.findIndex(d=>d.job_url===jobUrl); if(i>0)ranked.unshift(...ranked.splice(i,1)); }
-  else if (random && ranked.length > 1) ranked.unshift(...ranked.splice(Math.floor(Math.random() * ranked.length), 1));
+  else if (random && ranked.length > 1) { const pool = optInLast(ranked, role).findIndex((d) => d.track === OPT_IN_TRACK); ranked.unshift(...ranked.splice(Math.floor(Math.random() * (pool > 0 ? pool : ranked.length)), 1)); }
   const stats = { appliedToday: confirmedApplicationCount(confirmed,swipes,{now,timeZone}), applied: confirmedApplicationCount(confirmed,swipes), opened: 0, skipped: 0, saved: 0, remaining: allRanked.length };
   const known = new Set(docs.map(d=>d.job_url));
   for(const swipe of swipes) if(known.has(swipe.job_url)&&swipe.source==='job-matching'){if(swipe.direction==='right')stats.opened++;else if(swipe.direction==='left')stats.skipped++;else if(swipe.direction==='later')stats.saved++;}
