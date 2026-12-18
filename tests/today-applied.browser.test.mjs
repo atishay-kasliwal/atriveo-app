@@ -12,9 +12,9 @@ const ny = (t) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York
 const now = Date.now(), today = ny(now), yesterday = ny(now - 86400000);
 // Invented companies and roles only.
 const rows = [
-  { key: 'a:app1', day: today, appliedAt: new Date(now - 3600000).toISOString(), company: 'Example Robotics', title: 'Forward Deployed Engineer', location: 'New York, NY', track: 'forward-deployed', postingUrl: 'https://jobs.example.test/1', via: 'Apply with Atriveo', reachedOut: false },
-  { key: 'j:0123456789ab', day: today, appliedAt: new Date(now - 7200000).toISOString(), company: 'Sample Labs', title: 'Software Engineer, New Grad', location: 'Remote', track: 'software-engineer', postingUrl: null, via: 'You marked it applied', reachedOut: true },
-  { key: 'a:app2', day: yesterday, appliedAt: new Date(now - 86400000).toISOString(), company: 'Demo Data Co', title: 'Data Scientist I', location: null, track: 'data-science', postingUrl: null, via: 'Atriveo engine', reachedOut: false },
+  { key: 'a:app1', day: today, appliedAt: new Date(now - 3600000).toISOString(), company: 'Example Robotics', title: 'Forward Deployed Engineer', location: 'New York, NY', track: 'forward-deployed', postingUrl: 'https://jobs.example.test/1', via: 'Apply with Atriveo', reachedOut: false, email: { yes: true, auto: true, at: new Date(now - 1800000).toISOString() }, response: { yes: false, auto: false, at: null, kind: null }, followUp: ny(now + 7 * 86400000), resume: { path: '/x/Example Robotics.pdf', sha256: 'a'.repeat(64) }, comment: '' },
+  { key: 'j:0123456789ab', day: today, appliedAt: new Date(now - 7200000).toISOString(), company: 'Sample Labs', title: 'Software Engineer, New Grad', location: 'Remote', track: 'software-engineer', postingUrl: null, via: 'You marked it applied', reachedOut: true, email: { yes: false, auto: false, at: null }, response: { yes: true, auto: true, at: new Date(now - 600000).toISOString(), kind: 'interview' }, followUp: null, resume: null, comment: 'Recruiter said next week' },
+  { key: 'a:app2', day: yesterday, appliedAt: new Date(now - 86400000).toISOString(), company: 'Demo Data Co', title: 'Data Scientist I', location: null, track: 'data-science', postingUrl: null, via: 'Atriveo engine', reachedOut: false, email: { yes: false, auto: false, at: null }, response: { yes: false, auto: false, at: null }, followUp: today, resume: { path: '/x/ds.pdf', sha256: null }, comment: '' },
 ];
 
 async function open(t, { width = 2000, fail = false } = {}) {
@@ -48,20 +48,41 @@ async function open(t, { width = 2000, fail = false } = {}) {
 
 test('Today shows the last 7 days of applications by day, with your own Yes / No for LinkedIn outreach', async t => {
   const { page, errors, writes } = await open(t);
-  await page.waitForSelector('.td-applied table');
-  assert.match(await page.locator('.td-applied-head').innerText(), /3\s*applied · 1\s*reached out/);
-  const days = await page.locator('.td-applied-day th').allInnerTexts();
-  assert.equal(days.length, 2); assert.match(days[0], /^Today · .*2$/); assert.match(days[1], /^Yesterday · .*1$/);
-  const row = page.locator('tr', { hasText: 'Example Robotics' });
+  await page.waitForSelector('.tda table');
+  assert.match(await page.locator('.tda-head').innerText(), /3\s*applied · 1\s*reached out on LinkedIn · 1\s*responses/);
+  const days = await page.locator('.tda-day th').allInnerTexts();
+  assert.equal(days.length, 2); assert.match(days[0], /^Today · .*2 applied$/); assert.match(days[1], /^Yesterday · .*1 applied$/);
+  assert.deepEqual(await page.locator('.tda thead th').allInnerTexts(), ['Company', 'Role', 'Applied', 'LinkedIn outreach', 'Email outreach', 'Response', 'Follow up', 'Résumé', 'Comment']);
+  // Gmail-filled answers carry the Gmail mark; the follow-up shows its day; the resume links to its PDF.
+  const robot = page.locator('tr', { hasText: 'Example Robotics' }).first();
+  assert.equal(await robot.getByRole('radiogroup', { name: /Email outreach/ }).getAttribute('class'), 'td-yn is-auto');
+  assert.equal(await robot.getByRole('radiogroup', { name: /Email outreach/ }).getByRole('radio', { name: 'Yes' }).getAttribute('aria-checked'), 'true');
+  assert.match(await robot.locator('.tda-resume').getAttribute('href'), /resume-file\?sha=a{64}&kind=pdf$/);
+  assert.equal(await page.locator('tr', { hasText: 'Demo Data Co' }).locator('.tda-follow').innerText(), 'Today');
+  assert.equal(await page.locator('tr', { hasText: 'Sample Labs' }).locator('.tda-follow').innerText(), '—', 'no follow-up after a response');
+  assert.equal(await page.locator('tr', { hasText: 'Sample Labs' }).locator('.tda-note').innerText(), 'Recruiter said next week');
+  assert.equal((await page.locator('.td-grid').evaluate(e => getComputedStyle(e).gridTemplateColumns)).split(' ').length, 2, 'two cards across');
+  assert.ok((await page.locator('.tda').boundingBox()).width > 1000, 'the table takes the rest of the width');
+  const row = page.locator('tr', { hasText: 'Example Robotics' }).first().getByRole('radiogroup', { name: /LinkedIn outreach/ });
   assert.equal(await row.getByRole('radio', { name: 'No' }).getAttribute('aria-checked'), 'true', 'starts at No');
-  assert.equal(await page.locator('tr', { hasText: 'Sample Labs' }).getByRole('radio', { name: 'Yes' }).getAttribute('aria-checked'), 'true');
+  assert.equal(await page.locator('tr', { hasText: 'Sample Labs' }).getByRole('radiogroup', { name: /LinkedIn outreach/ }).getByRole('radio', { name: 'Yes' }).getAttribute('aria-checked'), 'true');
   await row.getByRole('radio', { name: 'Yes' }).click();
   assert.equal(await row.getByRole('radio', { name: 'Yes' }).getAttribute('aria-checked'), 'true');
-  assert.match(await page.locator('.td-applied-head').innerText(), /2\s*reached out/);
+  assert.match(await page.locator('.tda-head').innerText(), /2\s*reached out/);
   assert.deepEqual(writes.filter(w => w.path.endsWith('applied-reachout')).map(w => JSON.parse(w.body)), [{ key: 'a:app1', reachedOut: true }]);
   assert.deepEqual(writes.filter(w => w.path.includes('/applications/') && !w.path.endsWith('applied-reachout')).map(w => w.path), [], 'no other application is written');
+  // A comment opens under the row and saves with Save.
+  await page.locator('tr', { hasText: 'Demo Data Co' }).locator('.tda-note').click();
+  await page.locator('.tda-comment textarea').fill('Ask Sam for a referral');
+  await page.locator('.tda-comment').getByRole('button', { name: 'Save' }).click();
+  await page.waitForSelector('.tda-comment', { state: 'detached' });
+  assert.equal(await page.locator('tr', { hasText: 'Demo Data Co' }).locator('.tda-note').innerText(), 'Ask Sam for a referral');
+  assert.deepEqual(JSON.parse(writes.filter(w => w.path.endsWith('applied-reachout')).at(-1).body), { key: 'a:app2', comment: 'Ask Sam for a referral' });
+  // Your click on a Gmail answer replaces it.
+  await page.locator('tr', { hasText: 'Example Robotics' }).first().getByRole('radiogroup', { name: /Email outreach/ }).getByRole('radio', { name: 'No' }).click();
+  assert.deepEqual(JSON.parse(writes.filter(w => w.path.endsWith('applied-reachout')).at(-1).body), { key: 'a:app1', email: false });
   // The table sits right of the cards and inside the screen (no page scroll).
-  const box = await page.locator('.td-applied').boundingBox(), grid = await page.locator('.td-grid').boundingBox();
+  const box = await page.locator('.tda').boundingBox(), grid = await page.locator('.td-grid').boundingBox();
   assert.ok(box.x >= grid.x + grid.width - 1 && box.x + box.width <= 2000 && box.y + box.height <= 1000, JSON.stringify({ box, grid }));
   if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   assert.deepEqual(errors, []);
@@ -69,15 +90,15 @@ test('Today shows the last 7 days of applications by day, with your own Yes / No
 
 test('a Yes that could not be saved goes back to No and says so', async t => {
   const { page } = await open(t, { fail: true });
-  const row = page.locator('tr', { hasText: 'Example Robotics' });
+  const row = page.locator('tr', { hasText: 'Example Robotics' }).first().getByRole('radiogroup', { name: /LinkedIn outreach/ });
   await row.getByRole('radio', { name: 'Yes' }).click();
-  await page.waitForSelector('.td-applied-error');
-  assert.match(await page.locator('.td-applied-error').innerText(), /Not saved/);
+  await page.waitForSelector('.tda-error');
+  assert.match(await page.locator('.tda-error').innerText(), /Not saved/);
   assert.equal(await row.getByRole('radio', { name: 'No' }).getAttribute('aria-checked'), 'true');
 });
 
 test('a narrow window keeps all card columns and leaves the table out', async t => {
   const { page } = await open(t, { width: 1100 });
   await page.waitForSelector('.td-grid');
-  assert.equal(await page.locator('.td-applied').count(), 0);
+  assert.equal(await page.locator('.tda').count(), 0);
 });

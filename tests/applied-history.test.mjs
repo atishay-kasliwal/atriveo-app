@@ -68,3 +68,39 @@ test('Today applied table: the last days by New York day, newest first, Reached 
  await assert.rejects(()=>setAppliedReachout(db,{key:'a:app1',reachedOut:'yes'}),/true or false/);
  await assert.rejects(()=>setAppliedReachout(db,{key:'bad key',reachedOut:true}),/key is required/);
 });
+
+test('Gmail facts: an Outreach or Network email after applying is Email outreach; employer mail or an Outreach reply is a response',async()=>{
+ const {gmailFacts,followUpDay}=await import('../scripts/applied-history.mjs');
+ const rows=[{key:'a:1',appId:'1',jobUrl:'https://jobs.example.test/1',postingUrl:null,company:'Example Robotics',appliedAt:'2026-12-10T15:00:00Z',mail:[]},
+  {key:'a:2',appId:'2',jobUrl:null,postingUrl:null,company:'Sample Labs, Inc.',appliedAt:'2026-12-10T15:00:00Z',mail:[{at:'2026-12-12T10:00:00.000Z',kind:'interview'}]},
+  {key:'a:3',appId:'3',jobUrl:null,postingUrl:null,company:'Old Co',appliedAt:'2026-12-10T15:00:00Z',mail:[]}];
+ const g=gmailFacts(rows,{outreach:[{applicationId:'1',sent:{at:'2026-12-11T09:00:00Z'},reply:{at:'2026-12-13T09:00:00Z'}},{companyKey:'oldco',sent:{at:'2026-11-01T09:00:00Z'}}],
+  mails:[{personId:'p1',state:'sent',at:'2026-12-11T12:00:00Z'},{personId:'p2',state:'failed',at:'2026-12-11T12:00:00Z',referral:{company:'Old Co'}}],people:[{_id:'p1',company:'Sample Labs'}]});
+ assert.deepEqual(g.get('a:1'),{sentAt:'2026-12-11T09:00:00Z',replyAt:'2026-12-13T09:00:00Z',replyKind:'reply'});
+ assert.deepEqual(g.get('a:2'),{sentAt:'2026-12-11T12:00:00Z',replyAt:'2026-12-12T10:00:00.000Z',replyKind:'interview'},'a Network email to someone at the company');
+ assert.deepEqual(g.get('a:3'),{sentAt:null,replyAt:null,replyKind:null},'mail before applying and a failed send do not count');
+ assert.equal(followUpDay({appliedAt:'2026-12-10T15:00:00Z'}),'2026-12-17');
+ assert.equal(followUpDay({appliedAt:'2026-12-10T15:00:00Z',linkedinAt:'2026-12-12T15:00:00Z'}),'2026-12-19','the latest step moves it');
+ assert.equal(followUpDay({appliedAt:'2026-12-10T15:00:00Z',replied:true}),null);
+});
+
+test('the table: everything starts at No; your Email / Response override Gmail and null gives it back; comments are kept',async()=>{
+ const {appliedRecent,setAppliedReachout}=await import('../scripts/applied-history.mjs');
+ const reach=[];
+ const data={applications,job_swipes:swipes,inbox_events:events,jobs,applied_outcomes:[],applied_reachout:reach,outreach:[],network_mail_log:[]};
+ const db={collection:n=>({find:()=>({toArray:async()=>data[n].map(x=>({...x}))}),updateOne:async(f,u)=>{const i=reach.findIndex(m=>m.key===f.key);const doc={...(i>=0?reach[i]:{}),...u.$set};for(const k of Object.keys(u.$unset||{}))delete doc[k];if(i>=0)reach[i]=doc;else reach.push(doc);}})};
+ const now=Date.parse('2026-10-26T03:00:00Z');
+ let [ibm,dbx]=(await appliedRecent(db,{now})).rows;
+ assert.equal(ibm.reachedOut,false);assert.deepEqual(ibm.email,{yes:false,auto:false,at:null});
+ assert.equal(ibm.response.yes,true,'IBM sent an interview email');assert.equal(ibm.response.auto,true);assert.equal(ibm.response.kind,'interview');
+ assert.equal(ibm.followUp,null,'no follow-up once they replied');assert.equal(dbx.comment,'');
+ assert.deepEqual(ibm.resume,{path:'/x/resume.pdf',sha256:null});
+ await setAppliedReachout(db,{key:ibm.key,response:false,email:true,comment:'  Talked to the recruiter\r\nat the fair  '});
+ [ibm]=(await appliedRecent(db,{now})).rows;
+ assert.deepEqual([ibm.response.yes,ibm.response.auto,ibm.email.yes,ibm.email.auto,ibm.comment],[false,false,true,false,'Talked to the recruiter\nat the fair']);
+ assert.ok(ibm.followUp,'not replied any more, so a follow-up day');
+ await setAppliedReachout(db,{key:ibm.key,response:null});
+ [ibm]=(await appliedRecent(db,{now})).rows;assert.equal(ibm.response.yes,true,'back to what Gmail shows');assert.equal(ibm.comment,'Talked to the recruiter\nat the fair');
+ await assert.rejects(()=>setAppliedReachout(db,{key:ibm.key,email:'yes'}),/true, false or null/);
+ await assert.rejects(()=>setAppliedReachout(db,{key:ibm.key}),/Nothing to change/);
+});

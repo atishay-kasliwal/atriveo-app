@@ -95,10 +95,11 @@ export default function TodayPage({ header }: { header?: React.ReactNode }) {
   const linkedin = useLinkedinQueue(300_000);
   const detail = useCardDetails();
   const layout = useLayout();
-  const { mobile, rows } = layout;
-  // A wide screen gives one card column to the applied table on the right (five cards across become four).
+  const { mobile } = layout;
+  // A wide screen shows two cards and gives the rest of the width to the applied table on the right.
   const showApplied = !mobile && layout.columns >= 4;
-  const columns = showApplied ? layout.columns - 1 : layout.columns;
+  const columns = showApplied ? 2 : layout.columns;
+  const rows = showApplied ? 1 : layout.rows;
   const perPage = columns * rows;
   const [queueRunning, setQueueRunning] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -501,7 +502,7 @@ export default function TodayPage({ header }: { header?: React.ReactNode }) {
       <LoopsDoNow />
       {(queue.error || ready.error) && <p className="ar-error" role="alert">{queue.error || ready.error}</p>}
       <div className={showApplied ? "td-split" : "td-split is-solo"}>
-      <main className="td-grid" style={mobile ? undefined : { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(min-content, 1fr))` }}>
+      <main className="td-grid" style={mobile ? undefined : { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gridTemplateRows: showApplied ? "min-content" : `repeat(${rows}, minmax(min-content, 1fr))` }}>
         {loading && <div className="td-empty">Loading your applications…</div>}
         {!loading && !items.length && everything.length > 0 && <div className="td-empty"><strong>{words.length && !found.length ? `No company or role matches “${query.trim()}”.` : nearOnly ? "Nothing near you for this filter." : "Nothing here for this filter."}</strong>{words.length > 0 && !found.length && <span>Skipped companies stay hidden; jobs you already applied to or discarded aren't on Today.</span>}{nearOnly && !(words.length && !found.length) && <span>Near me counts {[place.here, ...place.states.filter((x) => x !== place.here)].filter(Boolean).join(", ") || "no states"}{place.remote ? " and remote / US-wide jobs" : ""}. Change it in <Link to="/settings">Settings → Where I am</Link>.</span>}<button type="button" className="apps-link" onClick={() => pick({ track: "all", kind: "all", query: "", near: false })}>Show everything</button></div>}
         {!loading && !everything.length && <div className="td-empty"><strong>Nothing is waiting for you.</strong><span>New applications show up here once their questions are collected.</span><Link className="apps-btn" to="/staffing">Find more jobs</Link></div>}
