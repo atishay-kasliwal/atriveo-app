@@ -8,7 +8,7 @@ import { claimInference, completeInference, queueInference } from './resume-ai-q
 import { analyzeResume, recordAiDecision, resumeAiVersion, enqueueResumeAi, resumeAiResult } from './resume-ai.mjs';
 import { enqueueAnswer } from './application-answer.mjs';
 import { widgetProgress } from './widget-progress.mjs';
-import { appliedHistory, setAppliedOutcome } from './applied-history.mjs';
+import { appliedHistory, appliedRecent, setAppliedOutcome, setAppliedReachout } from './applied-history.mjs';
 import { appliedSummary } from './applied-core.mjs';
 /**
  * Atriveo local tailor sidecar.
@@ -2290,6 +2290,42 @@ const server = http.createServer(async (req, res) => {
         res.end(JSON.stringify({ ok: false, error: String(e.message || e) }));
       }
     })();
+    return;
+  }
+
+  // GET /applications/applied-recent?days=7 — Today's applied table: the last days' applications, by day, with Reached out on LinkedIn.
+  if (req.method === "GET" && pathname === "/applications/applied-recent") {
+    (async () => {
+      try {
+        if (!process.env.MONGO_URI) throw new Error("MONGO_URI not configured");
+        const p = new URL(req.url, "http://x").searchParams;
+        const data = await withMongo((db) => appliedRecent(db, { days: Number(p.get("days")) || 7 }), { appName: "AtriveoTailorServer" });
+        res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+        res.end(JSON.stringify(data));
+      } catch (e) {
+        res.writeHead(503, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: false, error: String(e.message || e) }));
+      }
+    })();
+    return;
+  }
+
+  // POST /applications/applied-reachout {key, reachedOut: true|false}: your Yes / No on Today's applied table.
+  if (req.method === "POST" && pathname === "/applications/applied-reachout") {
+    let raw = "";
+    req.on("data", (c) => { raw += c; if (raw.length > 2_000) req.destroy(); });
+    req.on("end", async () => {
+      try {
+        if (!process.env.MONGO_URI) throw new Error("MONGO_URI not configured");
+        const body = JSON.parse(raw || "{}");
+        const data = await withMongo((db) => setAppliedReachout(db, { key: body?.key, reachedOut: body?.reachedOut }), { appName: "AtriveoTailorServer" });
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(data));
+      } catch (e) {
+        res.writeHead(400, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: false, error: String(e.message || e) }));
+      }
+    });
     return;
   }
 

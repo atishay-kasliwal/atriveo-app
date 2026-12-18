@@ -671,3 +671,41 @@
   .td-page .td-search { flex-basis: 180px; width: 180px; }
   .td-mood.td-near .td-near-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
+
+/* Applied table: the right-hand column of Today (last 7 days by day, Reached out on LinkedIn Yes / No). Scrolls inside. */
+.td-split { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 4fr) minmax(300px, 1fr); }
+.td-split.is-solo { display: flex; flex-direction: column; }
+.td-split > .td-grid { min-width: 0; }
+.td-applied { min-height: 0; display: flex; flex-direction: column; margin: 4px 20px 12px 0; border: 1px solid var(--border-col); border-radius: 12px; background: var(--card-bg); overflow: hidden; }
+.td-applied-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 12px 14px 10px; border-bottom: 1px solid var(--border-col); }
+.td-applied-head h2 { margin: 0; font-size: 15px; }
+.td-applied-head h2 small { margin-left: 6px; font-size: 12px; font-weight: 400; color: var(--muted-fg); }
+.td-applied-head p { margin: 0; font-size: 12px; color: var(--muted-fg); white-space: nowrap; }
+.td-applied-head b { color: var(--foreground); font-variant-numeric: tabular-nums; }
+.td-applied-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.td-applied table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.td-applied thead th { position: sticky; top: 0; z-index: 1; padding: 8px 14px; text-align: left; font-size: 11px; font-weight: 500; color: var(--muted-fg); background: var(--card-bg); border-bottom: 1px solid var(--border-col); }
+.td-applied thead th:last-child { text-align: right; white-space: nowrap; }
+.td-applied-day th { padding: 10px 14px 4px; text-align: left; font-size: 12px; font-weight: 600; color: var(--foreground); }
+.td-applied-day th span { margin-left: 6px; font-weight: 400; color: var(--muted-fg); font-variant-numeric: tabular-nums; }
+.td-applied tbody tr:not(.td-applied-day) td { padding: 7px 14px; border-bottom: 1px solid rgb(255 255 255 / 5%); vertical-align: middle; }
+.td-applied tbody tr td:first-child { max-width: 0; width: 100%; }
+.td-applied tbody tr td:last-child { text-align: right; white-space: nowrap; }
+.td-applied tr { --tr: #71717a; }
+.td-applied tr.tr-software-engineer { --tr: #60a5fa; } .td-applied tr.tr-ai-engineer { --tr: #a78bfa; } .td-applied tr.tr-data-analytics { --tr: #fbbf24; } .td-applied tr.tr-data-science { --tr: #34d399; } .td-applied tr.tr-forward-deployed { --tr: #f472b6; }
+.td-applied-co { display: flex; align-items: center; gap: 7px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.td-applied-co .td-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--tr); }
+.td-applied-title { display: block; margin-top: 1px; color: var(--foreground); opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-decoration: none; }
+a.td-applied-title:hover { opacity: 1; text-decoration: underline; }
+.td-applied td small { display: block; margin-top: 1px; font-size: 11px; color: var(--muted-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.td-yn { display: inline-flex; padding: 2px; border: 1px solid var(--border-col); border-radius: 8px; background: rgb(255 255 255 / 3%); }
+.td-yn button { min-width: 40px; height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--muted-fg); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.td-yn button:hover:not(.is-yes, .is-no) { color: var(--foreground); }
+.td-yn button.is-yes { background: rgb(34 197 94 / 18%); color: #86efac; }
+.td-yn button.is-no { background: rgb(255 255 255 / 9%); color: var(--foreground); }
+.td-yn button:disabled { cursor: progress; }
+.td-yn button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.td-applied-empty, .td-applied-error { margin: 0; padding: 14px; font-size: 13px; color: var(--muted-fg); }
+.td-applied-error { color: #fca5a5; }
+.td-applied-all { flex: none; padding: 9px 14px; border-top: 1px solid var(--border-col); font-size: 12px; color: var(--muted-fg); text-decoration: none; }
+.td-applied-all:hover { color: var(--foreground); }

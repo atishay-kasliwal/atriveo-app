@@ -50,3 +50,21 @@ test('your own mark counts like a reply; the newer of it and the mail wins; clea
  await assert.rejects(()=>setAppliedOutcome(db,{key:'a:app1',status:'closed'}),/Unknown status/);
  await assert.rejects(()=>setAppliedOutcome(db,{key:'nope',status:'offer'}),/key is required/);
 });
+
+test('Today applied table: the last days by New York day, newest first, Reached out only from your own Yes',async()=>{
+ const {appliedRecent,setAppliedReachout}=await import('../scripts/applied-history.mjs');
+ const reach=[];
+ const data={applications,job_swipes:swipes,inbox_events:events,jobs,applied_outcomes:[],applied_reachout:reach};
+ const db={collection:n=>({find:()=>({toArray:async()=>data[n].map(x=>({...x}))}),updateOne:async(f,u)=>{const i=reach.findIndex(m=>m.key===f.key);if(i>=0)reach[i]=u.$set;else reach.push(u.$set);}})};
+ const now=Date.parse('2026-10-26T03:00:00Z'); // Oct 25, 11 PM in New York
+ const week=await appliedRecent(db,{now});
+ assert.deepEqual(week.rows.map(r=>[r.company,r.day,r.reachedOut]),[['IBM','2026-10-24',false],['Databricks, Inc.','2026-10-20',false]]);
+ assert.equal(week.rows[0].track!==undefined,true);
+ assert.deepEqual((await appliedRecent(db,{now,days:2})).rows.map(r=>r.company),['IBM'],'Oct 24 and 25 only');
+ await setAppliedReachout(db,{key:week.rows[0].key,reachedOut:true,now:new Date(now)});
+ const after=await appliedRecent(db,{now});
+ assert.equal(after.rows[0].reachedOut,true);assert.equal(after.rows[1].reachedOut,false);assert.equal(after.reachedOut,1);
+ await setAppliedReachout(db,{key:week.rows[0].key,reachedOut:false});assert.equal((await appliedRecent(db,{now})).rows[0].reachedOut,false);
+ await assert.rejects(()=>setAppliedReachout(db,{key:'a:app1',reachedOut:'yes'}),/true or false/);
+ await assert.rejects(()=>setAppliedReachout(db,{key:'bad key',reachedOut:true}),/key is required/);
+});

@@ -1,11 +1,15 @@
 import crypto from "node:crypto";
-import { appliedItems, appliedCounts } from "./applied-core.mjs";
+import { appliedItems, appliedCounts, dayKeyOf, shiftDay } from "./applied-core.mjs";
+import { trackOf } from "./applications-analytics.mjs";
 
 // Everything you applied to, in one list: applications Atriveo tracked, plus jobs you marked applied ("I applied" in the
 // extension or Matching), each with what the employers' emails said afterwards. The Stats history only has the first kind.
 
 const OUTCOMES = ["rejected", "assessment", "interview", "offer"];
 const MARKS = "applied_outcomes";
+// "Reached out on LinkedIn?" on Today's applied table: only your own click sets it (no guessing from Network).
+const REACH = "applied_reachout";
+const KEY_RE = /^(a:[\w-]{1,80}|j:[a-f0-9]{12})$/;
 const SUFFIX = /\b(incorporated|inc|llc|ltd|limited|corp|corporation|co|company|plc|gmbh|the)\b/g;
 export const companyKey = (name) => String(name || "").toLowerCase().replace(/&/g, " and ").replace(SUFFIX, " ").replace(/[^a-z0-9]+/g, "");
 const iso = (v) => { const t = Date.parse(v); return Number.isFinite(t) ? new Date(t).toISOString() : null; };
@@ -26,8 +30,9 @@ function eventsFor(row, events, appId) {
   }).sort((a, b) => Date.parse(a.receivedAt) - Date.parse(b.receivedAt));
 }
 
-export function buildAppliedRows({ applications, swipes, jobs, events, marks = [] }) {
+export function buildAppliedRows({ applications, swipes, jobs, events, marks = [], reachouts = [] }) {
   const markBy = new Map(marks.map((m) => [m.key, m]));
+  const reached = new Set(reachouts.filter((r) => r.reachedOut === true).map((r) => r.key));
   const jobBy = new Map();
   for (const j of jobs) if (!jobBy.has(j.job_url)) jobBy.set(j.job_url, j);
   const appBy = new Map(applications.map((a) => [String(a._id), a]));
@@ -59,6 +64,7 @@ export function buildAppliedRows({ applications, swipes, jobs, events, marks = [
     const mark = markBy.get(r.key);
     if (mark && OUTCOMES.includes(mark.status) && (!r.outcome || Date.parse(mark.at) >= Date.parse(r.outcome.at ?? 0))) r.outcome = { status: mark.status, at: iso(mark.at), manual: true };
     r.confirmed = Boolean(fromApp?.status === "confirmed" || r.appOutcome?.confirmedAt);
+    r.reachedOut = reached.has(r.key);
     delete r.appOutcome;
   }
   return rows.sort((a, b) => Date.parse(b.appliedAt) - Date.parse(a.appliedAt));
@@ -69,15 +75,16 @@ const matchesOutcome = (r, outcome) => outcome === "all" || (outcome === "replie
 /** Every applied job as a row (with its mail), and the raw items the shared counts are built from. */
 export async function loadAppliedRows(db, { now = Date.now() } = {}) {
   const since = new Date(now - 200 * 86400000).toISOString();
-  const [applications, swipes, events, marks] = await Promise.all([
+  const [applications, swipes, events, marks, reachouts] = await Promise.all([
     db.collection("applications").find({ status: "APPLIED" }, { projection: { company: 1, title: 1, location: 1, ats: 1, applyUrl: 1, finalUrl: 1, jobUrls: 1, "lifecycle.appliedAt": 1, "submission.submittedAt": 1, "submission.by": 1, outcome: 1, resume: 1 } }).toArray(),
     db.collection("job_swipes").find({ direction: "applied" }, { projection: { _id: 0, job_url: 1, direction: 1, applied_at: 1, swiped_at: 1 } }).toArray(),
     db.collection("inbox_events").find({ receivedAt: { $gte: since }, kind: { $in: OUTCOMES } }, { projection: { _id: 0, receivedAt: 1, kind: 1, subject: 1, companies: 1, state: 1, match: 1 } }).toArray(),
     db.collection(MARKS).find({}, { projection: { _id: 0, key: 1, status: 1, at: 1 } }).toArray(),
+    db.collection(REACH).find({}, { projection: { _id: 0, key: 1, reachedOut: 1 } }).toArray(),
   ]);
   const urls = [...new Set([...applications.flatMap((a) => a.jobUrls || []), ...swipes.map((s) => s.job_url)])].slice(0, 6000);
   const jobs = urls.length ? await db.collection("jobs").find({ job_url: { $in: urls } }, { projection: { _id: 0, job_url: 1, company: 1, title: 1, location: 1, site: 1, run_at: 1, job_url_direct: 1, "resume.pdf_path": 1, "resume.updated_at": 1, "resume.object.sha256": 1 } }).toArray() : [];
-  const all = buildAppliedRows({ applications, swipes, jobs, events, marks });
+  const all = buildAppliedRows({ applications, swipes, jobs, events, marks, reachouts: reachouts || [] });
   return { all, applications, swipes };
 }
 
@@ -104,4 +111,26 @@ export async function appliedHistory(db, { q = "", outcome = "all", skip = 0, li
   const shared = appliedCounts(appliedItems(applications, swipes), { now: new Date(now), days: 7 });
   return { ok: true, total: picked.length, counts, last7: shared.last7, allTime: shared.total,
     rows: picked.slice(Math.max(0, skip), Math.max(0, skip) + Math.min(100, Math.max(1, limit))).map(({ mail, ...r }) => ({ ...r, mailCount: mail.length })) };
+}
+
+/**
+ * Today's applied table: what you applied to in the last `days` calendar days (New York time, like every applied count),
+ * newest first, each with its day and whether you reached out to someone on LinkedIn about it.
+ */
+export async function appliedRecent(db, { days = 7, now = Date.now() } = {}) {
+  const { all } = await loadAppliedRows(db, { now });
+  const span = Math.min(31, Math.max(1, Math.floor(Number(days)) || 7));
+  const today = dayKeyOf(new Date(now));
+  const keep = new Set(Array.from({ length: span }, (_, i) => shiftDay(today, -i)));
+  const rows = all.filter((r) => keep.has(dayKeyOf(r.appliedAt))).map((r) => ({ key: r.key, day: dayKeyOf(r.appliedAt), appliedAt: r.appliedAt,
+    company: r.company, title: r.title, location: r.location, track: trackOf(r.title), postingUrl: r.postingUrl, via: r.via, reachedOut: r.reachedOut }));
+  return { ok: true, days: span, total: rows.length, reachedOut: rows.filter((r) => r.reachedOut).length, rows };
+}
+
+/** Your Yes / No for "Reached out on LinkedIn?" on one application. Its own collection; applications are never written. */
+export async function setAppliedReachout(db, { key, reachedOut, now = new Date() }) {
+  if (!KEY_RE.test(String(key || ""))) throw new Error("An application key is required");
+  if (typeof reachedOut !== "boolean") throw new Error("reachedOut must be true or false");
+  await db.collection(REACH).updateOne({ key }, { $set: { key, reachedOut, at: now.toISOString() } }, { upsert: true });
+  return { ok: true, key, reachedOut };
 }
