@@ -102,3 +102,19 @@ test('a narrow window keeps all card columns and leaves the table out', async t 
   await page.waitForSelector('.td-grid');
   assert.equal(await page.locator('.tda').count(), 0);
 });
+
+test('no cell is cut off: times, Yes / No, follow-up and résumé fit; company and role wrap; a narrower window scrolls inside', async t => {
+  for (const width of [1440, 1728, 2560]) {
+    const { page } = await open(t, { width });
+    await page.waitForSelector('.tda table');
+    const { clipped, sideways } = await page.evaluate(() => {
+      const clipped = [];
+      for (const td of document.querySelectorAll('.tda tbody tr:not(.tda-day):not(.tda-comment) td'))
+        for (const el of [td, ...td.querySelectorAll('*')]) if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflow !== 'visible') clipped.push(`${el.className || el.tagName} ${el.scrollWidth}>${el.clientWidth}`);
+      const s = document.querySelector('.tda-scroll');
+      return { clipped, sideways: s.scrollWidth > s.clientWidth };
+    });
+    assert.deepEqual(clipped, [], `at ${width}px`);
+    if (width >= 1728) assert.equal(sideways, false, `the table fits at ${width}px`);
+  }
+});
