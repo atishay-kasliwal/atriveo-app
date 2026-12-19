@@ -73,3 +73,56 @@ test("a theme needs real proof: a '3-point scale' is not distributed systems", (
     projects: [{ role: "atriveo", bullets: [variant("AC-214", "swe"), variant("AC-057", "swe-security")] }] };
   assert.ok(!suggestSwaps(job, { config, bank }).swaps.some((s) => s.add.ac_id === "AC-241"));
 });
+
+// Dec 18, 2026 (the user's rating of the 63 live swaps): a swap must be worth more to the posting than the bullet it
+// replaces (fix 1), and headline bullets go only for a required skill (fix 2). OLD = the rules before both fixes.
+const OLD = { flagships: {}, min_value_gain: -99 };
+
+// The Data Analyst page Strive Health and Careerstrengo got on Dec 18 (bullet ids), with a posting written for the test.
+const daPage = {
+  experience: [
+    { role: "stony-brook", bullets: [variant("AC-215", "ds"), variant("AC-226", "ds"), variant("AC-216", "ds"), variant("AC-217", "ds")] },
+    { role: "wake-forest", bullets: [variant("AC-220", "ds"), variant("AC-218", "ds"), variant("AC-221", "ds"), variant("AC-219", "ds")] },
+    { role: "accolite", bullets: [variant("AC-223", "ds"), variant("AC-224", "ds"), variant("AC-222", "ds")] },
+  ],
+  projects: [{ role: "atriveo", bullets: [variant("AC-225", "ds"), variant("AC-052", "frontend")] }, { role: "bayesian-mmm", bullets: [variant("AC-097", "validation"), variant("AC-100", "optimization")] }],
+  skills: ["Languages: Python, SQL, Java, Go, TypeScript, R, JavaScript, CSS, Shell Scripting",
+    "Cloud & DevOps: GCP, Git, AWS, Observability, BigQuery, Docker, CI/CD, Azure, Kubernetes, EC2",
+    "Data Science & Statistics: Statistical Analysis, A/B Testing, Hypothesis Testing",
+    "Data Engineering: ETL Pipelines, dbt, Apache Kafka, Data Ingestion, Stream Processing"],
+};
+
+test("fix 1: a Data Analyst page keeps its SQL / KPI / Power BI bullet rather than trade it for cloud", () => {
+  const job = { title: "Data Analyst", ...daPage,
+    // What Careerstrengo's posting asked for: SQL, Python and GCP required; data pipelines and cloud deployment.
+    jd: "Junior Data Analyst\nResponsibilities:\n- Build and maintain data pipelines for reporting.\n- Deploy analytics workloads to the cloud.\nRequirements:\n- SQL, Python and GCP.\n" };
+  const old = suggestSwaps(job, { config, bank, options: OLD }).swaps;
+  assert.ok(old.some((s) => s.drop.ac_id === "AC-223"), "the old rules made that trade");
+  const now = suggestSwaps(job, { config, bank, options: { flagships: {} } }).swaps;
+  assert.ok(!now.some((s) => s.drop.ac_id === "AC-223"), "without the flagship list too: the bullet is worth more to this posting");
+  for (const s of now) assert.ok(s.value.after >= s.value.before + 1, "every swap left is worth more than what it replaces");
+});
+
+test("fix 1: a preferred skill alone never moves a bullet", () => {
+  const job = { title: "Software Engineer", skills: [],
+    jd: "Software Engineer\nRequirements:\n- Python.\nNice to have:\n- Azure.\n",
+    experience: [{ role: "accolite", bullets: [variant("AC-189"), variant("AC-191"), variant("AC-190")] }], projects: [] };
+  assert.ok(!suggestSwaps(job, { config, bank, options: OLD }).swaps.some((s) => s.closes.every((c) => c.class === "preferred")));
+});
+
+test("fix 2: a flagship bullet goes only for a required skill, not for a theme", () => {
+  // Python and LLMs are on the page (Skills), so only the frontend theme is left out.
+  const job = { title: "AI Engineer", skills: ["Languages: Python", "AI: LLMs"],
+    jd: "AI Engineer\nResponsibilities:\n- Build frontend applications for internal teams.\nRequirements:\n- Python and LLMs.\n",
+    experience: [{ role: "accolite", bullets: [variant("AC-190"), variant("AC-189")] }], projects: [] };
+  assert.ok(suggestSwaps(job, { config, bank, options: OLD }).swaps.some((s) => s.drop.ac_id === "AC-190"), "the old rules dropped it for the theme");
+  const now = suggestSwaps(job, { config, bank }).swaps;
+  for (const s of now) assert.notEqual(s.drop.ac_id, "AC-190", "the British Telecom P99 bullet is a flagship");
+  // With both Accolite bullets flagships (AC-190, AC-191: CI/CD 6 hours to 90 seconds), a theme moves nothing.
+  const both = { ...job, experience: [{ role: "accolite", bullets: [variant("AC-190"), variant("AC-191")] }] };
+  assert.deepEqual(suggestSwaps(both, { config, bank }).swaps, []);
+  // The same flagship may go when what comes in is a required skill (REST below), if it is worth more.
+  const rest = { ...restJob, experience: [{ role: "accolite", bullets: [variant("AC-190"), variant("AC-189"), variant("AC-191")] }], skills: [] };
+  const r = suggestSwaps(rest, { config, bank });
+  assert.ok(r.swaps.every((s) => s.closes.some((c) => c.class === "required") || s.drop.ac_id !== "AC-190"));
+});

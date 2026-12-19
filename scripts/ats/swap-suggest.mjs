@@ -22,8 +22,25 @@ const NOT_EVIDENCE = new Set(["UNSUPPORTED", "HISTORICAL_CLAIM"]);
 // Your choices (Dec 18, 2026): the open-source bullets a track pins (TRACKS.yaml, e.g. #205's Airflow + NVIDIA for SWE) are
 // never suggested for removal (`locked_roles`), and only what is missing from the page entirely is suggested
 // (`skills_only: false`), not a skill already listed under Technical Skills.
+// Dec 18, 2026, from rating the 63 live swaps (the user approved both fixes):
+// 1. Value: the new bullet must be worth more to this posting than the one it replaces, not only fill a gap. A bullet's
+//    value is the weight of everything the posting asks for that it proves on its own (required 3, theme 2, preferred
+//    1), counted even where another bullet proves it too. The new one must beat the old by `min_value_gain`, and what it
+//    fills must include something required or a theme: a preferred skill alone never moves a bullet.
+// 2. Flagships: your headline bullets (`flagships`, by track; "all" for every track) go only for a required skill.
 export const SWAP_DEFAULTS = {
   max_swaps: 2, max_longer_chars: 20, locked_roles: ["open-source"], skills_only: false,
+  min_value_gain: 1,
+  flagships: {
+    // British Telecom P99 -40%, CI/CD 6 hours to 90 seconds, Atriveo security and 99.9% uptime, NVIDIA NVKR.
+    all: ["AC-190", "AC-191", "AC-057", "AC-258"],
+    // The A/B test with 10K ERP users; SQL, KPI definitions and Power BI.
+    "data-science": ["AC-222", "AC-223"],
+    "data-analytics": ["AC-222", "AC-223"],
+    // Working inside the doctors' MRI workflow, 1 hour to under 1 minute.
+    "forward-deployed": ["AC-202"],
+    "ai-engineer": ["AC-202"],
+  },
   // Stricter proof for themes whose scoring stems are loose ("scale" also matches "a 3-point scale").
   theme_evidence: { distributed_systems: ["distributed system", "microservice", "scalable"] },
   generic_themes: ["documentation", "code_quality", "feature_delivery", "software_lifecycle", "customer_support", "collaboration"],
@@ -85,6 +102,7 @@ export function suggestSwaps(run, { config = loadAtsConfig(), bank = loadBank(),
   const t = tracks.tracks?.[track] ?? {};
   const locked = new Set(opts.locked_roles.flatMap((role) => [...(t.pinned?.projects?.[role] ?? []), ...(t.general_pinned?.projects?.[role] ?? []), ...(t.pinned?.experience?.[role] ?? []), ...(t.general_pinned?.experience?.[role] ?? [])])
     .map((id) => String(id).split(":")[0]));
+  const flagship = new Set([...(opts.flagships?.all ?? []), ...(opts.flagships?.[track] ?? [])]);
   const view = bankForTrack(bank, track);
   const fit = scoreFit(run.jd, { title: run.title });
   const needs = needsFrom(fit, run.jd, run.title, config, new Set(opts.generic_themes));
@@ -111,6 +129,9 @@ export function suggestSwaps(run, { config = loadAtsConfig(), bank = loadBank(),
     // A printed bullet may go only if every need it proves is also proved by another printed bullet.
     const all = [...sections.experience, ...sections.projects].flatMap((r) => r.bullets.map((b, i) => ({ role: r.role, i, b, section: sectionOf(r.role) })));
     const provedBy = new Map(all.map((x) => [x, needs.filter((n) => proves(x.b.text, x.section, n, config))]));
+    // What a bullet is worth to this posting on its own (fix 1), judged with the same proof for old and new.
+    const valueOf = (text, section) => needs.reduce((v, n) => v + (proves(text, section, n, config, opts.theme_evidence) ? n.weight : 0), 0);
+    const dropValue = new Map(all.map((x) => [x, valueOf(x.b.text, x.section)]));
     // A project's first bullet introduces it ("Founded Atriveo, ...") and stays.
     const droppable = all.filter((x) => !locked.has(x.b.ac_id) && !(x.section === "projects" && x.i === 0) && provedBy.get(x).every((n) => all.some((y) => y !== x && provedBy.get(y).includes(n))));
     let best = null;
@@ -118,21 +139,26 @@ export function suggestSwaps(run, { config = loadAtsConfig(), bank = loadBank(),
       if (shown.has(cand.ac_id)) continue;
       const section = sectionOf(cand.role);
       const closes = open.filter((n) => proves(cand.text, section, n, config, opts.theme_evidence));
-      if (!closes.length) continue;
+      // A preferred skill alone never moves a bullet.
+      if (!closes.some((n) => n.class === "required" || n.kind === "theme")) continue;
+      const required = closes.some((n) => n.class === "required");
+      const value = valueOf(cand.text, section);
       const gain = closes.reduce((s, n) => s + n.weight * (before[needKey(n)] === "absent" ? 2 : 1), 0);
       const added = figures(cand.text);
       // The bullet it replaces: same employer or project, no stronger than the new one, not much shorter, sharing no
       // figure with it; of those, the one proving the fewest things the posting asks for.
-      const fits = (x) => x.role === cand.role && strengthOf(x.b) <= cand.strength && cand.text.length - x.b.text.length <= opts.max_longer_chars
+      const fits = (x) => x.role === cand.role && strengthOf(x.b) <= cand.strength
+        && value >= dropValue.get(x) + opts.min_value_gain && (required || !flagship.has(x.b.ac_id)) && cand.text.length - x.b.text.length <= opts.max_longer_chars
         && ![...added].some((f) => figures(x.b.text).has(f))
         && !all.some((y) => y !== x && [...figures(y.b.text)].some((f) => added.has(f)));
-      const drop = droppable.filter(fits).sort((a, b) => provedBy.get(a).length - provedBy.get(b).length || Math.abs(a.b.text.length - cand.text.length) - Math.abs(b.b.text.length - cand.text.length) || b.i - a.i)[0];
+      const drop = droppable.filter(fits).sort((a, b) => dropValue.get(a) - dropValue.get(b) || provedBy.get(a).length - provedBy.get(b).length || Math.abs(a.b.text.length - cand.text.length) - Math.abs(b.b.text.length - cand.text.length) || b.i - a.i)[0];
       if (!drop) continue;
       const key = [gain, cand.strength, -Math.abs(drop.b.text.length - cand.text.length)];
-      if (!best || key[0] > best.key[0] || (key[0] === best.key[0] && (key[1] > best.key[1] || (key[1] === best.key[1] && key[2] > best.key[2])))) best = { key, cand, drop, closes };
+      const pick = { key, cand, drop, closes, value };
+      if (!best || key[0] > best.key[0] || (key[0] === best.key[0] && (key[1] > best.key[1] || (key[1] === best.key[1] && key[2] > best.key[2])))) best = pick;
     }
     if (!best) break;
-    const { cand, drop, closes } = best;
+    const { cand, drop, closes, value } = best;
     const delta = cand.text.length - drop.b.text.length;
     swaps.push({
       role: cand.role, section: sectionOf(cand.role),
@@ -140,6 +166,7 @@ export function suggestSwaps(run, { config = loadAtsConfig(), bank = loadBank(),
       add: { ac_id: cand.ac_id, facet: cand.facet, text: cand.text },
       closes: closes.map((n) => ({ label: n.label, class: n.class, was: before[needKey(n)] })),
       length_delta: delta,
+      value: { before: dropValue.get(drop), after: value },
     });
     const list = sections[sectionOf(cand.role)].find((r) => r.role === cand.role).bullets;
     list[drop.i] = { ac_id: cand.ac_id, facet: cand.facet, text: cand.text };
