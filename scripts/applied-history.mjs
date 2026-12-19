@@ -1,4 +1,6 @@
 import crypto from "node:crypto";
+import os from "node:os";
+import path from "node:path";
 import { appliedItems, appliedCounts, dayKeyOf, shiftDay } from "./applied-core.mjs";
 import { trackOf } from "./applications-analytics.mjs";
 
@@ -15,9 +17,18 @@ export const companyKey = (name) => String(name || "").toLowerCase().replace(/&/
 const iso = (v) => { const t = Date.parse(v); return Number.isFinite(t) ? new Date(t).toISOString() : null; };
 const swipeKey = (url) => `j:${crypto.createHash("sha1").update(String(url)).digest("hex").slice(0, 12)}`;
 
+/** A link you can open (http/https), else null: a resume-builder record's key can be "pasted:<id>" or "track:<track>:<time>". */
+const webUrl = (url) => { try { const u = new URL(url); return (u.protocol === "https:" || u.protocol === "http:") && u.hostname ? u.href : null; } catch { return null; } };
 function hostLabel(url) {
-  try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return "a job posting"; }
+  const web = webUrl(url);
+  return web ? new URL(web).hostname.replace(/^www\./, "") : "a job posting";
 }
+// Resumes built from a pasted job description (the Resumes tab): Mongo builder_resumes, PDF in OUT_ROOT/pasted/<id>/ (resume-builder.mjs).
+const PASTED = "builder_resumes";
+const OUT_ROOT = () => process.env.TAILOR_OUT_ROOT?.trim() || path.join(os.homedir(), "Documents", "tailored-resumes");
+const pastedIdOf = (ref) => /^pasted:([a-f0-9]{6,40})$/.exec(String(ref || ""))?.[1] ?? null;
+const pastedPdf = (id) => path.join(OUT_ROOT(), "pasted", id, "Atishay Kasliwal.pdf");
+const tidyPlace = (v) => (typeof v === "string" ? v.replace(/[\s,;·-]+$/, "").trim() || null : null);
 
 /** The employer's mail about one application: events whose company is this one, received after it was sent. */
 function eventsFor(row, events, appId) {
@@ -30,8 +41,11 @@ function eventsFor(row, events, appId) {
   }).sort((a, b) => Date.parse(a.receivedAt) - Date.parse(b.receivedAt));
 }
 
-export function buildAppliedRows({ applications, swipes, jobs, events, marks = [], reachouts = [] }) {
+export function buildAppliedRows({ applications, swipes, jobs, events, marks = [], reachouts = [], pasted = [] }) {
   const markBy = new Map(marks.map((m) => [m.key, m]));
+  const swipeBy = new Map();
+  for (const s of swipes) if (s.direction === "applied" && !swipeBy.has(s.job_url)) swipeBy.set(s.job_url, s);
+  const pastedBy = new Map(pasted.map((p) => [String(p._id), p]));
   const trackBy = new Map(reachouts.map((r) => [r.key, r]));
   const jobBy = new Map();
   for (const j of jobs) if (!jobBy.has(j.job_url)) jobBy.set(j.job_url, j);
@@ -49,9 +63,17 @@ export function buildAppliedRows({ applications, swipes, jobs, events, marks = [
         resume: { path: a.resume?.path ?? job?.resume?.pdf_path ?? null, sha256: job?.resume?.object?.sha256 ?? null }, foundAt: iso(job?.run_at), resumeAt: iso(job?.resume?.updated_at), appOutcome: a.outcome || null });
     } else {
       const job = jobBy.get(it.jobUrl);
-      rows.push({ key: swipeKey(it.jobUrl), appId: null, jobUrl: it.jobUrl, company: job?.company || "", title: job?.title || `Job on ${hostLabel(it.jobUrl)}`, location: job?.location ?? null, source: job?.site || null,
-        appliedAt: it.appliedAt, via: "You marked it applied", postingUrl: it.jobUrl, applyUrl: job?.job_url_direct || null,
-        resume: { path: job?.resume?.pdf_path ?? null, sha256: job?.resume?.object?.sha256 ?? null }, foundAt: iso(job?.run_at), resumeAt: iso(job?.resume?.updated_at), appOutcome: null });
+      // The mark itself carries the company and title when it came from the Resumes tab (Applied? on a resume), and its key
+      // may be "pasted:<id>" (no link given): those come from the mark and the pasted resume, never from the key.
+      const s = swipeBy.get(it.jobUrl) || {};
+      const pid = pastedIdOf(s.resume_ref) ?? pastedIdOf(it.jobUrl);
+      const p = pid ? pastedBy.get(pid) : null;
+      const link = webUrl(it.jobUrl) || webUrl(s.apply_link);
+      const company = job?.company || s.company || p?.company || "";
+      rows.push({ key: swipeKey(it.jobUrl), appId: null, jobUrl: it.jobUrl, company, title: job?.title || s.title || p?.title || (link ? `Job on ${hostLabel(link)}` : company ? "Role not given" : "A job you applied to"),
+        location: tidyPlace(job?.location) ?? tidyPlace(p?.location), source: job?.site || null, appliedAt: it.appliedAt,
+        via: s.source === "resume-builder" ? "Resumes tab" : "You marked it applied", postingUrl: link, applyUrl: webUrl(job?.job_url_direct) || webUrl(s.apply_link),
+        resume: { path: job?.resume?.pdf_path ?? (pid ? pastedPdf(pid) : null), sha256: job?.resume?.object?.sha256 ?? null }, foundAt: iso(job?.run_at), resumeAt: iso(job?.resume?.updated_at), appOutcome: null });
     }
   }
   for (const r of rows) {
@@ -79,14 +101,16 @@ export async function loadAppliedRows(db, { now = Date.now() } = {}) {
   const since = new Date(now - 200 * 86400000).toISOString();
   const [applications, swipes, events, marks, reachouts] = await Promise.all([
     db.collection("applications").find({ status: "APPLIED" }, { projection: { company: 1, title: 1, location: 1, ats: 1, applyUrl: 1, finalUrl: 1, jobUrls: 1, "lifecycle.appliedAt": 1, "submission.submittedAt": 1, "submission.by": 1, outcome: 1, resume: 1 } }).toArray(),
-    db.collection("job_swipes").find({ direction: "applied" }, { projection: { _id: 0, job_url: 1, direction: 1, applied_at: 1, swiped_at: 1 } }).toArray(),
+    db.collection("job_swipes").find({ direction: "applied" }, { projection: { _id: 0, job_url: 1, direction: 1, applied_at: 1, swiped_at: 1, source: 1, company: 1, title: 1, apply_link: 1, resume_ref: 1 } }).toArray(),
     db.collection("inbox_events").find({ receivedAt: { $gte: since }, kind: { $in: OUTCOMES } }, { projection: { _id: 0, receivedAt: 1, kind: 1, subject: 1, companies: 1, state: 1, match: 1 } }).toArray(),
     db.collection(MARKS).find({}, { projection: { _id: 0, key: 1, status: 1, at: 1 } }).toArray(),
     db.collection(REACH).find({}, { projection: { _id: 0, key: 1, reachedOut: 1, reachedOutAt: 1, at: 1, email: 1, response: 1, comment: 1 } }).toArray(),
   ]);
   const urls = [...new Set([...applications.flatMap((a) => a.jobUrls || []), ...swipes.map((s) => s.job_url)])].slice(0, 6000);
+  const pids = [...new Set(swipes.map((s) => pastedIdOf(s.resume_ref) ?? pastedIdOf(s.job_url)).filter(Boolean))];
+  const pasted = pids.length ? await db.collection(PASTED).find({ _id: { $in: pids } }, { projection: { _id: 1, company: 1, title: 1, location: 1 } }).toArray().catch(() => []) : [];
   const jobs = urls.length ? await db.collection("jobs").find({ job_url: { $in: urls } }, { projection: { _id: 0, job_url: 1, company: 1, title: 1, location: 1, site: 1, run_at: 1, job_url_direct: 1, "resume.pdf_path": 1, "resume.updated_at": 1, "resume.object.sha256": 1 } }).toArray() : [];
-  const all = buildAppliedRows({ applications, swipes, jobs, events, marks, reachouts: reachouts || [] });
+  const all = buildAppliedRows({ applications, swipes, jobs, events, marks, reachouts: reachouts || [], pasted });
   return { all, applications, swipes };
 }
 

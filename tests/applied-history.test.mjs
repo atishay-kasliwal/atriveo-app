@@ -104,3 +104,30 @@ test('the table: everything starts at No; your Email / Response override Gmail a
  await assert.rejects(()=>setAppliedReachout(db,{key:ibm.key,email:'yes'}),/true, false or null/);
  await assert.rejects(()=>setAppliedReachout(db,{key:ibm.key}),/Nothing to change/);
 });
+
+test('an application from the Resumes tab shows its company, role, place and resume, never the "pasted:" key as a link',async()=>{
+ const sw=[
+  {job_url:'pasted:7e91b82e55',direction:'applied',applied_at:'2026-12-18T23:54:34Z',source:'resume-builder',company:'J. J. Keller & Associates, Inc.',title:'Software Engineering',apply_link:null,resume_ref:'pasted:7e91b82e55'},
+  {job_url:'https://dexian.com/jobs/full-stack-engineer-1/',direction:'applied',applied_at:'2026-12-18T20:00:00Z',source:'resume-builder',company:'Dexian',title:'Full Stack Engineer',apply_link:'https://dexian.com/jobs/full-stack-engineer-1/',resume_ref:'pasted:cc5ec152ee'},
+  {job_url:'pasted:aaaaaa0000',direction:'applied',applied_at:'2026-12-18T19:00:00Z',source:'resume-builder',company:null,title:null,apply_link:null,resume_ref:'pasted:aaaaaa0000'}];
+ const pasted=[{_id:'7e91b82e55',company:'J. J. Keller & Associates, Inc.',title:'Software Engineering',location:'Neenah, WI, US,'},{_id:'aaaaaa0000',company:'Lenovo',title:'AI Engineer',location:null}];
+ const rows=buildAppliedRows({applications:[],swipes:sw,jobs:[],events:[],pasted});
+ const [jj,dx,len]=rows;
+ assert.equal(jj.company,'J. J. Keller & Associates, Inc.');assert.equal(jj.title,'Software Engineering');assert.equal(jj.location,'Neenah, WI, US');
+ assert.equal(jj.postingUrl,null,'"pasted:…" is not a link');assert.equal(jj.applyUrl,null);assert.equal(jj.via,'Resumes tab');
+ assert.match(jj.resume.path,/pasted\/7e91b82e55\/Atishay Kasliwal\.pdf$/);
+ assert.equal(dx.company,'Dexian');assert.equal(dx.postingUrl,'https://dexian.com/jobs/full-stack-engineer-1/');assert.match(dx.resume.path,/pasted\/cc5ec152ee\//);
+ assert.equal(len.company,'Lenovo','from the pasted resume when the mark has none');assert.equal(len.title,'AI Engineer');
+ // Through the loader too: the mark's fields and the pasted resume are read from Mongo.
+ const data={applications:[],job_swipes:sw,inbox_events:[],jobs:[],applied_outcomes:[],applied_reachout:[],builder_resumes:pasted,outreach:[],network_mail_log:[],network_people:[]};
+ const db={collection:n=>({find:()=>({toArray:async()=>(data[n]||[]).map(x=>({...x}))})})};
+ const {appliedRecent}=await import('../scripts/applied-history.mjs');
+ const week=await appliedRecent(db,{now:Date.parse('2026-12-19T03:00:00Z')});
+ assert.deepEqual(week.rows.map(r=>r.company),['J. J. Keller & Associates, Inc.','Dexian','Lenovo']);
+ assert.equal(week.rows[0].location,'Neenah, WI, US');
+});
+
+test('a marked job with no job record and a non-web key never reads "Job on " with no site',()=>{
+ const [r]=buildAppliedRows({applications:[],swipes:[{job_url:'track:software-engineer:2026-12-18T10:00:00.000Z',direction:'applied',applied_at:'2026-12-18T10:00:00Z',source:'resume-builder'}],jobs:[],events:[]});
+ assert.equal(r.title,'A job you applied to');assert.equal(r.postingUrl,null);
+});
