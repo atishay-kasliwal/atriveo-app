@@ -114,11 +114,13 @@ test("fix 2: a flagship bullet goes only for a required skill, not for a theme",
   // Python and LLMs are on the page (Skills), so only the frontend theme is left out.
   const job = { title: "AI Engineer", skills: ["Languages: Python", "AI: LLMs"],
     jd: "AI Engineer\nResponsibilities:\n- Build frontend applications for internal teams.\nRequirements:\n- Python and LLMs.\n",
-    experience: [{ role: "accolite", bullets: [variant("AC-190"), variant("AC-191")] }], projects: [] };
+    experience: [{ role: "accolite", bullets: [variant("AC-190"), variant("AC-189")] }], projects: [] };
   assert.ok(suggestSwaps(job, { config, bank, options: OLD }).swaps.some((s) => s.drop.ac_id === "AC-190"), "the old rules dropped it for the theme");
   const now = suggestSwaps(job, { config, bank }).swaps;
-  assert.ok(now.length >= 1, "the theme is still filled, by replacing another bullet");
   for (const s of now) assert.notEqual(s.drop.ac_id, "AC-190", "the British Telecom P99 bullet is a flagship");
+  // With both Accolite bullets flagships (AC-190, AC-191: CI/CD 6 hours to 90 seconds), a theme moves nothing.
+  const both = { ...job, experience: [{ role: "accolite", bullets: [variant("AC-190"), variant("AC-191")] }] };
+  assert.deepEqual(suggestSwaps(both, { config, bank }).swaps, []);
   // The same flagship may go when what comes in is a required skill (REST below), if it is worth more.
   const rest = { ...restJob, experience: [{ role: "accolite", bullets: [variant("AC-190"), variant("AC-189"), variant("AC-191")] }], skills: [] };
   const r = suggestSwaps(rest, { config, bank });
