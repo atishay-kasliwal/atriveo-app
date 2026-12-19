@@ -28,14 +28,23 @@ const when = (iso: string | null) => iso ? `${new Date(iso).toLocaleDateString([
 const KIND: Record<string, string> = { interview: "Interview", assessment: "Assessment", offer: "Offer", rejected: "Rejected", reply: "Reply to your email" };
 const resumeHref = (r: Row) => r.resume?.sha256 ? `${getTailorServerBase()}/applications/resume-file?sha=${r.resume.sha256}&kind=pdf` : r.resume?.path ? `${getTailorServerBase()}/serve-pdf?path=${encodeURIComponent(r.resume.path)}` : null;
 
-function YesNo({ label, value, auto, title, busy, onChange }: { label: string; value: boolean; auto?: boolean; title?: string; busy: boolean; onChange: (v: boolean) => void }) {
+/** One click flips No ↔ Yes. Starts at No; green when Yes; a Gmail dot when Gmail filled it. */
+function Pill({ label, value, auto, yesText = "Yes", tone = "go", title, busy, onChange }: { label: string; value: boolean; auto?: boolean; yesText?: string; tone?: string; title?: string; busy: boolean; onChange: (v: boolean) => void }) {
   return (
-    <div className={`td-yn${auto ? " is-auto" : ""}`} role="radiogroup" aria-label={label} title={title}>
-      <button type="button" role="radio" aria-checked={value} className={value ? "is-yes" : ""} disabled={busy} onClick={() => onChange(true)}>Yes</button>
-      <button type="button" role="radio" aria-checked={!value} className={!value ? "is-no" : ""} disabled={busy} onClick={() => onChange(false)}>No</button>
-    </div>
+    <button type="button" className={`tda-pill${value ? ` is-yes is-${tone}` : ""}${auto ? " is-auto" : ""}`} aria-pressed={value} aria-label={`${label}: ${value ? "Yes" : "No"}`}
+      title={title ?? (value ? `${label}: Yes. Click for No.` : `${label}: No. Click for Yes.`)} disabled={busy} onClick={() => onChange(!value)}>
+      <i aria-hidden="true" />{value ? yesText : "No"}{auto && <span className="tda-gmail" aria-hidden="true">G</span>}
+    </button>
   );
 }
+const TONE: Record<string, string> = { interview: "go", offer: "go", assessment: "info", rejected: "bad", reply: "go" };
+const SHORT: Record<string, string> = { interview: "Interview", assessment: "Assessment", offer: "Offer", rejected: "Rejected", reply: "Replied" };
+/** "in 5 days", "Tomorrow", "Today", "2 days late". */
+function followLabel(day: string, today: string) {
+  const n = Math.round((Date.parse(`${day}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000);
+  return n === 0 ? "Today" : n === 1 ? "Tomorrow" : n > 1 ? `in ${n} days` : n === -1 ? "1 day late" : `${-n} days late`;
+}
+const hostOf = (url: string | null) => { try { return url ? new URL(url).hostname.replace(/^www\./, "") : ""; } catch { return ""; } };
 
 /**
  * Today's right-hand table: everything you applied to in the last seven days, by day. Per application: LinkedIn outreach (your
@@ -94,7 +103,13 @@ export default function TodayApplied({ appliedToday }: { appliedToday: number | 
     <aside className="tda" aria-label="Applications, last 7 days">
       <header className="tda-head">
         <h2>Applied <small>last {DAYS} days</small></h2>
-        {data && <p><b>{data.total}</b> applied · <b>{data.reachedOut}</b> reached out on LinkedIn · <b>{data.rows.filter((r) => r.response.yes).length}</b> responses</p>}
+        {data && <ul className="tda-stats">
+          <li><b>{data.total}</b> applied</li>
+          <li><b>{data.reachedOut}</b> LinkedIn</li>
+          <li><b>{data.rows.filter((r) => r.email.yes).length}</b> emailed</li>
+          <li><b>{data.rows.filter((r) => r.response.yes).length}</b> responses</li>
+          <li className={data.rows.some((r) => r.followUp && r.followUp <= today) ? "is-due" : ""}><b>{data.rows.filter((r) => r.followUp && r.followUp <= today).length}</b> to follow up</li>
+        </ul>}
       </header>
       {error && <p className="tda-error" role="alert">{error}</p>}
       {!data && !error && <p className="tda-empty">Loading…</p>}
@@ -102,43 +117,48 @@ export default function TodayApplied({ appliedToday }: { appliedToday: number | 
       {data && data.rows.length > 0 && (
         <div className="tda-scroll">
           <table>
-            <colgroup><col className="c-co" /><col className="c-role" /><col className="c-at" /><col className="c-yn" /><col className="c-yn" /><col className="c-yn" /><col className="c-follow" /><col className="c-resume" /><col className="c-note" /></colgroup>
+            <colgroup><col className="c-app" /><col className="c-pill" /><col className="c-pill" /><col className="c-resp" /><col className="c-follow" /><col className="c-resume" /><col className="c-note" /></colgroup>
             <thead><tr>
-              <th scope="col">Company</th><th scope="col">Role</th><th scope="col">Applied</th>
-              <th scope="col" title="Did you reach out to someone on LinkedIn about this application? Only your click sets it.">LinkedIn outreach</th>
-              <th scope="col" title="An email you sent about this job through Atriveo's Gmail (Outreach or Network). Your click overrides it.">Email outreach</th>
+              <th scope="col">Application</th>
+              <th scope="col" title="Did you reach out to someone on LinkedIn about this application? Only your click sets it.">LinkedIn</th>
+              <th scope="col" title="An email you sent about this job through Atriveo's Gmail (Outreach or Network). Your click overrides it.">Email</th>
               <th scope="col" title="A reply from the employer that Atriveo read in Gmail, or a reply to your outreach email. Your click overrides it.">Response</th>
               <th scope="col" title="Seven days after your latest step: applying, reaching out on LinkedIn, or an email. None once they replied.">Follow up</th>
-              <th scope="col">Résumé</th><th scope="col">Comment</th>
+              <th scope="col">Résumé</th><th scope="col">Note</th>
             </tr></thead>
             {days.map(([day, rows]) => (
               <tbody key={day}>
-                <tr className="tda-day"><th colSpan={9} scope="colgroup">{dayLabel(day)}<span>{rows.length} applied</span></th></tr>
+                <tr className="tda-day"><th colSpan={7} scope="colgroup">{dayLabel(day)}<span>{rows.length} applied</span></th></tr>
                 {rows.map((r) => {
-                  const href = resumeHref(r), busy = saving === r.key;
+                  const href = resumeHref(r), busy = saving === r.key, company = r.company || hostOf(r.postingUrl) || "Job you marked applied";
+                  const kind = r.response.yes ? (r.response.kind || "reply") : null;
+                  const follow = r.followUp ? followLabel(r.followUp, today) : null;
                   return (
                     <Fragment key={r.key}>
                       <tr className={`${r.track ? `tr-${r.track}` : ""}${open === r.key ? " is-open" : ""}`}>
-                        <td><span className="tda-co" title={r.company}>{r.track && <i className="td-dot" aria-hidden="true" title={`${TRACK_LABEL[r.track] || r.track} track`} />}{r.company || "Unknown company"}</span></td>
-                        <td title={`${r.title}${r.location ? ` · ${r.location}` : ""}`}>
-                          {r.postingUrl ? <a className="tda-title" href={r.postingUrl} target="_blank" rel="noreferrer">{r.title}</a> : <span className="tda-title">{r.title}</span>}
-                          {r.location && <small className="tda-where">{r.location}</small>}
+                        <td className="tda-app">
+                          <div className="tda-line1"><i className="td-dot" aria-hidden="true" title={r.track ? `${TRACK_LABEL[r.track] || r.track} track` : "No track"} /><strong title={company}>{company}</strong><time dateTime={r.appliedAt} title={`${r.via} · ${when(r.appliedAt)}`}>{timeOf(r.appliedAt)}</time></div>
+                          <div className="tda-line2" title={`${r.title}${r.location ? ` · ${r.location}` : ""}`}>
+                            {r.postingUrl ? <a href={r.postingUrl} target="_blank" rel="noreferrer">{r.title}</a> : <span>{r.title}</span>}
+                            {r.location && <span className="tda-loc"> · {r.location}</span>}
+                          </div>
                         </td>
-                        <td className="tda-at" title={r.via}>{timeOf(r.appliedAt)}</td>
-                        <td><YesNo label={`LinkedIn outreach for ${r.company}`} value={r.reachedOut} busy={busy} onChange={(v) => pick(r, { reachedOut: v })} /></td>
-                        <td><YesNo label={`Email outreach for ${r.company}`} value={r.email.yes} auto={r.email.auto} busy={busy} title={r.email.auto ? `Sent through Gmail: ${when(r.email.at)}` : undefined} onChange={(v) => pick(r, { email: v })} /></td>
-                        <td><YesNo label={`Response from ${r.company}`} value={r.response.yes} auto={r.response.auto} busy={busy} title={r.response.auto ? `${KIND[r.response.kind || ""] || "Reply"} in Gmail: ${when(r.response.at)}` : undefined} onChange={(v) => pick(r, { response: v })} /></td>
-                        <td className={`tda-follow${r.followUp && r.followUp < today ? " is-late" : r.followUp === today ? " is-due" : ""}`}>{r.followUp ? (r.followUp === today ? "Today" : shortDay(r.followUp)) : "—"}</td>
-                        <td>{href ? <a className="tda-resume" href={href} target="_blank" rel="noreferrer" title={r.resume?.path?.split("/").pop() || "Resume PDF"}>{r.track ? `${TRACK_LABEL[r.track] || ""} PDF` : "PDF"} ↗</a> : <span className="tda-muted">—</span>}</td>
-                        <td><button type="button" className={`tda-note${r.comment ? " has-note" : ""}`} aria-expanded={open === r.key} title={r.comment || "Add a comment"} onClick={() => toggleComment(r)}>{r.comment || "+ Comment"}</button></td>
+                        <td><Pill label={`LinkedIn outreach for ${company}`} value={r.reachedOut} busy={busy} onChange={(v) => pick(r, { reachedOut: v })} /></td>
+                        <td><Pill label={`Email outreach for ${company}`} value={r.email.yes} auto={r.email.auto} yesText="Sent" busy={busy} title={r.email.auto ? `Sent through Gmail: ${when(r.email.at)}. Click to change.` : undefined} onChange={(v) => pick(r, { email: v })} /></td>
+                        <td><Pill label={`Response from ${company}`} value={r.response.yes} auto={r.response.auto} yesText={SHORT[kind || ""] || "Replied"} tone={TONE[kind || ""] || "go"} busy={busy} title={r.response.auto ? `${KIND[kind || ""] || "Reply"} in Gmail: ${when(r.response.at)}. Click to change.` : undefined} onChange={(v) => pick(r, { response: v })} /></td>
+                        <td className={`tda-follow${follow?.includes("late") ? " is-late" : follow === "Today" ? " is-due" : ""}`} title={r.followUp ? shortDay(r.followUp) : "They replied: no follow-up"}>{follow ?? <span className="tda-muted">—</span>}</td>
+                        <td>{href ? <a className="tda-resume" href={href} target="_blank" rel="noreferrer" title={`Open ${r.resume?.path?.split("/").pop() || "the resume PDF"}`}>
+                          <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M4 1.8h5.2L12.5 5v9.2H4zM9 1.8V5h3.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" /></svg>{r.track ? TRACK_LABEL[r.track] || "PDF" : "PDF"}</a> : <span className="tda-muted">—</span>}</td>
+                        <td><button type="button" className={`tda-note${r.comment ? " has-note" : ""}`} aria-expanded={open === r.key} title={r.comment || "Add a note"} onClick={() => toggleComment(r)}>
+                          <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M2.5 3.5h11v7h-6l-3 2.5v-2.5h-2z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" /></svg><span>{r.comment || "Add note"}</span></button></td>
                       </tr>
                       {open === r.key && (
-                        <tr className="tda-comment"><td colSpan={9}>
+                        <tr className="tda-comment"><td colSpan={7}>
                           <form onSubmit={(e) => { e.preventDefault(); void saveComment(r); }}>
-                            <label htmlFor={`note-${r.key}`}>Comment on {r.company} · {r.title}</label>
+                            <label htmlFor={`note-${r.key}`}>Note on {company} · {r.title}</label>
                             <textarea id={`note-${r.key}`} value={draft} maxLength={2000} rows={3} autoFocus placeholder="Who you talked to, what's next…" onChange={(e) => setDraft(e.target.value)}
                               onKeyDown={(e) => { if (e.key === "Escape") setOpen(null); if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void saveComment(r); } }} />
-                            <div><button type="button" className="apps-link" onClick={() => setOpen(null)}>Cancel</button><button type="submit" className="apps-btn" disabled={busy}>Save</button></div>
+                            <div><span className="tda-muted">⌘ Enter to save · Esc to close</span><button type="button" className="apps-link" onClick={() => setOpen(null)}>Cancel</button><button type="submit" className="apps-btn" disabled={busy}>Save</button></div>
                           </form>
                         </td></tr>
                       )}
