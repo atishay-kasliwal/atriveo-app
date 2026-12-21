@@ -98,7 +98,6 @@ export default function TodayApplied({ appliedToday }: { appliedToday: number | 
   const days: [string, Row[]][] = [];
   for (const r of data?.rows ?? []) { const last = days.at(-1); if (last?.[0] === r.day) last[1].push(r); else days.push([r.day, [r]]); }
   const today = dayKey(Date.now());
-  const todayCount = days.find(([day]) => day === today)?.[1].length ?? 0;
 
   return (
     <aside className="tda" aria-label="Applications, last 7 days">
@@ -130,7 +129,7 @@ export default function TodayApplied({ appliedToday }: { appliedToday: number | 
             {days.map(([day, rows]) => (
               <tbody key={day}>
                 <tr className="tda-day"><th colSpan={7} scope="colgroup">{dayLabel(day)}<span>{rows.length} applied</span></th></tr>
-                {rows.map((r) => {
+                {rows.map((r, index) => {
                   const href = resumeHref(r), busy = saving === r.key, company = r.company || hostOf(r.postingUrl) || "Job you marked applied";
                   const kind = r.response.yes ? (r.response.kind || "reply") : null;
                   const follow = r.followUp ? followLabel(r.followUp, today) : null;
@@ -138,7 +137,7 @@ export default function TodayApplied({ appliedToday }: { appliedToday: number | 
                     <Fragment key={r.key}>
                       <tr className={`${r.track ? `tr-${r.track}` : ""}${open === r.key ? " is-open" : ""}`}>
                         <td className="tda-app">
-                          <div className="tda-line1"><i className="td-dot" aria-hidden="true" title={r.track ? `${TRACK_LABEL[r.track] || r.track} track` : "No track"} /><strong title={company}>{company}</strong><time dateTime={r.appliedAt} title={`${r.via} · ${when(r.appliedAt)}`}>{timeOf(r.appliedAt)}</time></div>
+                          <div className="tda-line1"><span className="tda-row-number">{index + 1}</span><i className="td-dot" aria-hidden="true" title={r.track ? `${TRACK_LABEL[r.track] || r.track} track` : "No track"} /><strong title={company}>{company}</strong><time dateTime={r.appliedAt} title={`${r.via} · ${when(r.appliedAt)}`}>{timeOf(r.appliedAt)}</time></div>
                           <div className="tda-line2" title={`${r.title}${r.location ? ` · ${r.location}` : ""}`}>
                             {r.postingUrl ? <a href={r.postingUrl} target="_blank" rel="noreferrer">{r.title}</a> : <span>{r.title}</span>}
                             {r.location && <span className="tda-loc"> · {r.location}</span>}
@@ -171,10 +170,7 @@ export default function TodayApplied({ appliedToday }: { appliedToday: number | 
           </table>
         </div>
       )}
-      <footer className="tda-footer">
-        <Link className="tda-all" to="/applied">Everything you applied to →</Link>
-        {data && <span className="tda-today-count"><b>{todayCount}</b> applied today</span>}
-      </footer>
+      <Link className="tda-all" to="/applied">Everything you applied to →</Link>
     </aside>
   );
 }
