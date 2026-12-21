@@ -138,6 +138,26 @@ fit:
   over_band:
     entry_level_years: 2
     range_slack_years: 1   # "1-3 years" flags only past 4
+  # Outside your roles (Dec 21, 2026): a posting whose title is not a role your bank supports (nursing residencies,
+  # heavy-civil field engineers, BIM modelers, data annotation) scored in the 80s, because a posting with no skill
+  # requirements is scored on soft categories only. Its Fit is capped at `cap` and Matching says why; the job is never
+  # hidden. A title is outside when it carries an `outside_words` word and neither says "software" nor names one of your
+  # role families, or when it names neither a family nor any `role_words` word. Words match whole, any case.
+  outside_roles:
+    cap: 45
+    role_words: [software, developer, developers, programmer, swe, sde, sdet, full-stack, full stack, fullstack, backend, back-end, back end,
+      frontend, front-end, front end, machine learning, ml, mlops, ai, a.i., artificial intelligence, llm, genai, gen ai, generative,
+      deep learning, computer vision, nlp, inference, python, java, c++, golang, rust, typescript, member of technical staff,
+      technical staff, mts, lmts, research engineer, research engineering, research scientist, researcher, applied scientist,
+      algorithm, algorithms, computational, devops, cloud, platform, infrastructure, data engineer, data engineering,
+      data scientist, data science, data analyst, data analytics, analytics, business intelligence, systems engineer, automation,
+      qa, quality assurance, test engineer, site reliability, sre, api, web, mobile, ios, android, firmware, embedded, quant, quantitative developer,
+      # Customer-facing technical roles, next to your Forward Deployed track.
+      solutions engineer, solutions architect, sales engineer, customer engineer, customer success engineer, implementation engineer,
+      integration engineer, support engineer, technical support]
+    outside_words: [rn, nurse, nurses, nursing, civil, construction, field engineer, mechanical, bim, traffic, transportation,
+      public works, land development, site development, annotation, annotator, financial service professional, revenue analyst,
+      sales representative, account executive, electrician, hvac, pharmacist, therapist, physician, teller]
   # A hard mismatch is shown and ranked last; nothing is rejected automatically, and unknowns never count against a job.
   knockouts:
     # Substantially higher: the posting's years exceed ours by this much, or its level is this many above ours.
