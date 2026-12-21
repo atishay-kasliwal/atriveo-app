@@ -77,12 +77,18 @@ test('the company Apply link seen in your browser is saved on the LinkedIn job, 
   const client = await MongoClient.connect(mongo.getUri());
   try {
     const db = client.db('t');
-    const url = 'https://www.linkedin.com/jobs/view/77';
-    await db.collection('jobs').insertMany([{ job_url: url, run_at: new Date() }, { job_url: url, run_at: new Date(), job_url_direct: null }]);
+    const url = 'https://www.linkedin.com/jobs/view/software-engineer-77/?trk=search';
+    await db.collection('jobs').insertMany([
+      { job_url: url, run_at: new Date() },
+      { job_url: url, run_at: new Date(), job_url_direct: url },
+      { job_url: url, run_at: new Date(), apply_type: 'easy_apply' },
+    ]);
     assert.deepEqual(await saveLinkedinDirect(db, url, 'https://job-boards.greenhouse.io/acme/jobs/1'), { ok: true, saved: 2 });
     assert.deepEqual(await saveLinkedinDirect(db, url, 'https://job-boards.greenhouse.io/acme/jobs/2'), { ok: true, saved: 0 }, 'an existing link is kept');
     await assert.rejects(saveLinkedinDirect(db, url, 'https://www.linkedin.com/jobs/view/externalApply/77'), /Not a company URL/);
     await assert.rejects(saveLinkedinDirect(db, url, 'http://acme.example/apply'), /Not a company URL/);
+    await assert.rejects(saveLinkedinDirect(db, url, 'https://someone:password@acme.example/apply'), /Not a company URL/);
+    assert.equal((await db.collection('jobs').findOne({ job_url: url, apply_type: 'easy_apply' })).job_url_direct, undefined);
     assert.equal((await db.collection('jobs').findOne({ job_url: url })).job_url_direct, 'https://job-boards.greenhouse.io/acme/jobs/1');
   } finally { await client.close(); await mongo.stop(); }
 });

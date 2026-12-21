@@ -1921,9 +1921,11 @@ const server = http.createServer(async (req, res) => {
   // POST /applications/job-applied {jobUrl} — "Mark applied" on an On LinkedIn card.
   // POST /applications/fill-link-job {applicationId, jobUrl} — from Atriveo Fill: the LinkedIn posting you opened
   // from Today is the application you just started on the company's form.
-  if (req.method === "POST" && (pathname === "/applications/job-applied" || pathname === "/applications/fill-link-job" || pathname === "/applications/fill-linkedin-direct")) {
-    // Like every fill route: the extension itself only (its own origin), never through the public relay.
-    if (pathname !== "/applications/job-applied" && !isLocalExtensionRequest(req)) {
+  if (req.method === "POST" && (pathname === "/applications/job-applied" || pathname === "/applications/fill-link-job" || pathname === "/applications/fill-linkedin-direct" || pathname === "/applications/job-direct-url")) {
+    // The local Fill extension has its own origin check. Companion uses the signed-in workspace relay.
+    const directUrl = pathname === "/applications/job-direct-url";
+    if (directUrl ? req.headers.origin !== "https://apply.atriveo.com"
+      : pathname !== "/applications/job-applied" && !isLocalExtensionRequest(req)) {
       res.writeHead(403, { "Content-Type": "application/json" });
       return res.end(JSON.stringify({ ok: false, error: "Atriveo Fill only" }));
     }
@@ -1935,7 +1937,7 @@ const server = http.createServer(async (req, res) => {
         if (!process.env.MONGO_URI) throw new Error("MONGO_URI not configured");
         const body = JSON.parse(raw || "{}");
         const data = await withMongo((db) => pathname === "/applications/job-applied" ? markJobApplied(db, body?.jobUrl)
-          : pathname === "/applications/fill-linkedin-direct" ? saveLinkedinDirect(db, body?.jobUrl, body?.directUrl)
+          : directUrl || pathname === "/applications/fill-linkedin-direct" ? saveLinkedinDirect(db, body?.jobUrl, body?.directUrl)
           : linkJobToApplication(db, body?.applicationId, body?.jobUrl), { appName: "AtriveoTailorServer" });
         // Saved: the job leaves Matching at once (and its applications linked here), not after the 30 s cache.
         invalidateMatchingQueue();
