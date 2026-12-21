@@ -563,11 +563,18 @@ export async function linkJobToApplication(db, applicationId, jobUrl) {
  * Saved as the job's job_url_direct (what the pipeline applies to) unless it already has one.
  */
 export async function saveLinkedinDirect(db, jobUrl, directUrl, now = new Date()) {
-  if (!/^https:\/\/(www\.)?linkedin\.com\/jobs\/view\/\d+$/.test(String(jobUrl || ""))) throw new Error("A LinkedIn job URL is required");
+  let listing;
+  try { listing = new URL(jobUrl); } catch { throw new Error("A LinkedIn job URL is required"); }
+  if (listing.protocol !== "https:" || listing.username || listing.password || !/(^|\.)linkedin\.com$/.test(listing.hostname)
+    || !/^\/jobs\/view\/(?:[^/]+-)?\d+\/?$/.test(listing.pathname)) throw new Error("A LinkedIn job URL is required");
   let u;
   try { u = new URL(String(directUrl || "")); } catch { throw new Error("A company URL is required"); }
-  if (u.protocol !== "https:" || /(^|\.)linkedin\.com$/.test(u.hostname)) throw new Error("Not a company URL");
-  const r = await db.collection("jobs").updateMany({ job_url: jobUrl, $or: [{ job_url_direct: null }, { job_url_direct: { $exists: false } }] },
+  if (u.protocol !== "https:" || u.username || u.password || /(^|\.)linkedin\.com$/.test(u.hostname)) throw new Error("Not a company URL");
+  const r = await db.collection("jobs").updateMany({
+    job_url: jobUrl,
+    apply_type: { $nin: ["easy_apply", "closed"] },
+    $or: [{ job_url_direct: null }, { job_url_direct: "" }, { job_url_direct: /^https?:\/\/(?:[a-z0-9-]+\.)*linkedin\.com(?:[/:?#]|$)/i }],
+  },
     { $set: { job_url_direct: u.href, job_url_direct_from: "your-browser", job_url_direct_at: now.toISOString() } });
   return { ok: true, saved: r.modifiedCount };
 }

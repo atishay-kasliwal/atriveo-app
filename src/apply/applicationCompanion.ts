@@ -42,5 +42,7 @@ export async function openWithApplicationCompanion(job:CompanionJob):Promise<{pa
  if(!promise)throw new CompanionNotReady(companionProblem()||NOT_ANSWERING);
  let kit:Kit;try{kit=await promise;}catch(e){kits.delete(key(job));throw new CompanionNotReady(e instanceof Error?e.message:String(e));}
  if(Date.parse(kit.expiresAt)<=Date.now()){kits.delete(key(job));throw new CompanionNotReady('This resume kit expired. Click Apply again to prepare it.');}
+ // A LinkedIn handoff may save a direct URL. Prepare a fresh kit the next time this job is opened.
+ if(/(^|\.)linkedin\.com$/.test(new URL(kit.job.applyUrl).hostname))kits.delete(key(job));
  return request('OPEN',kit,readFollowSeconds());
 }

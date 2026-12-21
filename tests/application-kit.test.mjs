@@ -9,3 +9,14 @@ test('R2 snapshots use their immutable hash rather than a replaced local filenam
 test('missing or corrupt cloud bytes never fall back to an unrelated local file',async t=>{const f=fixture(t);f.job.resume.object={sha256:f.input.resumeSha256};for(const bytes of [null,Buffer.from('%PDF-1.4 wrong')])await assert.rejects(prepareApplicationKit(f.db,f.input,{...f.options,store:{get:async()=>bytes}}));});
 test('contact fallback requires an assessment of the same PDF',async t=>{const f=fixture(t);const report=path.join(f.root,'ats-score.json');fs.writeFileSync(report,JSON.stringify({inputs:{pdf_sha256:f.input.resumeSha256},readiness:{parsed:{contact:{email:'resume@example.test'}}}}));const options={...f.options,profile:{name:'Jane Doe',email:''}};assert.equal((await prepareApplicationKit(f.db,f.input,options)).fields.find(f=>f.key==='email').value,'resume@example.test');fs.writeFileSync(report,JSON.stringify({inputs:{pdf_sha256:'0'.repeat(64)},readiness:{parsed:{contact:{email:'other@example.test'}}}}));assert.equal((await prepareApplicationKit(f.db,f.input,options)).fields.find(f=>f.key==='email').value,'');});
 test('invalid application URLs, outside-root PDFs and absent checksums are rejected',async t=>{const f=fixture(t);await assert.rejects(prepareApplicationKit(f.db,{jobUrl:f.job.job_url},f.options));await assert.rejects(prepareApplicationKit(f.db,f.input,{...f.options,outRoot:path.join(f.root,'other')}));f.job.job_url_direct='javascript:alert(1)';await assert.rejects(prepareApplicationKit(f.db,f.input,f.options),/application link/i);});
+
+test('a later kit opens the saved employer URL while keeping LinkedIn as the job identity', async t => {
+ const f=fixture(t);
+ f.job.job_url=f.input.jobUrl='https://www.linkedin.com/jobs/view/123/';
+ f.job.job_url_direct=null;
+ assert.equal((await prepareApplicationKit(f.db,f.input,f.options)).job.applyUrl,f.job.job_url);
+ f.job.job_url_direct='https://careers.example.test/jobs/123/apply';
+ const kit=await prepareApplicationKit(f.db,f.input,f.options);
+ assert.equal(kit.job.id,f.job.job_url);
+ assert.equal(kit.job.applyUrl,f.job.job_url_direct);
+});
