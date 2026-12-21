@@ -9,6 +9,7 @@ import { analyzeResume, recordAiDecision, resumeAiVersion, enqueueResumeAi, resu
 import { enqueueAnswer } from './application-answer.mjs';
 import { widgetProgress } from './widget-progress.mjs';
 import { appliedHistory, appliedRecent, setAppliedOutcome, setAppliedReachout } from './applied-history.mjs';
+import { AnswerMemoryError, answersForCompanion, editAnswer, listAnswers, removeAnswer, saveAnswers } from './answer-memory.mjs';
 import { appliedSummary } from './applied-core.mjs';
 /**
  * Atriveo local tailor sidecar.
@@ -2309,6 +2310,44 @@ const server = http.createServer(async (req, res) => {
         res.end(JSON.stringify({ ok: false, error: String(e.message || e) }));
       }
     })();
+    return;
+  }
+
+  // Your answers, remembered (scripts/answer-memory.mjs): the companion saves what you typed yourself; the Answers page lists,
+  // edits and deletes them. GET /answers/memory?q=&deleted=1 · GET /answers/memory/companion (its fill format) ·
+  // POST /answers/memory {answers, job} · POST /answers/memory/edit {id, value} · POST /answers/memory/remove {id, restore?}
+  if (req.method === "GET" && (pathname === "/answers/memory" || pathname === "/answers/memory/companion")) {
+    (async () => {
+      try {
+        if (!process.env.MONGO_URI) throw new Error("MONGO_URI not configured");
+        const p = new URL(req.url, "http://x").searchParams;
+        const data = await withMongo((db) => pathname.endsWith("/companion") ? answersForCompanion(db) : listAnswers(db, { q: p.get("q") || "", deleted: p.get("deleted") === "1" }), { appName: "AtriveoTailorServer" });
+        res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+        res.end(JSON.stringify(data));
+      } catch (e) {
+        res.writeHead(503, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: false, error: String(e.message || e) }));
+      }
+    })();
+    return;
+  }
+  if (req.method === "POST" && ["/answers/memory", "/answers/memory/edit", "/answers/memory/remove"].includes(pathname)) {
+    let raw = "";
+    req.on("data", (c) => { raw += c; if (raw.length > 600_000) req.destroy(); });
+    req.on("end", async () => {
+      try {
+        if (!process.env.MONGO_URI) throw new Error("MONGO_URI not configured");
+        const body = JSON.parse(raw || "{}");
+        const data = await withMongo((db) => pathname === "/answers/memory" ? saveAnswers(db, { answers: body?.answers, job: body?.job || {} })
+          : pathname === "/answers/memory/edit" ? editAnswer(db, { id: body?.id, value: body?.value })
+          : removeAnswer(db, { id: body?.id, restore: body?.restore === true }), { appName: "AtriveoTailorServer" });
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(data));
+      } catch (e) {
+        res.writeHead(e instanceof AnswerMemoryError || e instanceof SyntaxError ? 400 : 503, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: false, error: String(e.message || e) }));
+      }
+    });
     return;
   }
 
