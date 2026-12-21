@@ -1,5 +1,6 @@
 import GeneralPage from "./GeneralPage";
 import UsagePage from "./UsagePage";
+import AnswersPage from "./AnswersPage";
 import AssessmentsPage from "./AssessmentsPage";
 import InsightsPage from "./InsightsPage";
 import { startUsageTracking } from "./usage";
@@ -79,8 +80,8 @@ function Console() {
     if (path === "/bank") return <BankPage header={header} />;
     if (path === "/open-source") return <OpenSourcePage header={header} />;
     if (path === "/day-plan") return <DayPlanPage header={header} />;
-    // The answer pages (To answer, and the full form view) were retired: old links and bookmarks land on Today.
-    if (path === "/unanswered" || path === "/answers") return <Navigate to="/" replace />;
+    if (path === "/answers") return <AnswersPage header={header} />;
+    if (path === "/unanswered") return <Navigate to="/" replace />;
     if (path === "/ready" || path === "/review") return <ReadyPage header={header} />;
     if (path === "/stats" || path === "/overview") return <InsightsPage header={header} />;
     // The earlier, heavier analytics page stays reachable for the detail.
