@@ -1,5 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
-import { saveAnswers, listAnswers, answersForCompanion, editAnswer, removeAnswer, cleanAnswer, isWritten } from '../scripts/answer-memory.mjs';
+import { saveAnswers, listAnswers, answersForCompanion, editAnswer, removeAnswer, importAnswers, cleanAnswer, isWritten } from '../scripts/answer-memory.mjs';
 
 // A small in-memory collection: enough of find / findOne / updateOne (upsert, $set, $setOnInsert, $inc) / countDocuments.
 function fakeDb() {
@@ -11,9 +11,10 @@ function fakeDb() {
     countDocuments: async () => docs.length,
     updateOne: async (q, u, o = {}) => {
       let d = docs.find((x) => match(x, q));
-      if (!d) { if (!o.upsert) return { matchedCount: 0 }; d = { ...q, ...(u.$setOnInsert || {}) }; docs.push(d); }
+      const inserted = !d;
+      if (inserted) { if (!o.upsert) return { matchedCount: 0 }; d = { ...q, ...(u.$setOnInsert || {}) }; docs.push(d); }
       Object.assign(d, u.$set || {}); for (const [k, n] of Object.entries(u.$inc || {})) d[k] = (d[k] || 0) + n;
-      return { matchedCount: 1 };
+      return { matchedCount: inserted ? 0 : 1, upsertedCount: inserted ? 1 : 0 };
     },
   };
   return { docs, collection: () => col };
@@ -87,4 +88,26 @@ test('edit, delete and undo; deleted answers leave the companion until you answe
   assert.equal((await answersForCompanion(db)).entries.length, 2, 'answering it again brings it back');
   await assert.rejects(() => removeAnswer(db, { id: 'nope' }), /not found/);
   assert.equal((await listAnswers(db, { q: 'mission' })).total, 1);
+});
+
+
+test('import preserves local scope and never overwrites or restores an existing answer', async () => {
+  const db = fakeDb();
+  const entry = (n, scope = { kind: 'global' }) => ({
+    fingerprint: fp(n), type: 'answer', normalizedLabel: 'Favorite editor',
+    value: 'Local editor', scope, createdAt: t0.toISOString(),
+  });
+  await saveAnswers(db, { answers: [{ fingerprint: fp(1), label: 'Favorite editor', value: 'Current editor' }] });
+  const current = (await listAnswers(db)).answers[0];
+  const entries = [entry(1), entry(2, { kind: 'company', companyKey: 'example' }),
+    { ...entry(3), fieldType: 'textarea' }, { ...entry(4), normalizedLabel: 'Password' }];
+  assert.deepEqual(await importAnswers(db, { entries, now: t1 }), { ok: true, imported: 1, existing: 1, skipped: 2 });
+  const local = (await listAnswers(db)).answers.find(a => a.fingerprint === fp(2));
+  assert.deepEqual([local.scope, local.companyKey, local.createdAt, local.source], ['company', 'example', t0.toISOString(), 'local_import']);
+  await removeAnswer(db, { id: local.id });
+  assert.deepEqual(await importAnswers(db, { entries }), { ok: true, imported: 0, existing: 2, skipped: 2 });
+  const companion = await answersForCompanion(db);
+  assert.deepEqual(companion.entries.map(a => a.value), ['Current editor']);
+  assert.deepEqual(companion.removed, [{ fingerprint: fp(2), scope: { kind: 'company', companyKey: 'example' } }]);
+  await assert.rejects(() => editAnswer(db, { id: current.id, value: 'first\nsecond' }), /fit on one line/);
 });

@@ -1,0 +1,49 @@
+.answers-page {
+  color-scheme: dark;
+  background: #0e0e11;
+  color: #eceef2;
+  min-height: 100vh;
+}
+
+.answers-main {
+  width: min(900px, 100%);
+  margin: 0 auto;
+  padding: 30px clamp(16px, 4vw, 36px) 40px;
+}
+
+.answers-title, .answers-toolbar, .answers-card-footer, .answers-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.answers-title { margin-bottom: 20px; }
+.answers-title h1 { margin: 0; font-size: 30px; letter-spacing: -.025em; }
+.answers-search { flex: 1 1 250px; max-width: 440px; }
+.answers-search, .answers-edit label { display: grid; gap: 6px; }
+.answers-toggle { display: inline-flex; align-items: center; gap: 7px; }
+.answers-main input:not([type="checkbox"]), .answers-main textarea, .answers-main select, .answers-main button {
+  font: inherit;
+  color: inherit;
+  background: #18181b;
+  border: 1px solid #36363c;
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+.answers-main button { cursor: pointer; min-height: 40px; }
+.answers-main button:disabled { opacity: .55; cursor: default; }
+.answers-main .answers-primary { color: #0e0e11; background: #a4acff; border-color: transparent; font-weight: 650; }
+.answers-main :focus-visible { outline: 2px solid #a4acff; outline-offset: 3px; }
+.answers-main .answers-status, .answers-meta, .answers-card-footer, .answers-edit small { color: #b2b2bd; font-size: 14px; }
+.answers-error { color: #ffa59b; display: flex; align-items: center; gap: 12px; margin: 12px 0; }
+.answers-list { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 12px; }
+.answers-card { background: #18181b; border: 1px solid #2d2d34; border-radius: 12px; padding: 15px 18px; overflow-wrap: anywhere; }
+.answers-meta { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.answers-card h2 { font-size: 17px; margin: 12px 0 6px; }
+.answers-value { white-space: pre-wrap; margin: 0 0 10px; line-height: 1.5; }
+.answers-card-footer a { color: #b8beff; }
+.answers-actions { justify-content: flex-start; }
+.answers-edit { display: grid; gap: 8px; }
+.answers-edit textarea { resize: vertical; }

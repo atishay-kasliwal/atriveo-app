@@ -50,6 +50,20 @@ export function cleanAnswer(a, job = {}) {
   };
 }
 
+async function upsertAnswer(collection, key, update) {
+  // New writes for the same question and scope share an _id, so concurrent imports and saves cannot insert duplicates.
+  const id = crypto.createHash("sha256").update(JSON.stringify([key.fingerprint, key.scope, key.companyKey])).digest("hex");
+  const patch = { ...update, $setOnInsert: { ...update.$setOnInsert, _id: id } };
+  try {
+    return await collection.updateOne(key, patch, { upsert: true });
+  } catch (error) {
+    if (error?.code !== 11000) throw error;
+    const result = await collection.updateOne(key, patch);
+    if (!result.matchedCount) throw error;
+    return result;
+  }
+}
+
 /**
  * Save answers you gave (POST /answers/memory). The same question (fingerprint, and company for written answers) keeps one
  * answer: a newer one replaces it, and one you deleted comes back only if you answer it again.
@@ -66,13 +80,41 @@ export async function saveAnswers(db, { answers, job = {}, now = new Date() } = 
     if (prior && !prior.revokedAt && JSON.stringify(prior.value) === JSON.stringify(a.value)) {
       await col.updateOne({ _id: prior._id }, { $set: { lastSeenAt: iso(now) }, $inc: { uses: 1 } }); unchanged++; continue;
     }
-    await col.updateOne(key, {
+    await upsertAnswer(col, key, {
       $set: { ...a, updatedAt: iso(now), lastSeenAt: iso(now), revokedAt: null, source: "extension" },
-      $setOnInsert: { _id: crypto.randomUUID(), createdAt: iso(now) }, $inc: { uses: 1 },
-    }, { upsert: true });
+      $setOnInsert: { createdAt: iso(now) }, $inc: { uses: 1 },
+    });
     saved++;
   }
   return { ok: true, saved, unchanged, skipped: answers.length - clean.length };
+}
+
+/** Copy legacy answers without replacing current answers or restoring deleted ones. */
+export async function importAnswers(db, { entries, now = new Date() } = {}) {
+  if (!Array.isArray(entries) || entries.length > MAX_BATCH) fail(`Send at most ${MAX_BATCH} local answers at a time.`);
+  const col = db.collection(COLL);
+  let imported = 0, existing = 0, skipped = 0;
+  let count = await col.countDocuments({});
+  for (const entry of entries) {
+    const scope = entry?.scope;
+    if (entry?.type !== "answer" || entry.revokedAt || !["global", "company"].includes(scope?.kind)) { skipped++; continue; }
+    const companyKey = scope.kind === "company" ? line(scope.companyKey, 120) : null;
+    if (scope.kind === "company" && !companyKey) { skipped++; continue; }
+    const url = typeof entry.fromApplicationId === "string" && /^https?:\/\//i.test(entry.fromApplicationId) ? entry.fromApplicationId : null;
+    const answer = cleanAnswer({ ...entry, label: entry.normalizedLabel, companyKey }, { url });
+    if (!answer) { skipped++; continue; }
+    const key = { fingerprint: answer.fingerprint, scope: scope.kind, companyKey };
+    if (await col.findOne(key, { projection: { _id: 1 } })) { existing++; continue; }
+    if (count >= MAX_ANSWERS) { skipped++; continue; }
+    const created = typeof entry.createdAt === "string" ? Date.parse(entry.createdAt) : NaN;
+    const createdAt = Number.isFinite(created) ? new Date(created).toISOString() : iso(now);
+    const result = await upsertAnswer(col, key, {
+      $setOnInsert: { ...answer, ...key, createdAt, updatedAt: createdAt, revokedAt: null,
+        lastSeenAt: createdAt, uses: 1, source: "local_import" },
+    });
+    if (result.upsertedCount) { imported++; count++; } else existing++;
+  }
+  return { ok: true, imported, existing, skipped };
 }
 
 const view = (d) => ({ id: d._id, label: d.label, normalizedLabel: d.normalizedLabel, fieldType: d.fieldType, options: d.options || [], value: d.value,
@@ -93,9 +135,11 @@ export async function listAnswers(db, { q = "", deleted = false, limit = MAX_ANS
  * Written answers carry their company, so they are only used there.
  */
 export async function answersForCompanion(db) {
-  const rows = await db.collection(COLL).find({ revokedAt: null }).toArray();
-  return { ok: true, entries: rows.map((d) => ({
-    id: `memory:${d._id}`, type: "answer", scope: d.scope === "company" && d.companyKey ? { kind: "company", companyKey: d.companyKey } : { kind: "global" },
+  const rows = await db.collection(COLL).find({}).toArray();
+  const scopeFor = (d) => d.scope === "company" && d.companyKey ? { kind: "company", companyKey: d.companyKey } : { kind: "global" };
+  const removed = rows.filter((d) => d.revokedAt).map((d) => ({ fingerprint: d.fingerprint, scope: scopeFor(d) }));
+  return { ok: true, removed, entries: rows.filter((d) => !d.revokedAt).map((d) => ({
+    id: `memory:${d._id}`, type: "answer", scope: scopeFor(d),
     createdAt: d.updatedAt || d.createdAt, fromApplicationId: d.jobUrl || "atriveo", revokedAt: null,
     fingerprint: d.fingerprint, normalizedLabel: d.normalizedLabel, fieldType: d.fieldType, canonicalKey: null, sensitive: d.sensitive ?? null, value: d.value,
   })) };
@@ -106,7 +150,12 @@ export async function editAnswer(db, { id, value, now = new Date() }) {
   const v = cleanValue(value);
   if (!line(id, 80)) fail("An answer id is required");
   if (v === null) fail("The answer cannot be empty. Delete it instead.");
-  const r = await db.collection(COLL).updateOne({ _id: id }, { $set: { value: v, updatedAt: iso(now), source: "edited" } });
+  const col = db.collection(COLL);
+  const prior = await col.findOne({ _id: id });
+  if (!prior) fail("That answer was not found.");
+  const written = isWritten(prior.fieldType, v);
+  if (written && prior.scope === "global") fail("A reusable answer must be 200 characters or fewer and fit on one line.");
+  const r = await col.updateOne({ _id: id }, { $set: { value: v, written, updatedAt: iso(now) } });
   if (!r.matchedCount) fail("That answer was not found.");
   return { ok: true };
 }
