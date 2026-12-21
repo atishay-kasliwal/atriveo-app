@@ -98,6 +98,7 @@ export default function TodayApplied({ appliedToday }: { appliedToday: number | 
   const days: [string, Row[]][] = [];
   for (const r of data?.rows ?? []) { const last = days.at(-1); if (last?.[0] === r.day) last[1].push(r); else days.push([r.day, [r]]); }
   const today = dayKey(Date.now());
+  const todayCount = days.find(([day]) => day === today)?.[1].length ?? 0;
 
   return (
     <aside className="tda" aria-label="Applications, last 7 days">
@@ -170,7 +171,10 @@ export default function TodayApplied({ appliedToday }: { appliedToday: number | 
           </table>
         </div>
       )}
-      <Link className="tda-all" to="/applied">Everything you applied to →</Link>
+      <footer className="tda-footer">
+        <Link className="tda-all" to="/applied">Everything you applied to →</Link>
+        {data && <span className="tda-today-count"><b>{todayCount}</b> applied today</span>}
+      </footer>
     </aside>
   );
 }

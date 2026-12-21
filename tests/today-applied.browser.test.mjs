@@ -52,6 +52,7 @@ test('Today shows the last 7 days of applications by day: one cell per job, one-
   await page.waitForSelector('.tda table');
   const pill = (company, name) => page.locator('tr', { hasText: company }).first().getByRole('button', { name: new RegExp(`^${name}`) });
   assert.deepEqual(await page.locator('.tda-stats li').allTextContents(), ['4 applied', '1 LinkedIn', '1 emailed', '2 responses', '1 to follow up']);
+  assert.equal(await page.locator('.tda-footer .tda-today-count').textContent(), '2 applied today');
   const days = await page.locator('.tda-day th').allTextContents();
   assert.equal(days.length, 2); assert.match(days[0], /^Today · .*2 applied$/); assert.match(days[1], /^Yesterday · .*2 applied$/);
   assert.deepEqual(await page.locator('.tda thead th').allTextContents(), ['Application', 'LinkedIn', 'Email', 'Response', 'Follow up', 'Résumé', 'Note']);
